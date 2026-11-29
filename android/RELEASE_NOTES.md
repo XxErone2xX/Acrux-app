@@ -1,3 +1,9 @@
+## Acrux Mobile V1.9.7 업데이트
+1. 앱 아이콘을 크리스마스 로고로 변경했습니다.
+
+## Acrux Mobile V1.9.7 Update
+1. Updated the app icon with the Christmas logo.
+
 ## Acrux Mobile V1.9.6 업데이트
 1. 판매 장소 길을 직접 바꿀 수 있게 했습니다.
 2. 길을 기본값으로 되돌리는 버튼을 추가했습니다.
