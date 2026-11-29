@@ -69,6 +69,8 @@ def write_crash(msg):
 class Bridge:
     def __init__(self):
         self.lock = threading.Lock()
+        self.save_lock = threading.Lock()
+        self.routes_version = 0
         self.start_reset = None
         self.data = core.load_config()
         # 바이옴 매크로 · 매크로(매크로 탭)는 프로그램을 켤 때마다 꺼진 상태로 시작
@@ -192,16 +194,20 @@ class Bridge:
             self.status = (state, text or state)
 
     def _save(self):
-        with self.lock:
-            self.data = core.normalize(self.data)
-            data = dict(self.data)
-        macro.set_ocr_mode(data.get("ocr_engine"))
-        self.cfg.set_data(data)
-        try:
-            core.save_config(data)
-            self.cfg.mtime = core.CONFIG_PATH.stat().st_mtime
-        except Exception as e:
-            self._on_log(f"설정 저장 실패: {e}", "r")
+        # 스냅샷 생성부터 파일 교체까지 순서를 유지한다.
+        with self.save_lock:
+            with self.lock:
+                self.data = core.normalize(self.data)
+                data = dict(self.data)
+            macro.set_ocr_mode(data.get("ocr_engine"))
+            self.cfg.set_data(data)
+            try:
+                core.save_config(data)
+                self.cfg.mtime = core.CONFIG_PATH.stat().st_mtime
+            except Exception as e:
+                self._on_log(f"설정 저장 실패: {e}", "r")
+                return False
+        return True
 
     def _mod_busy(self, kind):
         """모드 일이 도는 중 (mods.Hooks 의 busy)"""
@@ -377,6 +383,7 @@ class Bridge:
         mfish = self.fisher.snapshot()
         mv = self.mover.snapshot()
         with self.lock:
+            mv["routes_version"] = self.routes_version
             # 새로 생긴 것만 (번호가 늘어나는 순서로 쌓여 있어서 뒤에서부터 보다가 멈춤 — 0.3초마다 1000개를 다 훑지 않게)
             logs = []
             for s, t, m, c in reversed(self.logs):
@@ -397,7 +404,11 @@ class Bridge:
         allowed = (set(core.DEFAULT_CONFIG) | self.mod_keys) - self.locked_keys
         with self.lock:
             for k, v in patch.items():
-                if k in allowed and k != "macro_on":
+                if k == "move" and isinstance(v, dict):
+                    # 길과 선택 좌표는 전용 API에서만 변경한다.
+                    self.data["move"].update({key: v[key] for key in core.MOVE_DEFAULT
+                                              if key in v and key not in ("places", "quest_exit_pos")})
+                elif k in allowed and k not in ("macro_on", "move"):
                     self.data[k] = v
         if "macro_on" in patch and "macro_on" in allowed and bool(patch["macro_on"]) != bool(self.data.get("macro_on")):
             self._set_macro(bool(patch["macro_on"]), "매크로 버튼")
@@ -1623,11 +1634,13 @@ class Bridge:
     # ---------------- 이동 (통합 위치 → 이동) ----------------
     def _set_route(self, i, route):
         with self.lock:
-            try:
-                self.data["move"]["places"][i]["route"] = core._route(route)
-            except (KeyError, IndexError, TypeError):
-                return
-        self._save()
+            places = self.data["move"]["places"]
+            if not 0 <= i < len(places):
+                raise ValueError("장소를 찾을 수 없음")
+            places[i]["route"] = core._route(route)
+            self.routes_version += 1
+        if not self._save():
+            raise OSError("기록한 길을 파일에 저장하지 못함")
 
     # ---------------- 판매 (자동 낚시 → 판매) ----------------
     def _on_fish_start(self, stop):
@@ -1917,11 +1930,41 @@ class Bridge:
             if not 0 <= i < len(places):
                 return {"error": "장소를 찾을 수 없음"}
             places[i]["route"] = None
+            self.routes_version += 1
         self._save()
-        return {"move": self.data["move"]}
+        return self.api_move_get({})
+
+    def api_move_edit_place(self, p):
+        action, feat = p.get("action"), p.get("feat")
+        if feat not in core.MOVE_FEATS or feat in core.MOVE_TEMPLATES:
+            return {"error": "정해진 장소는 변경할 수 없음"}
+        with self.lock:
+            places = self.data["move"]["places"]
+            if self.mover.running() or p.get("routes_version") != self.routes_version:
+                return {"error": "이동 중이거나 장소가 변경됨 — 잠시 후 다시 시도"}
+            if action == "add":
+                if len(places) >= 30:
+                    return {"error": "장소는 30개까지 저장할 수 있음"}
+                places.append({"name": "", "feat": feat, "key": "", "route": None})
+            else:
+                i = int(p.get("place", -1))
+                if not 0 <= i < len(places) or places[i]["feat"] != feat:
+                    return {"error": "장소를 찾을 수 없음"}
+                if action == "rename":
+                    places[i]["name"] = str(p.get("name") or "")[:40]
+                elif action == "delete":
+                    places.pop(i)
+                else:
+                    return {"error": "알 수 없는 장소 변경"}
+            self.routes_version += 1
+        self._save()
+        return self.api_move_get({})
 
     def api_move_get(self, _):
-        return {"move": self.data.get("move", {})}
+        with self.lock:
+            move = self.data["move"]
+            return {"move": dict(move, places=[dict(pl) for pl in move["places"]]),
+                    "routes_version": self.routes_version}
 
     def api_move_arrive(self, _):
         self.mover.arrive()

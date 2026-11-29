@@ -168,6 +168,7 @@ async function setConfig(patch: Bag) {
       }
     }
   }
+  if (patch.move) patch = { ...patch, move: { ...config.move, ...(patch.move as Bag), places: config.move.places } };
   Object.assign(config, patch);
   if ("macro_on" in patch || fish) {
     try { await syncFishing(); } catch (error) {

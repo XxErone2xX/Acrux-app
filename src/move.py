@@ -491,7 +491,7 @@ class Mover:
         rect = self._rect()
         self._set(msg=f"{name} 길 기록 중 — 걸어가서 도착하면 F6", measuring={"place": i, "rec": True, "since": time.time()})
         self.log(f"{name} 길 기록 중 — WASD · Space 로 걸어가고 도착하면 F6 (또는 화면의 [도착]) · 화면은 돌리지 마세요", "c")
-        held = {k: macro.key_down_now(k) for k in REC_KEYS}     # 이미 누르고 있던 키는 뗀 뒤부터
+        held = dict.fromkeys(REC_KEYS, False)  # 첫 화면에서 이미 누른 키도 0초의 입력으로 기록
         lb = macro.mouse_down_now("left")
         f6 = macro.key_down_now(ARRIVE_KEY)
         ev, t0, start = [], None, time.time()
@@ -510,8 +510,6 @@ class Mover:
                     continue
                 held[k] = d
                 if t0 is None:
-                    if not d:
-                        continue
                     t0 = now
                 ev.append([round(now - t0, 3), k, 1 if d else 0])
             d = macro.mouse_down_now("left")
@@ -533,7 +531,7 @@ class Mover:
             raise RuntimeError("아무 키도 안 눌러서 길을 저장하지 않음")
         end = round(time.perf_counter() - t0, 3)
         for k in REC_KEYS:                          # 도착할 때 아직 누르고 있던 키는 끝에서 뗌
-            if held[k] and any(e[1] == k for e in ev):
+            if held[k]:
                 ev.append([end, k, 0])
         route = {"ev": ev, "len": round(end, 2)}
         if self.set_route:

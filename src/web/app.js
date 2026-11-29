@@ -540,28 +540,39 @@ function renderSummary() {
 
 let pending = {}, saveTimer = null;
 const LOCAL_KEYS = ['play', 'biome', 'pop', 'ret', 'mpop', 'mfish', 'mitem', 'mmerch', 'mcraft', 'mmatch', 'mblood', 'base', 'move'];
+function mergeSave(older, newer) {
+  const merged = { ...older, ...newer };
+  if (older.move && newer.move) merged.move = { ...older.move, ...newer.move };
+  return merged;
+}
 function queueSave(patch) {
-  Object.assign(pending, patch);
+  pending = mergeSave(pending, patch);
   // 팝핑·바이옴·매크로 탭 설정은 화면 쪽 객체가 원본 (폼이 그 객체를 직접 고치므로 복사본으로 바꾸면 이후 수정이 사라짐)
   for (const [k, v] of Object.entries(patch)) if (!LOCAL_KEYS.includes(k)) config[k] = v;
   renderSummary();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(sendSave, 350);
 }
-async function sendSave() {
+let saving = Promise.resolve();
+function sendSave() {
   saveTimer = null;
+  saving = saving.then(writePending);
+  return saving;
+}
+async function writePending() {
   const p = pending; pending = {};
   if (!Object.keys(p).length) return;
   try {
-    const keep = Object.fromEntries(LOCAL_KEYS.map(k => [k, config[k]]));   // 편집 중인 값은 화면 쪽 객체를 그대로 유지
-    config = (await api('set_config', { patch: p }, 15000)).config;
+    const saved = (await api('set_config', { patch: p }, 15000)).config;
+    const keep = Object.fromEntries(LOCAL_KEYS.map(k => [k, config[k]]));
+    config = saved;
     for (const [k, v] of Object.entries(keep)) if (v) config[k] = v;
     saveFails = 0;
     renderSummary();
   }
   catch {
     // 못 보낸 값은 버리지 않고 다시 보냄 (그 사이에 바뀐 값이 우선) · 알림은 처음 한 번만
-    pending = { ...p, ...pending };
+    pending = mergeSave(p, pending);
     if (!saveFails++) toast('설정 저장 실패 · 다시 시도 중');
     clearTimeout(saveTimer);
     saveTimer = setTimeout(sendSave, Math.min(10000, 1500 * saveFails));
@@ -570,7 +581,7 @@ async function sendSave() {
 let saveFails = 0;
 // 기다리는 저장을 지금 바로 보냄 (서버가 방금 바꾼 설정을 써야 할 때)
 async function flushSave() {
-  if (!saveTimer) return;
+  if (!saveTimer) return saving;
   clearTimeout(saveTimer);
   await sendSave();
 }
@@ -691,7 +702,7 @@ async function poll() {
     updateBiome(r.biome);
     updateMpop(r.mpop);
     updateMfish(r.mfish);
-    updateMove(r.move);
+    await updateMove(r.move);
     lastBio = r.biome; lastMpop = r.mpop; lastMfish = r.mfish; lastMitem = r.mitem; lastMmerch = r.mmerch; lastMcraft = r.mcraft; lastMmatch = r.mmatch;
     lastMblood = r.mblood;
     updateMitem(r.mitem);
@@ -1547,7 +1558,10 @@ function renderMpos(feat) {
 // ---------------------------------------------------------------- 이동 (공통 위치 → 이동 · 기준 장소 / 기능마다 장소)
 // 기준 장소: 리셋 → Collection 열고 닫기(카메라 정렬) → 줌 · 장소: 기준 장소에서 직접 걸어간 길 (WASD · Space 기록)
 const move = () => (config.move ||= { places: [] });
-const saveMove = () => queueSave({ move: JSON.parse(JSON.stringify(move())) });
+function setMoveTime(key, value) {
+  move()[key] = value;
+  queueSave({ move: { [key]: value } });
+}
 const MOVE_SET = [['reset_wait', '리셋 후 대기', 'Esc → R → Enter 로 리셋한 뒤 (초)', 3.5, 0.5, 0.1],
                   ['w_time', 'W 누르기', 'W 만 누르는 시간 (초)', 1, 0, 0.05],
                   ['wa_time', 'W + A 누르기', 'W 와 A 를 같이 누르는 시간 (초)', 7, 0, 0.5],
@@ -1728,7 +1742,7 @@ const MPOS_CUSTOM = {
     el.querySelectorAll('[data-move-set]').forEach(i => i.addEventListener('input', () => {
       const n = parseFloat(i.value);
       if (!isNaN(n) && n >= 0) {
-        m[i.dataset.moveSet] = n; saveMove();
+        setMoveTime(i.dataset.moveSet, n);
         document.querySelectorAll('[data-mpos-custom^="places"]').forEach(renderMoveCustom);   // 총 시간 다시 계산
       }
     }));
@@ -1749,7 +1763,7 @@ const MPOS_CUSTOM = {
     el.querySelectorAll('[data-move-set]').forEach(i => i.addEventListener('input', () => {
       const n = parseFloat(i.value);
       if (!isNaN(n) && n >= 0) {
-        m[i.dataset.moveSet] = n; saveMove();
+        setMoveTime(i.dataset.moveSet, n);
         document.querySelectorAll('[data-mpos-custom^="places"]').forEach(renderMoveCustom);
       }
     }));
@@ -1784,15 +1798,12 @@ const MPOS_CUSTOM = {
       </div>`).join('');
     el.querySelector('[data-move-arrive]')?.addEventListener('click', () => api('move_arrive'));
     el.querySelector('[data-move-stop]')?.addEventListener('click', () => api('move_stop'));
-    el.querySelector('[data-move-add-place]')?.addEventListener('click', () => {
-      all.push({ name: '', feat, route: null }); saveMove(); rerenderMove();
-    });
-    el.querySelectorAll('[data-move-name]').forEach(i => i.addEventListener('input', () => {
-      all[+i.dataset.moveName].name = i.value; saveMove();
-    }));
+    el.querySelector('[data-move-add-place]')?.addEventListener('click', () => editMovePlace('add', feat));
+    el.querySelectorAll('[data-move-name]').forEach(i => i.addEventListener('change', () =>
+      editMovePlace('rename', feat, +i.dataset.moveName, i.value)));
     el.querySelectorAll('[data-move-del-place]').forEach(b => b.addEventListener('click', () => {
       if (!(b._armed > Date.now())) { b._armed = Date.now() + 3000; b.textContent = '한 번 더 누르면 삭제'; return; }
-      all.splice(+b.dataset.moveDelPlace, 1); saveMove(); rerenderMove();
+      editMovePlace('delete', feat, +b.dataset.moveDelPlace);
     }));
     el.querySelectorAll('[data-move-go]').forEach(b => b.addEventListener('click', () =>
       moveCall('move_place', { place: +b.dataset.moveGo }, '장소로 이동 시작 · 정지: F7')));
@@ -1807,15 +1818,27 @@ setInterval(() => {
   const t = lastMove && lastMove.measuring && document.querySelector('[data-move-timer]');
   if (t) t.textContent = `${Math.max(0, Date.now() / 1000 - lastMove.measuring.since).toFixed(1)}초`;
 }, 100);
-// 이동 상태 (poll) — 끝나면 서버가 저장한 시간을 다시 받아 옴
-function updateMove(st) {
+let routesVersion = -1;
+function loadMovePlaces(r) {
+  if (!r.move || (r.routes_version != null && r.routes_version < routesVersion)) return;
+  move().places = r.move.places;
+  if (r.routes_version != null) routesVersion = r.routes_version;
+}
+async function editMovePlace(action, feat, place, name) {
+  const r = await api('move_edit_place', { action, feat, place, name, routes_version: routesVersion });
+  if (r.error) toast(r.error);
+  loadMovePlaces(r);
+  rerenderMove();
+}
+async function updateMove(st) {
   const was = !!(lastMove && lastMove.running), now = !!(st && st.running);
   const measChanged = !!(lastMove && lastMove.measuring) !== !!(st && st.measuring);
   lastMove = st;
+  const refresh = st?.routes_version != null ? st.routes_version !== routesVersion : was && !now;
+  if (refresh) loadMovePlaces(await api('move_get', {}, 15000));
   if (!document.querySelector('[data-mpos-custom]')) return;
-  if (was !== now || measChanged) {
-    if (was && !now) api('move_get').then(r => { if (r.move) { config.move = r.move; rerenderMove(); } });
-    else rerenderMove();
+  if (refresh || was !== now || measChanged) {
+    rerenderMove();
     return;
   }
   document.querySelectorAll('.move-state').forEach(s => setText(s, now ? (st.msg || '이동 중') : '대기'));
