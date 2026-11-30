@@ -241,7 +241,13 @@ public final class Buttons {
         for (int y = y0; y < y1; y++) {
             for (int x = 0; x < W; x++) {
                 int k = y * W + x;
-                cl[(y - y0) * W + x] = (byte) cls(im.r[k], im.g[k], im.b[k]);
+                // 선택지 글자 · 모서리는 밝고 채도가 높다. 반투명 배경에 비친 지형과 이펙트는 제외한다.
+                int r = im.r[k], g = im.g[k], b = im.b[k];
+                int c = -1;
+                if (g >= 150 && g > r + 55 && g > b + 50) c = GREEN;
+                else if (b >= 150 && g >= 85 && b > g + 30 && g > r + 35) c = BLUE;
+                else if (r >= 150 && r > g + 65 && r > b + 45) c = RED;
+                cl[(y - y0) * W + x] = (byte) c;
             }
         }
         Box[] best = null;
@@ -268,6 +274,8 @@ public final class Buttons {
                         if (gap2 < 0 || gap2 > gw * 0.6 || rw < gw * 0.3 || rw > gw * 1.8) continue;
                         // 세 칸 사이 간격이 비슷해야 함 (한 줄에 고르게 놓인 버튼)
                         if (Math.abs(gap1 - gap2) > Math.max(gw * 0.35, W * 0.02)) continue;
+                        double mid = (b[0] + b[1]) * 0.5;
+                        if (Math.abs(mid - W * 0.5) > bw * 0.35) continue;
                         double score = g[2] + b[2] + r[2];
                         if (score > bestScore) {
                             bestScore = score;
@@ -299,7 +307,7 @@ public final class Buttons {
     /** 열마다 센 수 → 이어진 범위들 {시작, 끝, 합} (열에 2칸 이상 · 작은 틈은 넘어감) */
     static List<int[]> runs(int[] col, int W) {
         List<int[]> out = new ArrayList<>();
-        int skip = Math.max(3, W / 120), a = -1, last = -1, sum = 0;
+        int skip = Math.max(3, W / 36), a = -1, last = -1, sum = 0;
         for (int x = 0; x < W; x++) {
             if (col[x] < 2) continue;
             if (a >= 0 && x - last > skip) {
@@ -464,6 +472,26 @@ public final class Buttons {
             }
         }
         return best != null ? best : shopBlue(im, bs);
+    }
+
+    /** 하단 Sell / Sell All 쌍과 대칭인 상단 모서리에서 실제 X 획을 찾는다. */
+    static double[] shopClose(Img im, Box sellAll) {
+        int w = sellAll.w();
+        double x = im.w - sellAll.cx() + w * 1.4, y = im.h - sellAll.cy();
+        int x0 = Math.max(0, (int) (x - w * 0.45)), x1 = Math.min(im.w, (int) (x + w * 0.45));
+        int y0 = Math.max(0, (int) (y - w * 0.45)), y1 = Math.min(im.h, (int) (y + w * 0.45));
+        if (x1 <= x0 || y1 <= y0) return null;
+        Img corner = im.crop(x0, y0, x1, y1);
+        double[] best = null;
+        double distance = Double.POSITIVE_INFINITY;
+        for (double[] hit : Vision.diagonalCrosses(corner, Math.max(4, w * 0.075), w * 0.27)) {
+            double dx = x0 + hit[0] - x, dy = y0 + hit[1] - y;
+            if (dx * dx + dy * dy < distance) {
+                distance = dx * dx + dy * dy;
+                best = SellText.r((x0 + hit[0]) / im.w, (y0 + hit[1]) / im.h);
+            }
+        }
+        return best;
     }
 
     /** Confirmation dialog: centered pair of equally sized green and red controls. */

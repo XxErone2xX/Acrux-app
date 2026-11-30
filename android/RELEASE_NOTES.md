@@ -1,3 +1,15 @@
+## Acrux Mobile V1.10 업데이트
+1. 낚시 자동 보정이 물빛이 비치는 릴링 바를 인식하고, 상점 화면과 미니게임을 더 잘 구분합니다.
+2. 판매 자동 보정이 태블릿에서 배경 효과와 겹친 Sell Fish를 찾고, 상점 제목이 잘 읽히지 않아도 Sell All과 닫기 X를 기준으로 첫 번째 물고기 칸을 맞춥니다.
+3. 판매 보정 중 이미 선택된 물고기의 선택이 풀리거나 첫 탭이 누락되는 경우를 보완했습니다.
+4. 카메라 정렬 시 아우라 도감 버튼을 한 번 누르고 최소 1초 뒤에 Exit를 누릅니다. 도감 글자를 읽지 못해 열기 버튼을 다시 누르던 문제를 수정했습니다.
+
+## Acrux Mobile V1.10 Update
+1. Fishing calibration recognizes reeling bars tinted by the water and better distinguishes the minigame from the shop.
+2. Selling calibration locates Sell Fish against tablet background effects and uses Sell All and the shop’s close button to locate the first fish slot when the shop title is hard to read.
+3. Selling calibration now handles a preselected fish and retries missed taps.
+4. Camera alignment now taps the Aura Collection button once and waits at least one second before tapping Exit. An unreadable label no longer triggers another opening tap.
+
 ## Acrux Mobile V1.9.7 업데이트
 1. 앱 아이콘을 크리스마스 로고로 변경했습니다.
 

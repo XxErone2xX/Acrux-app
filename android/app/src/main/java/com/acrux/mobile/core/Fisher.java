@@ -1279,7 +1279,9 @@ public final class Fisher {
     /** 낚시 창 · 미니게임 창 · 결과창은 화면 가로 가운데에 뜨고 화면 높이의 10% 이상 (순위표 · Roll 버튼 테두리는 아님) */
     static boolean placed(Img im, int[] f) {
         double cx = (f[0] + f[2]) / 2.0;
-        return Math.abs(cx - im.w / 2.0) <= im.w * 0.12 && (f[3] - f[1]) >= im.h * 0.1;
+        // 가로 중앙에 뜨는 창: 좁은 물고기 칸 · 알림이 큰 화면의 허용 오차에 들어오지 않게 한다.
+        double margin = Math.max(im.w * 0.025, (f[2] - f[0]) * 0.10);
+        return Math.abs(cx - im.w / 2.0) <= margin && (f[3] - f[1]) >= im.h * 0.1;
     }
 
     static double ratio(int[] f) {
@@ -1301,7 +1303,14 @@ public final class Fisher {
         if (x1 - x0 < 8 || y1 - y0 < 8) return false;
         int[] rows = Vision.findBarRows(im.crop(x0, y0, x1, y1), ay - y0, bh);
         // 낚시 창 (Fishing 밑줄이 바 테두리처럼 보임) 은 아님 — 미니게임 창엔 Fish / Exit 버튼이 없음
-        return rows != null && rows[3] - rows[2] >= (bx2 - ax) * 0.6 && !hasButton(im, f);
+        if (rows == null || rows[3] - rows[2] < (bx2 - ax) * 0.6 || hasButton(im, f)) return false;
+        // 위쪽 릴링 바 아래에는 폭이 약간 좁은 진행 바가 있다. Roll 버튼의 한 줄 테두리를 거른다.
+        int fw = f[2] - f[0], fh = f[3] - f[1];
+        int left = f[0] + (int) (fw * 0.12), right = f[2] - (int) (fw * 0.12);
+        int top = f[1] + fh / 2, bottom = f[1] + (int) (fh * 0.80);
+        Img progress = im.crop(left, top, right, bottom);
+        int[] lower = Vision.findBarRows(progress, fh * 0.10, Math.max(4, fh * 0.10));
+        return lower != null && lower[3] - lower[2] >= progress.w * 0.65;
     }
 
     /** 결과창: 오른쪽 위에 닫기 X */

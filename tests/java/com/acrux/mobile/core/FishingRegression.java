@@ -100,7 +100,25 @@ public final class FishingRegression {
         expect(screen.taps.size() == taps, mode + " calibration tap count " + screen.taps.size());
     }
 
+    static void tintedBar() {
+        Img im = new Img(200, 80);
+        java.util.Arrays.fill(im.g, 65);
+        java.util.Arrays.fill(im.b, 110);
+        for (int y : new int[]{22, 44}) {
+            for (int x = 10; x < 190; x++) {
+                int i = im.i(x, y);
+                im.r[i] = 100;
+                im.g[i] = 160;
+                im.b[i] = 210;
+            }
+            if (y == 22) expect(Vision.findBarRows(im, 22, 22) == null, "single colored line became a bar");
+        }
+        int[] rows = Vision.findBarRows(im, 22, 22);
+        expect(java.util.Arrays.equals(rows, new int[]{23, 21, 10, 189}), "water-tinted bar measured incorrectly");
+    }
+
     public static void main(String[] args) {
+        tintedBar();
         loop("slow", 3, 1, 0);
         loop("exit", 3, 0, 0);
         loop("race", 1, 1, 0);
@@ -108,6 +126,6 @@ public final class FishingRegression {
         calibrate("slow", 1);
         calibrate("exit", 0);
         calibrate("unknown", 0);
-        System.out.println("7 mobile fishing regression cases passed");
+        System.out.println("8 mobile fishing regression cases passed");
     }
 }

@@ -241,8 +241,12 @@ public final class Seller {
         if (im == null || im.w == 0) return null;
         Buttons.Box[] s = Buttons.shop(im);
         if (s == null) return null;
-        double saw = s[1].w(), x = (s[1].cx() + saw * 1.12) / im.w, y = title.y + saw * 0.87 * 1.04 / im.h;
-        if (x <= 0 || x >= 1 || y <= title.y || y >= s[1].cy() / im.h) return null;
+        return slotFromFooter(im, s[1], title.y);
+    }
+
+    static double[] slotFromFooter(Img im, Buttons.Box sellAll, double headerY) {
+        double saw = sellAll.w(), x = (sellAll.cx() + saw * 1.12) / im.w, y = headerY + saw * 0.87 * 1.04 / im.h;
+        if (x <= 0 || x >= 1 || y <= headerY || y >= sellAll.cy() / im.h) return null;
         return new double[]{SellText.r4(x), SellText.r4(y)};
     }
 
@@ -347,6 +351,18 @@ public final class Seller {
         boxes = ocr.read(DIALOG_AREA);
         double[] d2 = SellText.dialogPoint(boxes);
         if (d2 != null) dlg = d2;
+        if (dlg == null) {
+            Img image = full();
+            if (image != null) {
+                Buttons.Box[] row = Buttons.dialog(image);
+                if (row == null) row = Buttons.dialogRow(image);
+                if (row != null) {
+                    Buttons.Box middle = row[1];
+                    // 대화 본문은 선택지 줄 바로 위에 있다. 글자가 Roll HUD에 섞여도 선택지 폭으로 거리를 잰다.
+                    dlg = SellText.r(middle.cx() / image.w, (middle.cy() - middle.w() * 0.55) / image.h);
+                }
+            }
+        }
         if (dlg != null) pos.put("dialog_pos", dlg);
         SellText.Box sf = options("sellfish");
         if (sf == null) {
@@ -363,23 +379,36 @@ public final class Seller {
         out.state("상점 여는 중");
         openShop(p("sell_fish_pos"), 0);
         SellText.Box title = null, sa = null;
+        double[] first = null, close = null;
         for (int i = 0; i < 8; i++) {
             mv.sleep(0.6);
             boxes = ocr.read(null);
             title = SellText.findText(boxes, "fishingshop");
+            Img image = full();
+            Buttons.Box[] footerButtons = image == null ? null : Buttons.shop(image);
+            if (footerButtons != null) {
+                Buttons.Box button = footerButtons[1];
+                close = Buttons.shopClose(image, button);
+                if (title != null || close != null) {
+                    double[] center = Buttons.center(button, image);
+                    sa = new SellText.Box("Sell All", center[0], center[1],
+                            (double) button.w() / image.w, (double) button.h() / image.h);
+                    first = slotFromFooter(image, button, close != null ? close[1] : title.y);
+                    break;
+                }
+            }
             if (title == null) continue;
-            sa = sellAllBox();
-            if (sa == null) sa = SellText.shopSellAll(boxes, title);
+            sa = SellText.shopSellAll(boxes, title);
             if (sa == null) {
                 List<SellText.Box> footer = ocr.read(new double[]{0.08, 0.57, 0.52, 0.90});
                 sa = SellText.shopSellAll(footer, title);
             }
             if (sa != null) break;
         }
-        if (title == null || sa == null) throw new RuntimeException("상점(Fishing Shop · Sell All)을 못 찾음");
+        if (sa == null) throw new RuntimeException("상점(Fishing Shop · Sell All)을 못 찾음");
         double aspect = (double) scr.width() / Math.max(1, scr.height());
-        double[] first = slotFromLayout(boxes), close = SellText.closeX(boxes, title);
-        if (first == null) first = SellText.firstFish(boxes, title, sa, aspect);
+        if (close == null && title != null) close = SellText.closeX(boxes, title);
+        if (first == null && title != null) first = SellText.firstFish(boxes, title, sa, aspect);
         pos.put("sell_all_pos", SellText.r(sa.x, sa.y));
         if (first != null) pos.put("first_fish_pos", first);
         else if (p("first_fish_pos") != null) notes.add("물고기 이름을 못 읽어서 첫 번째 물고기 칸은 저장된 자리 그대로");
@@ -388,10 +417,18 @@ public final class Seller {
         else if (p("shop_close_pos") != null) notes.add("X 를 못 읽어서 상점 닫기는 저장된 자리 그대로");
         else notes.add("상점 닫기 X 를 못 찾음 — 상점 닫기 X 직접 지정");
         out.state("확인창 확인 중 (팔지는 않음)");
-        ui(p("first_fish_pos"), 0);
-        mv.sleep(0.5);
+        boolean selected = SellText.findText(boxes, "weight") != null;
+        if (!selected) {
+            ui(p("first_fish_pos"), 0);
+            mv.sleep(0.5);
+        }
         double[][] conf = null;
-        for (int t = 0; t < 3 && conf == null; t++) {          // 처음 누르는 Sell All 이 씹힐 수 있음 → 탭 · 짧은 탭 · 길게
+        for (int t = 0; t < 4 && conf == null; t++) {
+            // 먼저 Sell All 탭을 세 번 시도한다. 선택 여부를 잘못 읽었을 때만 마지막에 첫 칸을 다시 누른다.
+            if (t == 3 && SellText.findText(ocr.read(null), "weight") == null) {
+                ui(p("first_fish_pos"), t);
+                mv.sleep(0.5);
+            }
             ui(p("sell_all_pos"), t);
             for (int i = 0; i < 3 && conf == null; i++) {
                 mv.sleep(0.6);

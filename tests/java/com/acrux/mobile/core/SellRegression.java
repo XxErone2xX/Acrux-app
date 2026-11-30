@@ -72,6 +72,9 @@ public final class SellRegression {
                     fish--;
                     sold++;
                     taps.add("confirm");
+                } else if (Math.abs(x - 0.578) < 0.03 && Math.abs(y - 0.59) < 0.03) {
+                    confirm = false;
+                    taps.add("cancel");
                 }
                 return;
             }
@@ -110,7 +113,43 @@ public final class SellRegression {
         if (!ok) throw new AssertionError(what);
     }
 
+    static void shopCorner() {
+        Buttons.Box footer = new Buttons.Box();
+        footer.x1 = 320;
+        footer.x2 = 389;
+        footer.y1 = 360;
+        footer.y2 = 379;
+        Img im = new Img(1000, 500);
+        for (int d = -6; d <= 6; d++) {
+            FishingRegression.white(im, 744 + d, 130);
+            FishingRegression.white(im, 744, 130 + d);
+        }
+        check(Buttons.shopClose(im, footer) == null, "plus mistaken for a close button");
+        for (int d = -6; d <= 6; d++) {
+            FishingRegression.white(im, 759 + d, 125 + d);
+            FishingRegression.white(im, 759 + d, 125 - d);
+        }
+        double[] close = Buttons.shopClose(im, footer);
+        check(close != null && Math.abs(close[0] - 0.759) < 0.002 && Math.abs(close[1] - 0.25) < 0.003,
+                "failed to locate the actual X");
+    }
+
+    static void calibratePreselected() {
+        Game g = new Game();
+        g.lastDialogTap = 0;
+        g.fish = 1;
+        g.selected = true;
+        g.ignoredSellAll = 2;
+        Map<String, double[]> pos = new HashMap<>();
+        seller(g, pos).autocal();
+        check(pos.containsKey("first_fish_pos") && pos.containsKey("confirm_sell_pos"), "calibration positions missing");
+        check(g.firstTaps == 0 && g.fish == 1 && g.sold == 0 && g.taps.contains("cancel"),
+                "preselected calibration changed inventory or missed Cancel: " + g.taps);
+    }
+
     public static void main(String[] a) {
+        shopCorner();
+        calibratePreselected();
         // 1. 선택지가 서서히 떠오름 + 글자가 섞여 읽힘 → 그래도 [Sell Fish] 를 찾음 (전에는 0.35초마다 대화창을 눌러서 못 봄)
         Game g = new Game();
         Map<String, double[]> pos = new HashMap<>();
@@ -154,6 +193,6 @@ public final class SellRegression {
                 "expected third attempt to succeed: " + g.taps);
         check(java.util.Collections.frequency(g.taps.subList(confirmed + 1, g.taps.size()), "sellall") == 3,
                 "empty shop must stop after three attempts: " + g.taps);
-        System.out.println("4 sell regression cases passed");
+        System.out.println("6 sell regression cases passed");
     }
 }

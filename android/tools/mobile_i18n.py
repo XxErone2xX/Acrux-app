@@ -457,9 +457,6 @@ E = [
     ["아우라 도감 [Exit] 가 씹힘 — 다시 누름 ({0}/5)", "Aura collection [Exit] was missed — pressing again ({0}/5)", "オーラ図鑑の [Exit] が効かなかった — もう一度押す ({0}/5)"],
     ["아우라 도감이 안 닫힘 — 그대로 진행", "Aura collection did not close — continuing anyway", "オーラ図鑑が閉じない — そのまま続行"],
     ["아우라 도감 닫힘", "Aura collection closed", "オーラ図鑑を閉じた"],
-    ["아우라 도감이 안 열림 — 아우라 도감 버튼 다시 누름 ({0}/3)", "Aura collection didn't open — pressing the aura collection button again ({0}/3)", "オーラ図鑑が開かない — オーラ図鑑ボタンをもう一度押す ({0}/3)"],
-    ["아우라 도감이 열린 걸 확인 못 함 — 카메라가 안 맞았을 수 있음 (Acrux 창 → 아우라 도감 버튼 위치 확인)", "Couldn't confirm the aura collection opened — the camera may not be aligned (Acrux window → check the aura collection button position)", "オーラ図鑑が開いたのを確認できない — カメラが合っていないかも (Acrux ウィンドウ → オーラ図鑑ボタンの位置を確認)"],
-    ["아우라 도감 글자를 못 읽음 — 시간으로 닫음", "Couldn't read the aura collection text — closing by timing", "オーラ図鑑の文字が読めない — 時間で閉じる"],
     # V1.5.8: 바이옴 안전 모드
     ["안전 모드", "Safe mode", "セーフモード"],
     ["서버 ID 가 1분 이상 그대로일 때만 바이옴 알림을 보내요 · 다른 사람 서버에 잠깐 들어갔을 때 알림이 안 가게 · 미니 UI 의 안내를 누르면 타이머 건너뛰기", "Sends biome notifications only after the server ID has stayed the same for 1 minute or more · so a short visit to someone else's server sends nothing · tap the notice in the mini UI to skip the timer", "サーバーIDが1分以上変わらないときだけバイオーム通知を送ります · 他の人のサーバーに少し入っただけでは通知しない · ミニUIの案内をタップするとタイマーをスキップ"],

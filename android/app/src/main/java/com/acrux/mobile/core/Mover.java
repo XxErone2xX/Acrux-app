@@ -163,70 +163,24 @@ public final class Mover {
         }
     }
 
-    /** 도감 버튼 → 도감 Exit (각 0.5초) — 도감을 열고 닫으면 카메라가 캐릭터 뒤로 맞춰짐 */
+    /** 도감 버튼 → 1초 대기 → 도감 Exit — 도감을 열고 닫으면 카메라가 캐릭터 뒤로 맞춰짐 */
     public void alignCamera() {
         String m = baseMissing();
         if (m != null) throw new RuntimeException(m);
         double[] open = base.get("collection_pos"), exit = base.get("collection_close");
-        // 도감을 열면 가운데에 'Loading Assets...' 가 뜨는 동안은 [Exit] 를 눌러도 씹힘 → 화면 글자를 읽어서
-        //  1. 도감이 열렸는지 ([Exit] · Collections 글자) · 2. Loading Assets 가 사라졌는지 확인한 뒤 [Exit]
-        //  3. 닫혔는지 확인 · 안 닫혔으면 다시 [Exit] (글자를 못 읽는 기기면 예전처럼 시간으로)
+        tapUi(open);
+        sleep(1.0);
         double[] exitBox = {Math.max(0, exit[0] - 0.14), Math.max(0, exit[1] - 0.06), Math.min(1, exit[0] + 0.08), Math.min(1, exit[1] + 0.06)};
         double[] center = {0.3, 0.25, 0.7, 0.7};
-        tapUi(open);
-        double t0 = now(), ready = -1;
-        int ocrFails = 0, opens = 1;
-        boolean seenOpen = false;
-        while (now() - t0 < 15) {
-            sleep(0.35);
-            Boolean opened = hasText(exitBox, "exit", "collection");
-            Boolean loading = hasText(center, "loading", "assets");
-            if (opened == null || loading == null) {
-                if (++ocrFails >= 3) {                            // 글자 읽기가 안 되는 기기 → 시간으로
-                    out.log("아우라 도감 글자를 못 읽음 — 시간으로 닫음", 'd');
-                    break;
-                }
-                continue;
-            }
-            if (opened) seenOpen = true;
-            if (opened && !loading) {
-                if (ready < 0) ready = now();
-                else if (now() - ready >= 0.3) break;             // 0.3초 넘게 그대로면 다 열림
-            } else {
-                ready = -1;
-                if (loading) out.state("기준 장소로 이동 · 아우라 도감 Loading Assets 기다리는 중");
-            }
-            // 글자는 읽히는데 3초 동안 도감이 안 보임 → 버튼이 안 눌렸을 수 있음 (화면 가장자리 · 터치 씹힘) → 한 번 더 누름 (최대 3번)
-            if (!seenOpen && !loading && opens < 3 && now() - t0 > 3 * opens) {
-                opens++;
-                out.log("아우라 도감이 안 열림 — 아우라 도감 버튼 다시 누름 (" + opens + "/3)", 'y');
-                tapUi(open);
-                continue;
-            }
-            // 9초 동안 [Exit] 글자를 한 번도 못 읽음 (글자가 작거나 읽기 실패 · 도감이 안 열림) · 로딩도 안 보임 → 시간으로
-            if (!seenOpen && !loading && now() - t0 > 9) {
-                out.log("아우라 도감이 열린 걸 확인 못 함 — 카메라가 안 맞았을 수 있음 (Acrux 창 → 아우라 도감 버튼 위치 확인)", 'r');
-                ocrFails = 3;
-                break;
-            }
-        }
-        if (ocrFails >= 3) {
-            sleep(1.5);                                           // 예전 방식 (조금 더 기다림)
-            tapUi(exit);
-            sleep(0.8);
-            tapUi(exit);
-            sleep(0.5);
-            return;
-        }
         for (int i = 0; i < 5; i++) {
             tapUi(exit);
             sleep(0.6);
             Boolean opened = hasText(exitBox, "exit", "collection");
-            if (opened == null || !opened) {
+            Boolean loading = hasText(center, "loading", "assets");
+            if (!Boolean.TRUE.equals(opened) && !Boolean.TRUE.equals(loading)) {
                 out.log(i > 0 ? "아우라 도감 닫힘" : "카메라 정렬 끝 (아우라 도감 열고 닫음)", 'd');
                 return;                                           // 닫힘
             }
-            Boolean loading = hasText(center, "loading", "assets");
             if (Boolean.TRUE.equals(loading)) {                   // 아직 로딩 중 → 끝날 때까지 기다렸다가 다시
                 out.state("기준 장소로 이동 · 아우라 도감 Loading Assets 기다리는 중");
                 double w0 = now();
