@@ -16,15 +16,26 @@ public final class SellRegression {
     static final class Game implements Fisher.Screen, Mover.Ocr {
         double lastDialogTap = now();
         int dialogTaps, fish, sold, firstTaps, ignoredSellAll;
-        boolean shop, selected, confirm, swallowFirst;
+        boolean shop, selected, confirm, swallowFirst, greenCard, blindAfterSale;
+        int ignoredConfirm;
         final List<String> taps = new ArrayList<>();
 
         public int width() { return 1000; }
         public int height() { return 500; }
-        public Img grab(int x, int y, int w, int h) { return new Img(Math.max(1, w), Math.max(1, h)); }
+        public Img grab(int x, int y, int w, int h) {
+            Img im = new Img(Math.max(1, w), Math.max(1, h));
+            if (greenCard && sold > 0 && !confirm) {
+                // After a sale the next card's green border sits under the old Sell button.
+                for (int py = Math.max(0, 294 - y); py < Math.min(h, 296 - y); py++)
+                    for (int px = Math.max(0, 400 - x); px < Math.min(w, 444 - x); px++)
+                        im.g[im.i(px, py)] = 210;
+            }
+            return im;
+        }
 
         public List<SellText.Box> read(double[] region) {
             List<SellText.Box> b = new ArrayList<>();
+            if (blindAfterSale && sold > 0) return b;
             if (!shop) {
                 b.add(new SellText.Box("Captain Flarg", 0.45, 0.62, 0.1, 0.03));
                 b.add(new SellText.Box("Arrrrrrr... What do you", 0.5, 0.70, 0.3, 0.04));
@@ -68,6 +79,11 @@ public final class SellRegression {
             }
             if (confirm) {
                 if (Math.abs(x - 0.4217) < 0.03 && Math.abs(y - 0.59) < 0.03) {
+                    if (ignoredConfirm > 0) {
+                        ignoredConfirm--;
+                        taps.add("confirm(swallowed)");
+                        return;
+                    }
                     confirm = selected = false;
                     fish--;
                     sold++;
@@ -193,6 +209,29 @@ public final class SellRegression {
                 "expected third attempt to succeed: " + g.taps);
         check(java.util.Collections.frequency(g.taps.subList(confirmed + 1, g.taps.size()), "sellall") == 3,
                 "empty shop must stop after three attempts: " + g.taps);
-        System.out.println("6 sell regression cases passed");
+        g = new Game();
+        g.shop = true;
+        g.fish = 12;
+        g.greenCard = true;
+        g.ignoredConfirm = 1;
+        Seller many = seller(g, pos);
+        List<String> sales = new ArrayList<>();
+        many.onSold = () -> sales.add("sold");
+        sold = many.sellLoop(0);
+        check(sold == 12 && g.fish == 0 && sales.size() == 12, "premature return or miscount: " + g.taps);
+        check(java.util.Collections.frequency(g.taps, "confirm(swallowed)") == 1
+                && g.taps.stream().noneMatch(v -> v.startsWith("miss")), "tapped an exposed card: " + g.taps);
+
+        g = new Game();
+        g.shop = true;
+        g.fish = 2;
+        g.blindAfterSale = true;
+        try {
+            seller(g, pos).sellLoop(0);
+            throw new AssertionError("unreadable screen reported as a completed sale");
+        } catch (IllegalStateException expected) {
+            check(g.sold == 1 && g.taps.size() == 3, "tapped again on unreadable screen: " + g.taps);
+        }
+        System.out.println("8 sell regression cases passed");
     }
 }

@@ -1001,6 +1001,7 @@ final class Hub {
 
     static Seller seller(CaptureService cap, Mover mv) {
         Seller s = new Seller(cap, mv, new MlOcr(), pos, sell(), fish(), OUT);
+        s.onSold = () -> stat("sold", 1);
         s.sellMax = sellMax;
         s.sellDelay = sellDelay;
         return s;
@@ -1096,7 +1097,6 @@ final class Hub {
         } else if (m.equals("sell")) {
             int sold = sl.run();
             stat("sells", 1);
-            stat("sold", sold);
             log("판매 테스트: " + sold + "종류 판매", 'g');
             endNote = "판매 테스트: " + sold + "종류 판매";
         } else if (m.equals("itemtest")) {
@@ -1205,7 +1205,6 @@ final class Hub {
             try {
                 int sold = sl.run();
                 stat("sells", 1);
-                stat("sold", sold);
                 if (sold > 0) {
                     zeroSells = 0;
                     return true;

@@ -16,7 +16,7 @@ public final class Seller {
             {"sell_all_pos", "Sell All 버튼"}, {"confirm_sell_pos", "확인 Sell 버튼"}, {"shop_close_pos", "상점 닫기 X"}};
     /** 직접 지정하는 위치: 판매 장소에 도착했을 때 화면에 뜨는 대화 버튼 (PC 의 E) */
     public static final String[][] TALK = {{"talk_btn", "대화 버튼 (E)"}};
-    static final double CONFIRM_GREEN = 0.04;
+    static final double[] CONFIRM_AREA = {0.18, 0.25, 0.82, 0.73};
     static final double[] DIALOG_AREA = {0.0, 0.4, 1.0, 1.0};
 
     final Fisher.Screen scr;
@@ -25,6 +25,7 @@ public final class Seller {
     final Map<String, double[]> pos;          // 판매 위치 (판매 보정)
     final Route sellRoute, fishRoute;
     final Fisher.Out out;
+    public Runnable onSold;
     public int sellMax = 100;
     public double sellDelay = 0;
     /** 선택지가 떠오르는 중일 수 있어서 대화창을 다시 누르기 전에 기다리는 시간 (초) */
@@ -72,39 +73,52 @@ public final class Seller {
         mv.goPlace("낚시 장소", fishRoute);
     }
 
-    /** 확인창 Sell 버튼 자리의 밝은 초록 비율 0~1 · 못 보면 -1 */
-    double green(double[] at) {
-        int W = scr.width(), H = scr.height();
-        int x = (int) (at[0] * W), y = (int) (at[1] * H), w = Math.max(8, (int) (H * 0.08)), h = Math.max(6, (int) (H * 0.04));
-        Img im = scr.grab(x - w / 2, y - h / 2, w, h);
-        if (im == null || im.w * im.h == 0) return -1;
-        int c = 0;
-        for (int k = 0; k < im.w * im.h; k++) {
-            int r = im.r[k], g = im.g[k], b = im.b[k];
-            if (g > 120 && g > r + 30 && g > b + 30) c++;
-        }
-        return (double) c / (im.w * im.h);
-    }
-
-    double[] waitConfirm(double[] at, double before, double timeout) {
-        long end = System.nanoTime() + (long) (timeout * 1e9), ocrAt = System.nanoTime() + 300_000_000L;
+    /**
+     * Sell/Cancel together identify the modal. After a Sell tap, require the shop to reappear
+     * on two observations before counting the sale. An unreadable screen is never a retry target.
+     */
+    private double[] waitForSaleScreen(double timeout, boolean afterSell) {
+        long end = System.nanoTime() + (long) (timeout * 1e9);
+        boolean sawShop = false;
+        boolean checkedNative = false;
+        boolean finalObservation = false;
         while (true) {
-            double g = green(at);
-            if (g >= 0 && g >= CONFIRM_GREEN && g >= Math.max(0, before) + 0.03) return at;
-            if (System.nanoTime() >= ocrAt) {
-                ocrAt = System.nanoTime() + 500_000_000L;
-                double[][] conf = SellText.findConfirm(ocr.read(null));
-                if (conf != null) return conf[0];
-            }
-            if (System.nanoTime() >= end) return null;
-            mv.sleep(0.05);
-        }
-    }
+            int w = scr.width(), h = scr.height();
+            int step = Math.max(1, w / 720);
+            Img image = scr.grabStep(0, 0, w, h, step);
+            double[] saved = p("confirm_sell_pos");
+            double[][] pair = image == null ? null : Buttons.confirmPair(image, saved);
+            if (pair != null) return pair[0];
 
-    boolean confirmOpen(double[] at, double before) {
-        double g = green(at);
-        if (g >= 0 && g >= CONFIRM_GREEN && g >= Math.max(0, before) + 0.03) return true;
-        return SellText.findConfirm(ocr.read(null)) != null;
+            List<SellText.Box> boxes = ocr.read(afterSell ? null : CONFIRM_AREA);
+            pair = SellText.findConfirm(boxes);
+            if (pair != null) return pair[0];
+
+            boolean modalText = SellText.findText(boxes, "sellconfirm", "reallywanttosell") != null
+                    || SellText.findText(boxes, true, "cancel") != null;
+            // Thin borders can disappear when sampled. Check at native resolution before accepting the shop.
+            if (step > 1 && (sawShop || modalText || !checkedNative)) {
+                image = full();
+                checkedNative = true;
+                pair = image == null ? null : Buttons.confirmPair(image, saved);
+                if (pair != null) return pair[0];
+            }
+            if (afterSell) {
+                SellText.Box title = SellText.findText(boxes, "fishingshop");
+                boolean shop = !modalText && ((title != null && SellText.shopSellAll(boxes, title) != null)
+                        || (image != null && Buttons.shop(image) != null));
+                if (shop && sawShop) return null;
+                sawShop = shop;
+            }
+            // A slow OCR call can consume the timeout. Allow one last observation to confirm a visible shop.
+            if (System.nanoTime() >= end) {
+                if (!sawShop || finalObservation) break;
+                finalObservation = true;
+            }
+            mv.sleep(0.35);
+        }
+        if (afterSell) throw new IllegalStateException("판매 확인 후 상점 화면을 확인하지 못함");
+        return null;
     }
 
     /**
@@ -199,8 +213,7 @@ public final class Seller {
      * 상점을 연 뒤 처음 누르는 Sell All 이 씹히는 경우가 있음 (한 번 눌리고 나면 그 뒤로는 잘 됨)
      * → 3번 다 안 떠야 '팔 물고기 없음'
      */
-    double[] sellAll(double before, double d) {
-        double[] at = p("confirm_sell_pos");
+    double[] sellAll(double d) {
         double[] first = p("first_fish_pos");
         ui(first, 0);
         mv.sleep(0.5 + d);
@@ -219,7 +232,7 @@ public final class Seller {
             if (btn != null) pos.put("sell_all_pos", btn);
             else btn = p("sell_all_pos");
             ui(btn, t);
-            double[] got = waitConfirm(at, before, (t == 0 ? 1.5 : 2.0) + d);
+            double[] got = waitForSaleScreen((t == 0 ? 1.5 : 2.0) + d, false);
             if (got != null) {
                 if (t > 0) pos.put("first_fish_pos", first);
                 if (t > 0) out.log("Sell All 이 " + (t + 1) + "번째에 눌림", 'd');
@@ -267,26 +280,22 @@ public final class Seller {
         boolean warned = false;
         for (int i = 0; i < sellMax; i++) {
             out.state("판매 · 파는 중 (" + sold + "종류)");
-            double before = green(p("confirm_sell_pos"));
-            double[] sellAt = sellAll(before, d);
+            double[] sellAt = sellAll(d);
             if (sellAt == null) break;
-            if (sellAt != p("confirm_sell_pos") && !warned) {
+            double[] saved = p("confirm_sell_pos");
+            if (!warned && (Math.abs(sellAt[0] - saved[0]) > 0.025 || Math.abs(sellAt[1] - saved[1]) > 0.025)) {
                 warned = true;
-                out.log("확인창 Sell 이 지정한 자리와 달라서 글자로 찾아 누름 — 판매 자동 보정을 다시 해주세요", 'y');
+                out.log("확인창 Sell 이 지정한 자리와 달라서 화면에서 찾아 누름 — 판매 자동 보정을 다시 해주세요", 'y');
             }
             mv.sleep(0.15 + d);
-            boolean closed = false;
-            for (int t = 0; t < 3 && !closed; t++) {
-                ui(sellAt, t);                          // 탭 · 짧은 탭 · 길게
+            for (int t = 0; t < 3 && sellAt != null; t++) {
+                ui(sellAt, t);
                 mv.sleep(1.2 + d);
-                closed = !confirmOpen(sellAt, before);
+                sellAt = waitForSaleScreen(2.0 + d, true);
             }
-            if (!closed) {
-                out.log("확인창 Sell 을 눌러도 안 닫힘 — 판매 위치를 확인해 주세요", 'y');
-                break;
-            }
-            mv.sleep(0.3 + d);
+            if (sellAt != null) throw new IllegalStateException("확인창 Sell 을 눌러도 안 닫힘 — 판매 위치를 확인해 주세요");
             sold++;
+            if (onSold != null) onSold.run();
         }
         return sold;
     }
@@ -432,7 +441,7 @@ public final class Seller {
             ui(p("sell_all_pos"), t);
             for (int i = 0; i < 3 && conf == null; i++) {
                 mv.sleep(0.6);
-                List<SellText.Box> modal = ocr.read(new double[]{0.18, 0.25, 0.82, 0.73});
+                List<SellText.Box> modal = ocr.read(CONFIRM_AREA);
                 conf = SellText.findConfirm(modal);
                 if (conf == null && SellText.findText(modal, "sellconfirm", "reallywanttosell") != null) {
                     Img image = full();

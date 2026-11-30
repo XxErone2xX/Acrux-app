@@ -1,3 +1,9 @@
+## Acrux Mobile V1.10.1 업데이트
+1. 물고기 카드의 초록색 테두리를 판매 확인 버튼으로 잘못 인식해 물고기를 남기고 낚시로 돌아가던 문제를 수정했습니다.
+
+## Acrux Mobile V1.10.1 Update
+1. Fixed an issue where a green fish card border was mistaken for the sale confirmation button, sending the macro back to fishing with fish still in the shop.
+
 ## Acrux Mobile V1.10 업데이트
 1. 낚시 자동 보정이 물빛이 비치는 릴링 바를 인식하고, 상점 화면과 미니게임을 더 잘 구분합니다.
 2. 판매 자동 보정이 태블릿에서 배경 효과와 겹친 Sell Fish를 찾고, 상점 제목이 잘 읽히지 않아도 Sell All과 닫기 X를 기준으로 첫 번째 물고기 칸을 맞춥니다.

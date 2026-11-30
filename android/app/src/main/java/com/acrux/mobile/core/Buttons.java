@@ -496,6 +496,10 @@ public final class Buttons {
 
     /** Confirmation dialog: centered pair of equally sized green and red controls. */
     public static double[][] confirmPair(Img im) {
+        return confirmPair(im, null);
+    }
+
+    static double[][] confirmPair(Img im, double[] savedSell) {
         List<Box> candidates = buttons(boxes(im, im.w / 5, im.h / 2, im.w * 4 / 5, im.h * 7 / 10), im);
         for (Box sell : candidates) {
             if (sell.c != GREEN || sell.cx() >= im.w / 2 || sell.w() < im.w * 0.075) continue;
@@ -503,7 +507,10 @@ public final class Buttons {
                 if (cancel.c != RED || cancel.cx() <= im.w / 2 || !sameRow(sell, cancel, im)) continue;
                 double gap = cancel.x1 - sell.x2;
                 if (gap < 0 || gap > sell.w() * 0.4 || Math.abs(cancel.w() - sell.w()) > sell.w() * 0.25) continue;
-                if (Math.abs((sell.cx() + cancel.cx()) / 2 - im.w / 2) > sell.w() * 0.22) continue;
+                double offCenter = Math.abs((sell.cx() + cancel.cx()) / 2 - im.w / 2);
+                boolean atSaved = savedSell != null && Math.abs(sell.cx() - savedSell[0] * im.w) <= sell.w() * 0.35
+                        && Math.abs(sell.cy() - savedSell[1] * im.h) <= sell.h() * 0.5;
+                if (offCenter > sell.w() * 0.22 && !atSaved) continue;
                 return new double[][]{center(sell, im), center(cancel, im)};
             }
         }
