@@ -30,6 +30,8 @@
 
 Linux에서는 GTK 3와 WebKitGTK 4.1이 필요합니다. CI는 Ubuntu 22.04에서 한 번 컴파일한 후 세 형식으로 묶습니다. 각 배포판에서 실행하려면 해당 빌드와 호환되는 glibc 및 라이브러리가 필요합니다. 직접 빌드할 때는 `npm run package:linux`를 실행합니다. 결과는 `out/packages/linux-<아키텍처>/`에 생성됩니다.
 
+첫 [개발 패키지(ec79d0b)](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-ec79d0bdab89a11d680725e197384732986abe51)는 Debian 12와 AlmaLinux 10에서 설치 및 라이브러리 연결을 확인했습니다. RHEL 10 계열에서 RPM을 설치할 때는 [EPEL의 WebKitGTK 4.1](https://packages.fedoraproject.org/pkgs/webkitgtk/webkit2gtk4.1/)을 사용할 수 있어야 합니다. AlmaLinux 10에서는 CRB와 EPEL을 활성화해 검사했습니다. Arch Linux에서는 배포된 압축본으로 데스크톱 창이 열리는 것까지 확인했습니다.
+
 Arch에서 CLI로 받으려면 아래의 `<전체 커밋 SHA>`를 원하는 미리보기의 커밋으로 바꿉니다.
 
 ```sh
