@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && node frontend/build.mjs",
     "tauri": "tauri",
     "build:macos": "tauri build --target universal-apple-darwin --bundles app --no-sign",
+    "package:linux": "bash packaging/linux.sh",
     "build:linux": "tauri build --no-bundle",
     "test:desktop": "node --test frontend/*.test.cjs"
   },

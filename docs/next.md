@@ -1,5 +1,7 @@
 # Acrux 알파 (Tauri)
 
+저자: Shebern_Park / Maintainer
+
 실험(알파) 버전입니다. 정식 버전은 PC V2.5.x (`src/`) · 모바일 V1.4.x (`android/`) 이고, 알파는 정식 앱의 배포 · 자동 업데이트와 따로 움직입니다.
 
 - 코드: `src-tauri/` (Rust 엔진 · 기기별 입력 · 캡처 · Android 셸) · `frontend/` (TypeScript 화면)
@@ -12,6 +14,33 @@
 - [Acrux-Alpha.exe](https://github.com/XxErone2xX/Acrux-app/releases/download/alpha/Acrux-Alpha.exe) — Windows
 - `src-tauri/` · `frontend/` 가 바뀐 커밋이 dev 에 들어오면 `.github/workflows/alpha.yml` 이 자동으로 다시 빌드 (실패 기록은 `alpha-build-log` 릴리스)
 - 서명: 비밀값 `ACRUX_ALPHA_KEYSTORE_B64` · `ACRUX_ALPHA_KEYSTORE_PASS` 를 넣으면 그 키로 · 없으면 CI 가 캐시한 디버그 키 (7일 넘게 빌드가 없으면 키가 바뀌어서 한 번 지우고 다시 깔아야 함)
+
+### 같은 커밋의 플랫폼별 패키지
+
+`dev`의 빌드가 모두 성공하면 GitHub Releases에 `alpha-<전체 커밋 SHA>` 미리보기와 `SHA256SUMS`가 게시됩니다. `Acrux-source.tar.gz`에는 Rust·TypeScript 코드, 잠금 파일, 네이티브 프로젝트, 번역과 리소스가 들어갑니다. Node.js 24와 npm을 준비하고 압축을 푼 디렉터리에서 `npm ci`를 실행합니다.
+
+| 대상 | 배포 파일 |
+| --- | --- |
+| Windows x64 | `Acrux-Alpha.exe` |
+| Android arm64 | `Acrux-Alpha.apk` |
+| macOS Intel · Apple Silicon | `Acrux-macos-universal.zip` 안의 `Acrux.app` (임시 서명) |
+| Debian · Ubuntu x86_64 | `Acrux-linux-x86_64.deb` |
+| RHEL 계열 x86_64 | `Acrux-linux-x86_64.rpm` |
+| Arch 등 Linux x86_64 | `Acrux-linux-x86_64.tar.gz` |
+
+Linux에서는 GTK 3와 WebKitGTK 4.1이 필요합니다. CI는 Ubuntu 22.04에서 한 번 컴파일한 후 세 형식으로 묶습니다. 각 배포판에서 실행하려면 해당 빌드와 호환되는 glibc 및 라이브러리가 필요합니다. 직접 빌드할 때는 `npm run package:linux`를 실행합니다. 결과는 `out/packages/linux-<아키텍처>/`에 생성됩니다.
+
+Arch에서 CLI로 받으려면 아래의 `<전체 커밋 SHA>`를 원하는 미리보기의 커밋으로 바꿉니다.
+
+```sh
+tag='alpha-<전체 커밋 SHA>'
+base="https://github.com/XxErone2xX/Acrux-app/releases/download/$tag"
+curl -fLO "$base/Acrux-linux-x86_64.tar.gz" &&
+curl -fLO "$base/SHA256SUMS" &&
+grep -E '  Acrux-linux-x86_64\.tar\.gz$' SHA256SUMS | sha256sum -c - &&
+tar -xzf Acrux-linux-x86_64.tar.gz &&
+./Acrux/acrux
+```
 
 ## 현재 상태
 
@@ -29,16 +58,9 @@ Android의 바이옴 기능은 앱 내부 무선 디버깅 페어링과 로그 �
 
 ### Apple 빌드 확인
 
-Mac은 기존 데스크톱 화면을, iOS는 모바일 화면을 사용합니다. Apple 빌드에는 macOS와 Xcode가 필요합니다. iOS의 Xcode 프로젝트는 Mac에서 `npm run init:ios`로 생성합니다.
+Mac은 기존 데스크톱 화면을 사용합니다. macOS와 Xcode에서 Intel·Apple Silicon Rust 타깃을 설치한 뒤 `npm run build:macos`로 통합 앱을 만듭니다. CI에서는 두 아키텍처를 확인하고 Apple Silicon 실행기에서 앱이 시작되는지 검사한 후 ZIP으로 묶습니다. Apple Developer ID 서명과 공증은 별도 단계입니다.
 
-- macOS Intel·Apple Silicon 통합 앱 빌드에는 `npm run build:macos`를 사용합니다. 두 Apple Darwin Rust 타깃이 필요합니다.
-- iOS 실기기용 무서명 빌드에는 `npm run init:ios` 다음 `npm run build:ios`를 사용합니다. 설치·배포용 서명은 별도 설정이 필요합니다.
-- Apple Silicon Mac의 iOS 시뮬레이터용 빌드에는 `npm run build:ios:simulator`를 사용합니다. Intel Mac에서는 `npm run tauri -- ios build --target x86_64 --ci --no-sign`을 사용합니다.
-- `.github/workflows/apple.yml`의 수동 실행은 macOS 통합 앱, iOS 실기기용 무서명 IPA와 호스트 아키텍처에 맞는 시뮬레이터 앱을 빌드합니다.
-
-GitHub의 Mac 실행기에서 Intel·Apple Silicon 통합 앱과 iOS 시뮬레이터 앱을 빌드하고 실제 시작을 확인했습니다. iPhone용 무서명 IPA도 생성했습니다. 검증된 코드 커밋은 `48a590a`이며 [Apple 검사 결과](https://github.com/XxErone2xX/Acrux-app/actions/runs/42742068421)에서 빌드 파일을 받을 수 있습니다.
-
-현재 Apple 화면 캡처·게임 입력 연결은 이식 전입니다. iOS는 공유 모바일 화면으로 기동하며 Android 전용 권한·설정 안내가 남아 있습니다. 무서명 IPA는 실기기 설치에 사용할 서명이 추가로 필요합니다.
+iOS는 배포 서명을 준비한 뒤 진행합니다. 이전에 커밋 `48a590a`에서 iOS 시뮬레이터 시작과 실기기용 무서명 IPA 생성을 확인했습니다. Apple 화면 캡처·게임 입력 연결은 별도로 검증해야 합니다. [당시 Apple 검사 결과](https://github.com/XxErone2xX/Acrux-app/actions/runs/42742068421)
 
 ### Android 메모리 측정
 
