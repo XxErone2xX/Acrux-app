@@ -1,3 +1,4 @@
+use crate::tiles::{Grid, Tile, MINOR_PX};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
@@ -100,7 +101,7 @@ impl<'a> Frame<'a> {
         (x, y)
     }
 
-    fn bounds(&self, rect: Rect) -> (usize, usize, usize, usize) {
+    pub(crate) fn bounds(&self, rect: Rect) -> (usize, usize, usize, usize) {
         let x = |v: f64| ((v * self.width as f64) as usize).min(self.width);
         let y = |v: f64| ((v * self.height as f64) as usize).min(self.height);
         (x(rect.0), y(rect.1), x(rect.2), y(rect.3))
@@ -139,10 +140,13 @@ impl<'a> Frame<'a> {
         let (mut dark, mut blue, mut red) = (0, 0, 0);
         for y in top..bottom {
             for x in left..right {
-                let [r, g, b] = self.pixel(x, y).map(i16::from);
-                dark += usize::from(r.max(g).max(b) < 70);
-                blue += usize::from(b > 140 && b > r + 45 && b > g + 20);
-                red += usize::from(r > 150 && r > g + 60 && r > b + 40);
+                let pixel = self.pixel(x, y);
+                dark += usize::from(max(pixel) < 70);
+                match Button::ink(pixel) {
+                    Some(Button::Fish) => blue += 1,
+                    Some(Button::Exit) => red += 1,
+                    None => {}
+                }
             }
         }
         if total == 0 || dark * 100 < total * 45 || blue.max(red) * 100 < total {
@@ -153,6 +157,57 @@ impl<'a> Frame<'a> {
         } else {
             Button::Exit
         })
+    }
+
+    pub fn grid(&self) -> Grid {
+        Grid {
+            width: self.width,
+            height: self.height,
+        }
+    }
+
+    /// The existing button recognizer identifies Fish/Exit by the contrast
+    /// between its lettering and the dark background. Aim only at observed ink.
+    pub fn button_target(&self, point: Point, preferred: Option<Tile>) -> Option<ButtonTarget> {
+        let kind = self.button(point)?;
+        let grid = self.grid();
+        let (left, top, right, bottom) = self.bounds(Self::centered(point, 0.045, 0.035));
+        let mut best = None;
+        let mut best_rank = None;
+        for row in top / MINOR_PX..bottom.div_ceil(MINOR_PX) {
+            for col in left / MINOR_PX..right.div_ceil(MINOR_PX) {
+                let tile = grid.at(col * MINOR_PX, row * MINOR_PX)?;
+                if kind == Button::Fish && preferred.is_some_and(|id| id != tile) {
+                    continue;
+                }
+                let (xs, ys) = grid.bounds(tile)?;
+                let mut count = 0usize;
+                let mut nearest = None;
+                for y in ys.start.max(top)..ys.end.min(bottom) {
+                    for x in xs.start.max(left)..xs.end.min(right) {
+                        if Button::ink(self.pixel(x, y)) != Some(kind) {
+                            continue;
+                        }
+                        count += 1;
+                        // Doubled distances to the nominal cell center also handle even sizes.
+                        let dx = (2 * (x - xs.start) + 1).abs_diff(MINOR_PX);
+                        let dy = (2 * (y - ys.start) + 1).abs_diff(MINOR_PX);
+                        let rank = (dx * dx + dy * dy, y, x);
+                        if nearest.is_none_or(|old| rank < old) {
+                            nearest = Some(rank);
+                        }
+                    }
+                }
+                if let Some((_, y, x)) = nearest {
+                    let rank = (std::cmp::Reverse(count), tile);
+                    if best_rank.is_none_or(|old| rank < old) {
+                        best_rank = Some(rank);
+                        best = Some(ButtonTarget { kind, tile, x, y });
+                    }
+                }
+            }
+        }
+        best
     }
 
     pub fn diamond(&self, point: Point, radius: usize) -> bool {
@@ -315,6 +370,27 @@ impl<'a> Frame<'a> {
 pub enum Button {
     Fish,
     Exit,
+}
+
+impl Button {
+    fn ink(pixel: [u8; 3]) -> Option<Self> {
+        let [r, g, b] = pixel.map(i16::from);
+        if b > 140 && b > r + 45 && b > g + 20 {
+            Some(Self::Fish)
+        } else if r > 150 && r > g + 60 && r > b + 40 {
+            Some(Self::Exit)
+        } else {
+            None
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct ButtonTarget {
+    pub kind: Button,
+    pub tile: Tile,
+    pub x: usize,
+    pub y: usize,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

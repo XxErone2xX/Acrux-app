@@ -1,5 +1,6 @@
 use crate::reel::{Learning, Pilot};
-use crate::vision::{Bar, Button, Catch, Frame, Point, Rect, WindowFinder};
+use crate::tiles::{Tile, MINOR_PX};
+use crate::vision::{Bar, Button, ButtonTarget, Catch, Frame, Point, Rect, WindowFinder};
 use serde::{Deserialize, Serialize};
 use std::{collections::VecDeque, time::Duration};
 
@@ -49,6 +50,43 @@ impl Tuning {
             return Err("낚시 설정의 범위를 확인하세요.");
         }
         Ok(self)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+struct FishLayout {
+    width: usize,
+    height: usize,
+    panel_size: (usize, usize),
+    minor_px: usize,
+}
+
+impl FishLayout {
+    fn new(frame: &Frame<'_>, calibration: Calibration) -> Self {
+        let (left, top, right, bottom) = frame.bounds(calibration.panel);
+        Self {
+            width: frame.width,
+            height: frame.height,
+            panel_size: (right.saturating_sub(left), bottom.saturating_sub(top)),
+            minor_px: MINOR_PX,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub(crate) struct FishAnchor {
+    layout: FishLayout,
+    probe: (usize, usize),
+    tile: Tile,
+}
+
+impl FishAnchor {
+    fn new(frame: &Frame<'_>, calibration: Calibration, tile: Tile) -> Self {
+        Self {
+            layout: FishLayout::new(frame, calibration),
+            probe: frame.position(calibration.fish()),
+            tile,
+        }
     }
 }
 
@@ -218,6 +256,16 @@ pub struct Tap {
     pub duration: Duration,
 }
 
+impl ButtonTarget {
+    fn tap(self) -> Tap {
+        Tap {
+            x: self.x,
+            y: self.y,
+            duration: Duration::from_millis(40),
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 enum CalibrationStep {
     Find,
@@ -240,7 +288,10 @@ pub struct Fishing {
     last_progress: f64,
     last_cast: f64,
     casts: u32,
-    fish_confirmation: Option<f64>,
+    pub(crate) anchors: Vec<FishAnchor>,
+    pending_cast: Option<FishAnchor>,
+    reacquiring: bool,
+    fish_confirmation: Option<(f64, FishAnchor)>,
     hold_cancel: Option<bool>,
     held_at: Option<f64>,
     cancel_at: Option<f64>,
@@ -281,6 +332,9 @@ impl Default for Fishing {
             last_progress: 0.0,
             last_cast: f64::NEG_INFINITY,
             casts: 0,
+            anchors: Vec::new(),
+            pending_cast: None,
+            reacquiring: false,
             fish_confirmation: None,
             hold_cancel: None,
             held_at: None,
@@ -413,7 +467,7 @@ impl Fishing {
             next.panel = panel;
             let extra = (498.0 / 437.0 - 1.0) / 2.0;
             next.reel = panel.inset(-extra, 0., 1. + extra, 1.);
-            next.fish_position = Some(panel.at(0.2494, 0.8264));
+            next.fish_position = None;
             next.bar_region = Some(next.reel.inset(0.0944, 0.2746, 0.9116, 0.4648));
         }
         if let Some(reel) = reel {
@@ -513,6 +567,8 @@ impl Fishing {
     }
 
     fn reset_cycle(&mut self) {
+        self.discard_pending_cast();
+        self.reacquiring = false;
         self.last_scan = f64::NEG_INFINITY;
         self.last_cast = f64::NEG_INFINITY;
         self.casts = 0;
@@ -527,6 +583,7 @@ impl Fishing {
 
     pub fn stop(&mut self, message: &'static str) {
         self.testing = false;
+        self.discard_pending_cast();
         self.phase(Phase::Idle, 0.0, message);
         self.hold_cancel = None;
         self.held_at = None;
@@ -565,6 +622,7 @@ impl Fishing {
     }
 
     pub fn no_target(&mut self, now: f64) {
+        self.discard_pending_cast();
         if self.phase == Phase::Calibrating && now - self.phase_at > 30.0 {
             self.stop("Roblox를 열고 자동 보정을 다시 실행하세요.");
         } else if self.phase.active() && self.phase != Phase::Calibrating {
@@ -577,6 +635,73 @@ impl Fishing {
                 now,
                 "Roblox가 앞에 오면 낚시를 이어갑니다.",
             );
+        }
+    }
+
+    fn button_target(&self, calibration: Calibration, frame: &Frame<'_>) -> Option<ButtonTarget> {
+        let probe = calibration.fish();
+        let layout = FishLayout::new(frame, calibration);
+        let anchor = self
+            .anchors
+            .iter()
+            .find(|a| a.layout == layout && a.probe == frame.position(probe));
+        let manual_tile = calibration.fish_position.and_then(|point| {
+            let (x, y) = frame.position(point);
+            frame.grid().at(x, y)
+        });
+        let preferred = if self.reacquiring {
+            manual_tile
+        } else {
+            anchor.map(|a| a.tile).or(manual_tile)
+        };
+        frame.button_target(probe, preferred)
+    }
+
+    fn confirm_read(&mut self, now: f64, candidate: FishAnchor) -> bool {
+        if self
+            .fish_confirmation
+            .is_some_and(|(at, old)| now > at && old == candidate)
+        {
+            self.fish_confirmation = None;
+            true
+        } else {
+            self.fish_confirmation = Some((now, candidate));
+            false
+        }
+    }
+
+    pub(crate) fn discard_pending_cast(&mut self) {
+        self.pending_cast = None;
+        self.fish_confirmation = None;
+    }
+
+    fn observe_cast(
+        &mut self,
+        now: f64,
+        frame: &Frame<'_>,
+        calibration: Calibration,
+        advanced: bool,
+    ) {
+        let Some(candidate) = self.pending_cast else {
+            return;
+        };
+        if candidate != FishAnchor::new(frame, calibration, candidate.tile)
+            || now - self.last_cast > CAST_WAIT
+        {
+            self.discard_pending_cast();
+        } else if advanced && now > self.last_cast {
+            self.pending_cast = None;
+            self.reacquiring = false;
+            let stored = self
+                .anchors
+                .iter_mut()
+                .find(|a| a.layout == candidate.layout);
+            match stored {
+                Some(old) if *old == candidate => return,
+                Some(old) => *old = candidate,
+                None => self.anchors.push(candidate),
+            }
+            self.calibration_changed = true;
         }
     }
 
@@ -707,6 +832,7 @@ impl Fishing {
                         .calibration
                         .and_then(|previous| previous.title_position);
                     self.calibration = Some(calibration);
+                    self.reacquiring = true;
                     self.calibration_changed = true;
                     self.calibration_step(
                         CalibrationStep::Cast,
@@ -718,9 +844,11 @@ impl Fishing {
             return None;
         }
         let mut calibration = self.calibration?;
-        let fish = frame.button(calibration.fish());
+        let target = self.button_target(calibration, frame);
+        let fish = target.map(|hit| hit.kind);
         let bar = self.bar.read(frame, calibration.bar());
         let biting = bar || calibration.diamond_moved(frame);
+        self.observe_cast(now, frame, calibration, fish == Some(Button::Exit) || bar);
         match self.calibration_step {
             CalibrationStep::Find => unreachable!(),
             CalibrationStep::Cast => {
@@ -731,17 +859,18 @@ impl Fishing {
                         "자동 보정: 입질 기다리는 중",
                     );
                 } else if fish == Some(Button::Fish) && now - self.last_cast >= CAST_WAIT {
-                    if !self.fish_confirmation.is_some_and(|at| now > at) {
-                        self.fish_confirmation = Some(now);
+                    let hit = target?;
+                    let candidate = FishAnchor::new(frame, calibration, hit.tile);
+                    if !self.confirm_read(now, candidate) {
                         return None;
                     }
-                    self.fish_confirmation = None;
                     if self.casts >= 3 {
                         self.stop("Fish 버튼이 반응하지 않아 대기 창만 맞췄습니다. 인벤토리를 확인하세요.");
                     } else {
                         self.casts += 1;
                         self.last_cast = now;
-                        return Some(Self::tap(frame, calibration.fish(), 40));
+                        self.pending_cast = Some(candidate);
+                        return Some(hit.tap());
                     }
                 } else if fish.is_none() {
                     self.fish_confirmation = None;
@@ -760,7 +889,7 @@ impl Fishing {
                 } else if now - self.phase_at > self.tuning.bite_seconds + 10.0 {
                     self.stop("입질이 없어 대기 창만 맞췄습니다. 자동 보정을 다시 실행하세요.");
                     if fish == Some(Button::Exit) {
-                        return Some(Self::tap(frame, calibration.fish(), 40));
+                        return target.map(ButtonTarget::tap);
                     }
                 }
             }
@@ -887,12 +1016,15 @@ impl Fishing {
             self.stop("낚시 화면을 찾을 수 없어 중지했습니다.");
             return None;
         }
-        let fish = frame.button(calibration.fish());
-        if calibration.moved(frame) || (self.phase == Phase::Searching && fish.is_none()) {
+        let mut target = self.button_target(calibration, frame);
+        if calibration.moved(frame) || (self.phase == Phase::Searching && target.is_none()) {
             if now - self.last_scan >= 1.5 {
                 self.last_scan = now;
                 if let Some(updated) = self.find_panel(frame) {
+                    self.reacquiring = true;
+                    self.discard_pending_cast();
                     calibration = updated;
+                    target = self.button_target(updated, frame);
                     self.calibration = Some(updated);
                     self.calibration_changed = true;
                 }
@@ -906,7 +1038,7 @@ impl Fishing {
                 return None;
             }
         }
-        let fish = frame.button(calibration.fish());
+        let fish = target.map(|hit| hit.kind);
 
         if self.phase == Phase::Result {
             if fish.is_some() || now - self.phase_at >= 10.0 {
@@ -985,6 +1117,7 @@ impl Fishing {
             && now >= self.ignore_bar_until
             && (self.bar_seen >= 3 || bar && diamond)
         {
+            self.observe_cast(now, frame, calibration, true);
             self.bar.reset();
             self.controller = ReelControl::default();
             self.pilot = Pilot::new(self.reel_learning);
@@ -1017,6 +1150,7 @@ impl Fishing {
             return None;
         }
 
+        self.observe_cast(now, frame, calibration, fish == Some(Button::Exit));
         if let Some(cancel) = self.hold_cancel {
             if self.cancel_at.is_some_and(|at| now - at < 0.8) {
                 return None;
@@ -1030,7 +1164,7 @@ impl Fishing {
                 }
                 Some(Button::Exit) if cancel => {
                     self.cancel_at = Some(now);
-                    return Some(Self::tap(frame, calibration.fish(), 40));
+                    return target.map(ButtonTarget::tap);
                 }
                 _ => {}
             }
@@ -1049,7 +1183,7 @@ impl Fishing {
                 (Some(Button::Fish), Some(_)) => self.exit_retry_at = None,
                 (Some(Button::Exit), Some(at)) if now >= at => {
                     self.exit_retry_at = Some(now + 5.);
-                    return Some(Self::tap(frame, calibration.fish(), 40));
+                    return target.map(ButtonTarget::tap);
                 }
                 (Some(Button::Exit), Some(_)) => return None,
                 _ => {}
@@ -1059,11 +1193,11 @@ impl Fishing {
             Some(Button::Fish) if now - self.last_cast >= CAST_WAIT => {
                 // Main reads the button again before retrying or declaring a
                 // full inventory. A later frame supplies that second read.
-                if !self.fish_confirmation.is_some_and(|at| now > at) {
-                    self.fish_confirmation = Some(now);
+                let hit = target?;
+                let candidate = FishAnchor::new(frame, calibration, hit.tile);
+                if !self.confirm_read(now, candidate) {
                     return None;
                 }
-                self.fish_confirmation = None;
                 if self.casts >= self.tuning.cast_retries {
                     self.stats.full += 1;
                     self.stop("Fish 버튼이 반응하지 않습니다. 인벤토리를 확인하세요.");
@@ -1071,7 +1205,8 @@ impl Fishing {
                     self.casts += 1;
                     self.last_cast = now;
                     self.phase(Phase::Casting, now, "낚싯대 던지는 중");
-                    return Some(Self::tap(frame, calibration.fish(), 40));
+                    self.pending_cast = Some(candidate);
+                    return Some(hit.tap());
                 }
             }
             Some(Button::Exit) => {
@@ -1086,7 +1221,7 @@ impl Fishing {
                     }
                     self.phase(Phase::Searching, now, "입질이 없어 다시 던지는 중");
                     self.last_cast = now - CAST_WAIT + 1.0;
-                    return Some(Self::tap(frame, calibration.fish(), 40));
+                    return target.map(ButtonTarget::tap);
                 }
             }
             None if !bar => {
@@ -1345,6 +1480,138 @@ mod tests {
     }
 
     #[test]
+    fn confirmed_tile_survives_a_profile_round_trip_and_requires_visible_fish() {
+        let fish = idle_pixels(false);
+        let exit = idle_pixels(true);
+        let mut engine = ready();
+        assert!(engine.frame(0.1, &frame(&fish)).is_none());
+        let cast = engine.frame(0.2, &frame(&fish)).unwrap();
+        assert!(engine.anchors.is_empty());
+        assert!(engine.frame(0.3, &frame(&exit)).is_none());
+        assert_eq!(
+            Some(engine.anchors[0].tile),
+            frame(&fish).grid().at(cast.x, cast.y)
+        );
+        let profile = crate::Profile {
+            calibration: engine.calibration,
+            fish_anchors: engine.anchors,
+            ..Default::default()
+        };
+        let saved = serde_json::to_vec(&profile).unwrap();
+        let loaded: crate::Profile = serde_json::from_slice(&saved).unwrap();
+        let mut restarted = Fishing {
+            calibration: loaded.calibration,
+            anchors: loaded.fish_anchors,
+            ..Default::default()
+        };
+        restarted.start(1.).unwrap();
+        assert!(restarted.frame(1.1, &frame(&fish)).is_none());
+        let next = restarted.frame(1.2, &frame(&fish)).unwrap();
+        assert_eq!((next.x, next.y), (cast.x, cast.y));
+        assert_eq!(restarted.last_scan, f64::NEG_INFINITY);
+        let hidden = vec![0; STRIDE * H];
+        assert!(restarted.frame(1.3, &frame(&hidden)).is_none());
+        assert!(restarted.frame(1.4, &frame(&hidden)).is_none());
+        assert_eq!(restarted.anchors.len(), 1);
+
+        let legacy: crate::Profile = serde_json::from_str("{}").unwrap();
+        assert!(legacy.fish_anchors.is_empty());
+    }
+
+    #[test]
+    fn unsolicited_exit_cancelled_cast_and_expired_cast_do_not_create_an_anchor() {
+        let fish = idle_pixels(false);
+        let exit = idle_pixels(true);
+        for (cast, cancel, delay) in [
+            (false, false, 0.1),
+            (true, true, 0.1),
+            (true, false, CAST_WAIT + 0.1),
+        ] {
+            let mut engine = ready();
+            if cast {
+                assert!(engine.frame(0.1, &frame(&fish)).is_none());
+                assert!(engine.frame(0.2, &frame(&fish)).is_some());
+            }
+            if cancel {
+                engine.discard_pending_cast();
+            }
+            assert!(engine.frame(0.2 + delay, &frame(&exit)).is_none());
+            assert!(engine.anchors.is_empty());
+        }
+    }
+
+    #[test]
+    fn confirmed_layouts_are_independent_across_capture_size_and_panel_scale() {
+        let fish = idle_pixels(false);
+        let original = frame(&fish);
+        let smaller = Frame::new(&fish, W - 1, H, STRIDE, 4, false).unwrap();
+        let mut engine = ready();
+        let calibration = engine.calibration.unwrap();
+        let mut scaled = calibration;
+        scaled.panel.2 -= 0.05;
+        let tile = original.grid().at(170, 165).unwrap();
+        for (frame, calibration) in [
+            (&original, calibration),
+            (&smaller, calibration),
+            (&original, scaled),
+        ] {
+            let candidate = FishAnchor::new(frame, calibration, tile);
+            engine.pending_cast = Some(candidate);
+            engine.last_cast = 1.;
+            engine.observe_cast(1.1, frame, calibration, true);
+        }
+        assert_eq!(engine.anchors.len(), 3);
+        engine.pending_cast = Some(engine.anchors[0]);
+        engine.observe_cast(1.2, &smaller, calibration, true);
+        assert!(engine.pending_cast.is_none());
+        assert_eq!(engine.anchors.len(), 3);
+    }
+
+    #[test]
+    fn boundary_click_uses_visible_ink_and_preserves_real_black_pixels() {
+        let (w, h) = (133, 130);
+        let mut bytes = vec![0; w * h * 4];
+        let index = (129 * w + 132) * 4;
+        bytes[index..index + 3].copy_from_slice(&[20, 75, 205]);
+        let frame = Frame::new(&bytes, w, h, w * 4, 4, false).unwrap();
+        let hit = frame
+            .button_target(Point(132.5 / w as f64, 129.5 / h as f64), None)
+            .unwrap();
+        assert_eq!(hit.tile, Tile { major: 4, minor: 1 });
+        assert_eq!((hit.x, hit.y), (132, 129));
+        assert_eq!(frame.pixel(131, 129), [0; 3]);
+        assert_eq!(frame.grid().at(131, 129), Some(hit.tile));
+        assert!(frame.grid().at(133, 129).is_none());
+    }
+
+    #[test]
+    fn button_crossing_major_boundary_uses_stable_ties_and_exit_has_its_own_ink() {
+        let mut bytes = vec![0; STRIDE * H];
+        let point = Point(128. / W as f64, 136. / H as f64);
+        for x in [127, 128] {
+            for y in [135, 136] {
+                put(&mut bytes, x, y, [20, 75, 205]);
+            }
+        }
+        let first = frame(&bytes).button_target(point, None).unwrap();
+        assert_eq!((first.x, first.y), (127, 135));
+        let second = frame(&bytes).grid().at(128, 136).unwrap();
+        assert_ne!(first.tile.major, second.major);
+        let preferred = frame(&bytes).button_target(point, Some(second)).unwrap();
+        assert_eq!((preferred.x, preferred.y), (128, 135));
+        for y in [135, 136] {
+            put(&mut bytes, 128, y, [0; 3]);
+        }
+        assert!(frame(&bytes).button_target(point, Some(second)).is_none());
+        for y in [135, 136] {
+            put(&mut bytes, 127, y, [240, 30, 30]);
+        }
+        let exit = frame(&bytes).button_target(point, Some(second)).unwrap();
+        assert!(exit.kind == Button::Exit);
+        assert_eq!(exit.tile, first.tile);
+    }
+
+    #[test]
     fn full_inventory_requires_three_three_second_casts_and_fresh_fish_frames() {
         let mut engine = ready();
         let bytes = idle_pixels(false);
@@ -1563,7 +1830,11 @@ mod tests {
         }
         assert!(engine.frame(0.1, &frame(&bytes)).is_none());
         let tap = engine.frame(0.2, &frame(&bytes)).unwrap();
-        assert_eq!((tap.x, tap.y), (96, 135));
+        assert_eq!(
+            frame(&bytes).grid().at(tap.x, tap.y),
+            frame(&bytes).grid().at(96, 135)
+        );
+        assert_eq!((tap.x, tap.y), (100, 135));
         engine.phase(Phase::Result, 1., "결과창 닫는 중");
         let tap = engine.frame(1.1, &frame(&vec![0; STRIDE * H])).unwrap();
         assert_eq!((tap.x, tap.y), (336, 81));

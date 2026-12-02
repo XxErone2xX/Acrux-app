@@ -14,6 +14,7 @@ mod ocr;
 mod online;
 mod reel;
 mod server_check;
+mod tiles;
 mod vision;
 #[cfg(target_os = "windows")]
 mod windows;
@@ -89,6 +90,7 @@ struct Profile {
     discord: discord::Account,
     reel_learning: reel::Learning,
     calibration: Option<Calibration>,
+    fish_anchors: Vec<fishing::FishAnchor>,
     tuning: Tuning,
     totals: Stats,
     navigation: Navigation,
@@ -341,6 +343,7 @@ impl Runtime {
                     self.discord = profile.discord;
                     self.fishing.reel_learning = profile.reel_learning.checked();
                     self.fishing.calibration = profile.calibration;
+                    self.fishing.anchors = profile.fish_anchors;
                     self.totals = profile.totals;
                     self.navigation = profile.navigation;
                     self.macro_settings = profile.macro_settings;
@@ -376,6 +379,7 @@ impl Runtime {
             discord: self.discord.clone(),
             reel_learning: self.fishing.reel_learning,
             calibration: self.fishing.calibration,
+            fish_anchors: self.fishing.anchors.clone(),
             tuning,
             totals: self.totals,
             macro_settings: self.macro_settings.clone(),
@@ -485,7 +489,15 @@ impl Runtime {
         if std::mem::take(&mut self.fishing.calibration_changed) || changed {
             self.settings_error = self.save(self.fishing.tuning).err();
         }
-        tap.map(GameInput::Tap)
+        tap.map(|tap| {
+            if let Some(tile) = frame.grid().at(tap.x, tap.y) {
+                self.push_log(format!(
+                    "낚시 입력 요청 | 메이저 {} / 마이너 {} | 게임 ({}, {}) px",
+                    tile.major, tile.minor, tap.x, tap.y
+                ));
+            }
+            GameInput::Tap(tap)
+        })
     }
 
     fn navigation_tick(&mut self, tick: Tick) -> Option<GameInput> {
@@ -674,6 +686,9 @@ impl Runtime {
     }
 
     fn input_ack(&mut self, completed: bool, at: f64) {
+        if !completed {
+            self.fishing.discard_pending_cast();
+        }
         self.coordinator.ack(completed, at);
         self.macro_updates();
     }
@@ -1465,6 +1480,7 @@ fn save_macro_settings(mut config: serde_json::Value) -> Result<serde_json::Valu
         discord: state.discord.clone(),
         reel_learning: state.fishing.reel_learning,
         calibration: state.fishing.calibration,
+        fish_anchors: state.fishing.anchors.clone(),
         tuning,
         totals: state.totals,
         navigation: if cfg!(any(target_os = "windows", target_os = "linux")) {
@@ -1741,16 +1757,21 @@ fn reset(kind: Reset) -> Result<Status, String> {
         }
         Reset::Calibration | Reset::Total => {
             let previous = (state.fishing.calibration, state.totals);
+            let mut old_anchors = None;
             match kind {
                 Reset::Calibration => {
                     state.stop("보정 초기화");
                     state.fishing.calibration = None;
+                    old_anchors = Some(std::mem::take(&mut state.fishing.anchors));
                 }
                 Reset::Total => state.totals = Stats::default(),
                 _ => unreachable!(),
             }
             if let Err(error) = state.save(state.fishing.tuning) {
                 (state.fishing.calibration, state.totals) = previous;
+                if let Some(anchors) = old_anchors {
+                    state.fishing.anchors = anchors;
+                }
                 return Err(error);
             }
             if matches!(kind, Reset::Total) {
