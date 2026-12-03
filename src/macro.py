@@ -847,19 +847,23 @@ def pick_region_overlay(mode="region"):
 # ---------------------------------------------------------------- 안내 띠 (자동 보정 중 등)
 # 리셋(Esc → R → Enter) 뒤로 캐릭터가 안 움직였는지 — 리셋하고 아무것도 안 했는데 또 리셋하면 건너뜀
 # (게임에 리셋 쿨타임이 있어서 바로 다시 하면 '[Respawn]: You can reset after 4s' 로 씹히고 시간만 감)
-_RESET = {"fresh": False}
+# 리셋한 지 RESET_FRESH_SEC 초가 지나면 '방금 리셋함'으로 보지 않음 — 사용자가 손으로 걷거나 캐릭터가 죽는 건
+# 앱이 모르기 때문에 (오래전 리셋을 믿고 건너뛰면 엉뚱한 자리에서 길을 걸음)
+RESET_FRESH_SEC = 10.0
+_RESET = {"at": 0.0}
 
 
 def mark_reset():
-    _RESET["fresh"] = True
+    _RESET["at"] = time.time()
 
 
 def mark_moved():
-    _RESET["fresh"] = False
+    _RESET["at"] = 0.0
 
 
 def reset_fresh():
-    return _RESET["fresh"]
+    at = _RESET["at"]
+    return at > 0 and time.time() - at < RESET_FRESH_SEC
 
 
 # 멈춘 기능도 리셋할지 (앱이 정함) — 레어 바이옴 팝핑 때문에 멈춘 경우는 열린 창(상점 등)을 닫으려고 리셋함

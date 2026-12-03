@@ -175,6 +175,7 @@ class Seller:
             mv.plan(2 * mv.base_time() + mv.place_time(sell_i) + mv.place_time(fish_i) + sell_part)
             self.log("물고기 팔러 감", "c")
             mv._set(msg="판매 · 물고기 판매 장소로 가는 중")
+            macro.mark_moved()                   # 판매하러 갈 때는 항상 리셋 (낚시하는 동안 캐릭터가 어디 있는지 모름)
             mv.go_base()
             mv.walk(sell_i)
             mv._set(msg="판매 · 카메라 정렬 (채팅 · 도감)")
