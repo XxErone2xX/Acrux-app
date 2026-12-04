@@ -1,5 +1,16 @@
-# Stable Android distribution is paused pending signing-key migration.
-# This workflow only builds and tests. It has no signing secrets or release permissions.
+# Acrux Mobile (안드로이드 · 자동 낚시) APK 빌드 · 서명 · 배포
+#   android/ 가 바뀐 커밋을 main 에 푸시하면 (또는 Run workflow) → APK 를 만들어 mobile-v<버전> 미리 보기 릴리스로 올림
+#   PC 버전(Acrux.exe)의 업데이트와는 따로: '최신 릴리스'로 표시하지 않음 (실행기가 releases/latest 를 봄) · 태그가 v 로 시작하지 않음
+#   빌드가 실패하면 기록(build.log)을 mobile-build-log 릴리스에 올림 (원인 확인용)
+#
+# 서명 (V1.10.2 부터 · 키 교체)
+#   옛 키가 공개돼서 새 키로 바꿈 → APK Signature Scheme v3 키 교체 (옛 키 → 새 키 lineage)
+#   안드로이드 9 이상: 새 키로 확인 · 기존 설치에 그대로 업데이트 · 한 번 넘어가면 옛 키만으로 서명한 APK 는 업데이트로 안 받음
+#   안드로이드 8: v1 · v2 서명(옛 키)로 확인
+#   키는 레포에 넣지 않음 — GitHub Secrets 만:
+#     ACRUX_KEYSTORE_B64 · ACRUX_KEYSTORE_PASS          새 키 (PKCS12 · 키 비밀번호 = 저장소 비밀번호)
+#     ACRUX_OLD_KEYSTORE_B64 · ACRUX_OLD_KEYSTORE_PASS  옛 키 (lineage 서명용)
+#   비밀값이 하나라도 없으면 배포하지 않고 실패 (디버그 키로 서명한 APK 가 나가지 않게)
 name: Android
 
 on:
@@ -9,7 +20,7 @@ on:
     paths: ["android/**", "src/web/i18n.js", ".github/workflows/android.yml"]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -43,4 +54,76 @@ jobs:
           done
           unzip -q -o /tmp/gradle.zip -d /tmp
           cd android
-          /tmp/gradle-8.10.2/bin/gradle --no-daemon --stacktrace assembleDebug lintDebug
+          /tmp/gradle-8.10.2/bin/gradle --no-daemon --stacktrace assembleDebug lintDebug 2>&1 | tee ../build.log
+
+      - name: Sign APK (key rotation)
+        shell: bash
+        env:
+          NEW_B64: ${{ secrets.ACRUX_KEYSTORE_B64 }}
+          NEW_PASS: ${{ secrets.ACRUX_KEYSTORE_PASS }}
+          OLD_B64: ${{ secrets.ACRUX_OLD_KEYSTORE_B64 }}
+          OLD_PASS: ${{ secrets.ACRUX_OLD_KEYSTORE_PASS }}
+        run: |
+          set -euo pipefail
+          for k in NEW_B64 NEW_PASS OLD_B64 OLD_PASS; do
+            if [ -z "${!k}" ]; then echo "::error::서명 비밀값이 없음 ($k) — 배포하지 않음"; exit 1; fi
+          done
+          export JAVA_HOME="$JAVA_HOME_17_X64" PATH="$JAVA_HOME_17_X64/bin:$PATH"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          echo "build-tools: $BT"
+          umask 077
+          K=$(mktemp -d)
+          trap 'rm -rf "$K"' EXIT
+          printf '%s' "$NEW_B64" | base64 -d > "$K/new.jks"
+          printf '%s' "$OLD_B64" | base64 -d > "$K/old.jks"
+          # 옛 키 → 새 키 lineage
+          "$BT/apksigner" rotate --out "$K/lineage" \
+            --old-signer --ks "$K/old.jks" --ks-pass env:OLD_PASS \
+            --new-signer --ks "$K/new.jks" --ks-pass env:NEW_PASS
+          # v1 · v2: 옛 키 (안드로이드 8) · v3: 새 키 + lineage (안드로이드 9 이상)
+          "$BT/apksigner" sign \
+            --ks "$K/old.jks" --ks-pass env:OLD_PASS \
+            --next-signer --ks "$K/new.jks" --ks-pass env:NEW_PASS \
+            --lineage "$K/lineage" --rotation-min-sdk-version 28 \
+            --out Acrux-Mobile.apk android/app/build/outputs/apk/debug/app-debug.apk
+          "$BT/apksigner" verify --verbose --print-certs Acrux-Mobile.apk
+          "$BT/apksigner" verify --min-sdk-version 28 --print-certs Acrux-Mobile.apk
+          sha256sum Acrux-Mobile.apk | cut -d' ' -f1 > Acrux-Mobile.apk.sha256
+
+      - name: Publish APK
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(grep -oP 'versionName\s+"\K[^"]+' android/app/build.gradle)
+          tag="mobile-v$v"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" Acrux-Mobile.apk Acrux-Mobile.apk.sha256 --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$tag" --notes-file android/RELEASE_NOTES.md --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag" Acrux-Mobile.apk Acrux-Mobile.apk.sha256 --prerelease --latest=false \
+              --target "$GITHUB_SHA" --title "Acrux Mobile V$v" --notes-file android/RELEASE_NOTES.md --repo "$GITHUB_REPOSITORY"
+          fi
+          # 고정 다운로드 링크 (버전이 바뀌어도 그대로): releases/download/mobile-latest/Acrux-Mobile.apk
+          if gh release view mobile-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload mobile-latest Acrux-Mobile.apk Acrux-Mobile.apk.sha256 --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create mobile-latest Acrux-Mobile.apk Acrux-Mobile.apk.sha256 --prerelease --latest=false \
+              --target "$GITHUB_SHA" --title "Acrux Mobile (최신 · 고정 링크)" --notes "x" --repo "$GITHUB_REPOSITORY"
+          fi
+          printf '최신 버전: **Acrux Mobile V%s** · 이 릴리스는 늘 최신 APK 로 바뀜 (고정 다운로드 링크)\n\n' "$v" > /tmp/latest.md
+          cat android/RELEASE_NOTES.md >> /tmp/latest.md
+          gh release edit mobile-latest --title "Acrux Mobile V$v (최신 · 고정 링크)" --notes-file /tmp/latest.md --repo "$GITHUB_REPOSITORY"
+          gh release delete mobile-build-log --yes --cleanup-tag --repo "$GITHUB_REPOSITORY" 2>/dev/null || true
+
+      - name: Upload build log
+        if: failure()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f build.log ] || echo "no build log" > build.log
+          gh release view mobile-build-log --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create mobile-build-log --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "Acrux Mobile build log" --notes "빌드 실패 기록 (자동)" --repo "$GITHUB_REPOSITORY"
+          gh release upload mobile-build-log build.log --clobber --repo "$GITHUB_REPOSITORY"
