@@ -3,7 +3,7 @@
 Acrux.exe — 실행기 (사용자에게 보이는 건 이 파일 하나)
 
 켤 때마다:
-  1. GitHub 최신 릴리스 확인 (rngenesis0-coder/Acrux-app)
+  1. GitHub 최신 릴리스 확인 (XxErone2xX/Acrux-app)
   2. 실행기가 더 새 버전이면 실행기 자신을 교체하고 다시 실행
   3. 런타임(파이썬+라이브러리)이 바뀌었으면 runtime.zip 받기 (가끔)
   4. 앱 버전이 바뀌었으면 app.zip 받기 (몇 MB)
@@ -18,10 +18,12 @@ Acrux.exe — 실행기 (사용자에게 보이는 건 이 파일 하나)
   installed.json  설치된 버전
 """
 import hashlib
+from functools import lru_cache
 import json
 import math
 import os
 import shutil
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -30,8 +32,8 @@ import time
 import urllib.request
 import zipfile
 
-LAUNCHER_VERSION = 10           # 실행기 코드를 바꿨을 때만 +1
-REPO = "rngenesis0-coder/Acrux-app"
+LAUNCHER_VERSION = 11           # 실행기 코드를 바꿨을 때만 +1
+REPO = "XxErone2xX/Acrux-app"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 UA = {"User-Agent": "AcruxLauncher", "Accept": "application/vnd.github+json"}
 
@@ -89,8 +91,32 @@ def write_state(st):
     os.replace(tmp, STATE)
 
 
+class ReleaseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not newurl.lower().startswith("https://"):
+            raise ValueError("insecure release redirect")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+@lru_cache(maxsize=1)
+def release_opener():
+    import certifi
+    import truststore
+
+    # Windows builds the certificate chain; the bundled roots also work on a fresh PC.
+    context = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.load_verify_locations(cafile=certifi.where())
+    return urllib.request.build_opener(ReleaseRedirect(), urllib.request.HTTPSHandler(context=context))
+
+
+def open_release(url, headers, timeout):
+    if not url.lower().startswith("https://"):
+        raise ValueError("insecure release URL")
+    return release_opener().open(urllib.request.Request(url, headers=headers), timeout=timeout)
+
+
 def get_json(url):
-    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=10) as r:
+    with open_release(url, UA, timeout=10) as r:
         return json.loads(r.read().decode("utf-8"))
 
 
@@ -98,11 +124,8 @@ def download(url, dest, progress, sha256):
     """받은 파일은 release.json 의 sha256 과 반드시 같아야 함 (값이 없으면 받지 않음)"""
     if not sha256 or len(sha256) != 64:
         raise RuntimeError(f"checksum missing: {os.path.basename(dest)}")
-    if not url.startswith("https://"):
-        raise RuntimeError("insecure download url")
-    req = urllib.request.Request(url, headers={"User-Agent": "AcruxLauncher"})
     h = hashlib.sha256()
-    with urllib.request.urlopen(req, timeout=30) as r, open(dest, "wb") as f:
+    with open_release(url, {"User-Agent": "AcruxLauncher"}, timeout=30) as r, open(dest, "wb") as f:
         total = int(r.headers.get("Content-Length") or 0)
         done = 0
         while True:
