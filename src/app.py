@@ -2608,19 +2608,13 @@ class Bridge:
             return {"error": f"받지 못함: {e}"}
         if hashlib.sha256(data).hexdigest() != want:
             return {"error": "받은 파일이 웹사이트에 올라온 것과 다름 — 다시 시도해 주세요"}
-        tmp = Path(tempfile.gettempdir()) / f"acrux_mod_{pid}.acxm"
         try:
-            tmp.write_bytes(data)
-            info = modmod.install(tmp)
+            with tempfile.TemporaryDirectory(prefix="acrux_mod_") as folder:
+                tmp = Path(folder) / "download.acxm"
+                tmp.write_bytes(data)
+                info = modmod.install(tmp, expected_id=p.get("mod_id"))
         except Exception as e:
             return {"error": f"설치 못 함: {e}"}
-        finally:
-            try:
-                tmp.unlink()
-            except OSError:
-                pass
-        if p.get("mod_id") and info.get("id") != p.get("mod_id"):
-            self._on_log(f"모드 ID 가 글과 다름: {info.get('id')} (글: {p.get('mod_id')})", "y")
         return self._mod_installed(info)
 
     def api_mods_remove(self, p):

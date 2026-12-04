@@ -1,7 +1,9 @@
-## Acrux macro V3.3.12 업데이트
-- Windows 런처가 첫 설치와 업데이트 파일을 받을 때 Windows 인증서 저장소와 런처에 포함한 공개 루트 인증서를 사용합니다.
-- 이전 런처에서 `CERTIFICATE_VERIFY_FAILED`가 뜨면 이 릴리스의 **Acrux.exe**를 다시 받아 실행하세요. 기존 설정은 그대로 사용할 수 있습니다.
+## Acrux macro V3.3.13 업데이트
+- Windows에서 모드를 설치할 때 압축을 풀기 전에 전체 크기(30 MiB)와 mod.json 크기(64 KiB)를 확인합니다. 모드 파일은 ZIP의 저장 또는 Deflate 방식으로 패키징해 주세요.
+- 커뮤니티 게시글의 모드 ID와 파일 속 ID가 다르면 설치를 중단합니다. 업데이트 파일 검증이 끝날 때까지 기존 모드를 보존합니다.
 
-## Acrux macro V3.3.12 Update
-- The Windows launcher uses the Windows certificate store and bundled public roots to verify first-install and update downloads.
-- If your old launcher shows `CERTIFICATE_VERIFY_FAILED`, download **Acrux.exe** from this release and run it again. Your existing settings are preserved.
+## Acrux macro V3.3.13 Update
+- Windows checks the uncompressed package size (30 MiB) and mod.json size (64 KiB) before extraction. Package mods using stored or Deflate ZIP compression.
+- Community installs stop if the mod ID differs from the listing. Installed mods are preserved until their replacements pass validation.
+
+Shebern_Park / Maintainer
