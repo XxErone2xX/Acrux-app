@@ -20,6 +20,7 @@ import json
 import re
 import shutil
 import sys
+import tempfile
 import threading
 import traceback
 import types
@@ -35,6 +36,7 @@ TYPES = ("mod", "plugin")
 UI_EXT = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
           ".png": "image/png", ".gif": "image/gif", ".svg": "image/svg+xml", ".json": "application/json; charset=utf-8"}
 MAX_ZIP = 30 * 1024 * 1024             # 모드 파일 최대 크기 (압축 풀었을 때)
+MAX_MANIFEST = 64 * 1024
 
 
 # ---------------------------------------------------------------- 이벤트
@@ -141,10 +143,21 @@ class Context:
 
 
 # ---------------------------------------------------------------- 설치된 모드
+def _read_manifest(stream):
+    data = stream.read(MAX_MANIFEST + 1)
+    if len(data) > MAX_MANIFEST:
+        raise ValueError("mod.json이 너무 큼")
+    info = json.loads(data.decode("utf-8-sig"))
+    if not isinstance(info, dict):
+        raise ValueError("mod.json 형식이 올바르지 않음")
+    return info
+
+
 class Mod:
     def __init__(self, path):
         self.dir = Path(path)
-        self.info = json.loads((self.dir / "mod.json").read_text("utf-8-sig"))
+        with (self.dir / "mod.json").open("rb") as manifest:
+            self.info = _read_manifest(manifest)
         self.id = str(self.info.get("id") or "")
         if not ID_RE.fullmatch(self.id) or self.id != self.dir.name:
             raise ValueError(f"모드 ID 가 올바르지 않음: {self.id!r} (폴더 이름과 같아야 함 · 영문 소문자로 시작)")
@@ -223,14 +236,24 @@ def listing(bridge):
 # ---------------------------------------------------------------- 설치 · 삭제
 def _read_info(zf):
     """zip 안의 mod.json 위치 (맨 위 또는 폴더 하나 안) → (앞 경로, 정보)"""
-    names = [n for n in zf.namelist() if n.endswith("mod.json") and n.count("/") <= 1]
-    if not names:
+    entries = zf.infolist()
+    if sum(entry.file_size for entry in entries) > MAX_ZIP:
+        raise ValueError("모드 파일이 너무 큼")
+    # Stored and deflated data support bounded reads in the Windows runtime.
+    if any(entry.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED) for entry in entries):
+        raise ValueError("ZIP 압축 방식은 저장 또는 Deflate를 사용해 주세요")
+    manifests = [entry for entry in entries
+                 if entry.filename.rsplit("/", 1)[-1] == "mod.json" and entry.filename.count("/") <= 1]
+    if not manifests:
         raise ValueError("mod.json 이 없음 — Acrux 모드 파일이 아님")
-    n = min(names, key=len)
-    return n[:-len("mod.json")], json.loads(zf.read(n).decode("utf-8-sig"))
+    manifest = min(manifests, key=lambda entry: len(entry.filename))
+    if manifest.file_size > MAX_MANIFEST:
+        raise ValueError("mod.json이 너무 큼")
+    with zf.open(manifest) as stream:
+        return manifest.filename[:-len("mod.json")], _read_manifest(stream)
 
 
-def install(path):
+def install(path, expected_id=None):
     """모드 파일 (.acxm · 예전 .acrux · .zip) 설치 → 정보 dict (같은 ID 가 있으면 덮어씀)"""
     path = Path(path)
     if not path.is_file():
@@ -240,33 +263,37 @@ def install(path):
         mid = str(info.get("id") or "")
         if not ID_RE.fullmatch(mid):
             raise ValueError(f"모드 ID 가 올바르지 않음: {mid!r}")
-        total = sum(i.file_size for i in zf.infolist())
-        if total > MAX_ZIP:
-            raise ValueError("모드 파일이 너무 큼")
+        if expected_id and mid != expected_id:
+            raise ValueError("모드 ID가 게시글과 다름")
         MOD_DIR.mkdir(parents=True, exist_ok=True)
-        tmp = MOD_DIR / f".{mid}.tmp"
-        shutil.rmtree(tmp, ignore_errors=True)
-        tmp.mkdir()
-        root = tmp.resolve()
-        for i in zf.infolist():
-            if not i.filename.startswith(prefix) or i.is_dir():
-                continue
-            rel = i.filename[len(prefix):]
-            dest = (tmp / rel).resolve()
-            if root not in dest.parents:              # ../ 로 폴더 밖에 쓰는 파일은 거부
-                shutil.rmtree(tmp, ignore_errors=True)
-                raise ValueError(f"잘못된 경로가 들어 있음: {i.filename}")
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            with zf.open(i) as src, open(dest, "wb") as out:
-                shutil.copyfileobj(src, out)
-    target = MOD_DIR / mid
-    old = MOD_DIR / f".{mid}.old"
-    shutil.rmtree(old, ignore_errors=True)
-    if target.exists():
-        target.rename(old)
-    tmp.rename(target)
-    shutil.rmtree(old, ignore_errors=True)
-    Mod(target)                                       # 형식 확인
+        with tempfile.TemporaryDirectory(dir=MOD_DIR, prefix=".install-") as scratch:
+            staged = Path(scratch) / mid
+            staged.mkdir()
+            root = staged.resolve()
+            for entry in zf.infolist():
+                if not entry.filename.startswith(prefix) or entry.is_dir():
+                    continue
+                dest = (staged / entry.filename[len(prefix):]).resolve()
+                if root not in dest.parents:
+                    raise ValueError(f"잘못된 경로가 들어 있음: {entry.filename}")
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with zf.open(entry) as src, dest.open("wb") as out:
+                    shutil.copyfileobj(src, out)
+            if Mod(staged).info != info:
+                raise ValueError("설치한 mod.json이 원본과 다름")
+            target = MOD_DIR / mid
+            old = MOD_DIR / f".{mid}.old"
+            with _lock:
+                if target.exists():
+                    shutil.rmtree(old, ignore_errors=True)
+                    target.rename(old)
+                try:
+                    staged.rename(target)
+                except OSError:
+                    if old.exists() and not target.exists():
+                        old.rename(target)
+                    raise
+                shutil.rmtree(old, ignore_errors=True)
     return info
 
 
@@ -274,9 +301,10 @@ def remove(mid):
     if not ID_RE.fullmatch(str(mid or "")):
         raise ValueError("모드 ID 가 올바르지 않음")
     target = MOD_DIR / mid
-    if not target.is_dir():
-        raise ValueError("설치되지 않은 모드")
-    shutil.rmtree(target)
+    with _lock:
+        if not target.is_dir():
+            raise ValueError("설치되지 않은 모드")
+        shutil.rmtree(target)
 
 
 def serve(path):
