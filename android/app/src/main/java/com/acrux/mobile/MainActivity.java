@@ -1067,6 +1067,13 @@ public class MainActivity extends Activity {
     final java.util.ArrayDeque<String> testLines = new java.util.ArrayDeque<>();
 
     void buildBiome(Page pg) {
+        // 바이옴 매크로 켜고 끄기 — 탭 맨 위
+        LinearLayout top = section(pg, "바이옴 매크로");
+        biomeState = Ui.text(this, "", 13, Ui.MUTED, true);
+        top.addView(biomeState, Ui.fill(this, 6));
+        biomeSw = (Switch) sw("바이옴 매크로 켜기", Biome.on(), on -> Biome.set(this, on));
+        top.addView(biomeSw, Ui.fill(this, 8));
+
         LinearLayout c = section(pg, "무선 디버깅 연결");
         c.addView(Ui.text(this, "로블록스 로그로 바이옴을 읽으려면 로그를 읽을 권한이 필요해요. "
                 + "안드로이드의 무선 디버깅 기능으로 Acrux 가 이 폰에 직접 연결해요 [ 안드로이드 11 이상, 와이파이 필요 ]", 13, Ui.MUTED, false), Ui.fill(this, 6));
@@ -1089,13 +1096,9 @@ public class MainActivity extends Activity {
         row.addView(Ui.button(this, "개발자 옵션", Ui.MUTED, v -> openDevSettings()), g2);
         c.addView(row, Ui.fill(this, 12));
 
-        // 바이옴 매크로 (웹후크)
-        LinearLayout bm = section(pg, "바이옴 매크로");
-        biomeState = Ui.text(this, "", 13, Ui.MUTED, true);
-        bm.addView(biomeState, Ui.fill(this, 6));
-        biomeSw = (Switch) sw("바이옴 매크로 켜기", Biome.on(), on -> Biome.set(this, on));
-        bm.addView(biomeSw, Ui.fill(this, 8));
-        bm.addView(Ui.text(this, "디스코드 웹후크 (여러 개면 줄바꿈)", 13, Ui.FG, true), Ui.fill(this, 10));
+        // 바이옴 알림 (웹후크)
+        LinearLayout bm = section(pg, "바이옴 알림");
+        bm.addView(Ui.text(this, "디스코드 웹후크 (여러 개면 줄바꿈)", 13, Ui.FG, true), Ui.fill(this, 4));
         bm.addView(field("https://discord.com/api/webhooks/…", Hub.prefs().getString("biomeHooks", ""), true,
                 v -> Hub.prefs().edit().putString("biomeHooks", v).apply()), Ui.fill(this, 4));
         bm.addView(Ui.text(this, "비공개 서버 링크", 13, Ui.FG, true), Ui.fill(this, 10));

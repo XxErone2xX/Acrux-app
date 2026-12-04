@@ -1,3 +1,11 @@
+## Acrux Mobile V1.10.2 업데이트
+1. 바이옴 칸 맨 위에서 바이옴 매크로를 켜고 끌 수 있습니다.
+2. 바이옴 매크로 켜기 · 끄기 웹후크 알림이 Start / Stopped 로 표시됩니다.
+
+## Acrux Mobile V1.10.2 Update
+1. The biome macro can now be turned on and off at the top of the Biome tab.
+2. The biome macro on/off webhook now shows Start / Stopped.
+
 ## Acrux Mobile V1.10.1 업데이트
 1. 물고기 카드의 초록색 테두리를 판매 확인 버튼으로 잘못 인식해 물고기를 남기고 낚시로 돌아가던 문제를 수정했습니다.
 

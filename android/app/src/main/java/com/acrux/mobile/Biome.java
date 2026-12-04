@@ -483,7 +483,7 @@ final class Biome {
 
     static JSONObject toggle(boolean on) {
         try {
-            return wrap(embed("> ## Biome Macro " + (on ? "Enabled" : "Disabled") + "\nJoin discord to download macro\n" + DISCORD_URL, EMBED_COLOR), null);
+            return wrap(embed("> ## Biome Macro " + (on ? "Start" : "Stopped") + "\nJoin discord to download macro\n" + DISCORD_URL, EMBED_COLOR), null);
         } catch (Exception e) {
             return null;
         }

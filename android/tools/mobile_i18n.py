@@ -248,6 +248,7 @@ E = [
     ["점프 W", "Jump W", "ジャンプ W"],
     ["바이옴 매크로", "Biome macro", "バイオームマクロ"],
     ["바이옴 매크로 켜기", "Turn on biome macro", "バイオームマクロをオン"],
+    ["바이옴 알림", "Biome alerts", "バイオーム通知"],
     ["디스코드 웹후크 (여러 개면 줄바꿈)", "Discord webhooks (one per line)", "Discord Webhook (複数なら改行)"],
     ["비공개 서버 링크", "Private server link", "プライベートサーバーのリンク"],
     ["레어 바이옴 @everyone [ GLITCHED, DREAMSPACE, CYBERSPACE ]", "@everyone for rare biomes [ GLITCHED, DREAMSPACE, CYBERSPACE ]", "レアバイオームで @everyone [ GLITCHED, DREAMSPACE, CYBERSPACE ]"],
