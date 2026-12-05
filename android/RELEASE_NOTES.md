@@ -1,3 +1,15 @@
+## Acrux Mobile V1.10.3 업데이트
+1. 낚시 릴링 바 인식을 1.10 이전 방식으로 되돌렸습니다.
+2. 릴링 중 바 위치를 화면에서 다시 잡을 때, 보정한 위치와 거의 같을 때만 쓰도록 했습니다.
+3. 막대 색은 두 화면 연속으로 같은 색일 때만 기준으로 씁니다.
+4. 내 위치가 잠깐 안 보여도 미니게임이 진행 중이면 예측으로 계속 누릅니다.
+
+## Acrux Mobile V1.10.3 Update
+1. Reverted reeling bar detection to the method used before 1.10.
+2. While reeling, a re-detected bar position is used only when it closely matches the calibrated one.
+3. The fill colour is used as a reference only after two frames in a row agree.
+4. If your marker is briefly hidden, the macro keeps pressing by prediction while the minigame is still running.
+
 ## Acrux Mobile V1.10.2 업데이트
 1. 바이옴 칸 맨 위에서 바이옴 매크로를 켜고 끌 수 있습니다.
 2. 바이옴 매크로 켜기 · 끄기 웹후크 알림이 Start / Stopped 로 표시됩니다.

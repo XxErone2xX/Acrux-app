@@ -450,7 +450,7 @@ public final class Vision {
                 if (best < 0 || Math.abs(r + 1 - guessTop) < Math.abs(best + 1 - guessTop)) best = r;
             }
         }
-        if (best < 0) return contrastBarRows(im, guessTop, barH);
+        if (best < 0) return null;
         // 테두리 맨 윗줄이 흐릿하게 끊겨 있으면 (확대 · 압축) 바로 아래의 더 꽉 찬 줄로
         while (best + 1 < hi && frac(edge(im, best + 1, 90, 200)) > frac(edge(im, best, 90, 200)) + 0.05) best++;
         boolean[] g = edge(im, best, 90, 200);
@@ -500,39 +500,6 @@ public final class Vision {
             }
         }
         return new int[]{top, Math.max(4, inner), x0, x1};
-    }
-
-    // 반투명 테두리가 물이나 잔디의 색을 띨 때, 윗변과 아랫변이 같은 폭에서 밝아지는지 확인한다.
-    private static int[] contrastBarRows(Img im, double guessTop, double barH) {
-        int delta = Math.max(2, (int) Math.round(barH * 0.09));
-        int first = Math.max(delta, (int) (guessTop - barH * 0.35));
-        int last = Math.min(im.h - delta - 1, (int) (guessTop + barH * 1.65));
-        int upper = -1, upperLeft = 0, upperRight = 0;
-        int step = Math.max(1, im.w / 240);
-        for (int y = first; y <= last; y++) {
-            int matches = 0, left = 0, right = 0;
-            for (int x = 0; x < im.w; x += step) {
-                int i = im.i(x, y), above = i - delta * im.w, below = i + delta * im.w;
-                int middle = im.r[i] + im.g[i] + im.b[i];
-                int top = im.r[above] + im.g[above] + im.b[above];
-                int bottom = im.r[below] + im.g[below] + im.b[below];
-                if (middle < Math.max(top, bottom) + 45) continue;
-                if (matches++ == 0) left = x;
-                right = x;
-            }
-            if (matches * step < im.w * 0.72) continue;
-            if (Math.abs(y - guessTop) <= barH * 0.35) {
-                if (upper < 0 || Math.abs(y - guessTop) < Math.abs(upper - guessTop)) {
-                    upper = y;
-                    upperLeft = left;
-                    upperRight = right;
-                }
-            } else if (upper >= 0 && y - upper >= barH * 0.65 && y - upper <= barH * 1.4
-                    && Math.abs(left - upperLeft) < im.w * 0.10 && Math.abs(right - upperRight) < im.w * 0.10) {
-                return new int[]{upper + 1, y - upper - 1, Math.max(upperLeft, left), Math.min(upperRight, right)};
-            }
-        }
-        return null;
     }
 
     static double[][] band(Img im, double barTop, double barH) {

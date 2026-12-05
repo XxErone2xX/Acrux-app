@@ -325,12 +325,33 @@ public final class ReelPilot {
     /** 마지막으로 판단할 때 본 것 (디버깅 화면 표시용 · 바 폭 비율 · 판단 못 했으면 NaN): 지금 누르면 반영될 때의 내 위치 예측 · 이보다 왼쪽이면 누름 */
     public double lastPred = Double.NaN, lastTarget = Double.NaN;
 
-    /** 지금 누를지 */
+    /**
+     * 내 위치 · 구간이 잠깐 안 보여도 (효과 · 글자 · 화면 캡처가 늦음) 바로 손을 놓지 않음
+     *  — 마지막으로 본 위치에서 '떨어짐 + 보낸 터치' 로 예측해서 BLIND_MARKER 초까지는 계속 판단 (구간은 BLIND_ZONE 초까지 마지막 자리)
+     *  (전에는 0.35초만 안 보여도 안 눌러서, 그 사이 내 위치가 왼쪽 끝까지 떨어져 놓치는 판이 있었음 · 다른 매크로도 못 보면 누름)
+     */
+    static final double BLIND_MARKER = 1.0, BLIND_ZONE = 1.2;
+    /** 안 보일 때 예측으로 누른 수 (기록용) */
+    public int blindTaps;
+    boolean blind;
+
+    /** 지금 누를지 (예측으로만 누르는 건 막음) */
     public boolean decide(double now) {
-        if (!live || Double.isNaN(lastObsM) || Double.isNaN(zc) || now - lastObsT > 0.35 || now - zt > 0.6) {
+        return decide(now, false);
+    }
+
+    /**
+     * 지금 누를지 · allowBlind: 미니게임이 아직 도는 게 확실할 때만 (◇ 가 미니게임 자리에 있음) true
+     *  — 미니게임이 끝난 뒤엔 같은 자리에 Fish 버튼이 뜰 수 있어서, 확실하지 않으면 예전처럼 0.35초 안 보이면 안 누름
+     */
+    public boolean decide(double now, boolean allowBlind) {
+        double mMax = allowBlind ? BLIND_MARKER : 0.35, zMax = allowBlind ? BLIND_ZONE : 0.6;
+        if (!live || Double.isNaN(lastObsM) || Double.isNaN(zc) || now - lastObsT > mMax || now - zt > zMax) {
             lastPred = lastTarget = Double.NaN;
+            blind = false;
             return false;
         }
+        blind = now - lastObsT > 0.35 || now - zt > 0.6;
         double te = now + delay;                                   // 지금 누르면 반영될 때
         double m = lastObsM - fall * (te - lastObsT) + jump * pending(lastObsT);
         m = Math.max(0, m);
@@ -348,6 +369,7 @@ public final class ReelPilot {
     public void tapped(double now) {
         lastTap = now;
         sent++;
+        if (blind) blindTaps++;
         if (nTap == tapT.length) {
             // 오래된 터치는 버림 (DELAY_MAX + 맞춰 보는 시간보다 오래된 것)
             int keep = 0;

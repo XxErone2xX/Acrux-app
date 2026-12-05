@@ -100,25 +100,22 @@ public final class FishingRegression {
         expect(screen.taps.size() == taps, mode + " calibration tap count " + screen.taps.size());
     }
 
-    static void tintedBar() {
-        Img im = new Img(200, 80);
-        java.util.Arrays.fill(im.g, 65);
-        java.util.Arrays.fill(im.b, 110);
-        for (int y : new int[]{22, 44}) {
-            for (int x = 10; x < 190; x++) {
-                int i = im.i(x, y);
-                im.r[i] = 100;
-                im.g[i] = 160;
-                im.b[i] = 210;
-            }
-            if (y == 22) expect(Vision.findBarRows(im, 22, 22) == null, "single colored line became a bar");
-        }
-        int[] rows = Vision.findBarRows(im, 22, 22);
-        expect(java.util.Arrays.equals(rows, new int[]{23, 21, 10, 189}), "water-tinted bar measured incorrectly");
+    /** 내 위치가 잠깐 안 보여도: 미니게임이 도는 게 확실할 때만 예측으로 누르고, 오래 안 보이면 멈춤 */
+    static void blindPilot() {
+        ReelPilot p = new ReelPilot(0.29, 0.087, 0.15);
+        List<double[]> zone = new ArrayList<>();
+        zone.add(new double[]{0.4, 0.6});
+        p.see(0.0, 0.5, zone);
+        p.see(0.1, 0.47, zone);
+        p.see(0.2, 0.44, zone);
+        expect(p.live, "pilot did not start");
+        expect(!p.decide(0.8, false), "pressed on a stale view without the reel indicator");
+        expect(p.decide(0.8, true), "let the marker fall while the reel was still running");
+        expect(!p.decide(1.5, true), "kept pressing long after losing the view");
     }
 
     public static void main(String[] args) {
-        tintedBar();
+        blindPilot();
         loop("slow", 3, 1, 0);
         loop("exit", 3, 0, 0);
         loop("race", 1, 1, 0);

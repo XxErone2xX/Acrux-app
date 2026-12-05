@@ -73,6 +73,9 @@ public final class Fisher {
 
     /** 릴링: 새 화면이 왔는지 보는 간격 (새 화면만 분석 · 누를지는 그 사이에도 예측으로 정함) */
     public static final double REEL_POLL = 0.004, REEL_MAX = 15.0, REEL_GONE = 0.6, BOGUS_AFTER = 4.0;
+    /** 릴링 중 다시 찾은 바를 쓸 최소 폭 (보정 폭 대비) · 보정한 바로 막대 색을 배우기까지 기다리는 시간 · 두 화면의 막대 색 허용 차이 */
+    static final double BAR_FIT_W = 0.85, FILL_WAIT = 0.5;
+    static final int FILL_AGREE = 10;
     /**
      * 결과창 닫기: FINISH_GAP 초마다 누름 · LOOK_FROM 초부터 화면에서 X 를 찾음 (LOOK_GAP 초마다 한 번)
      * X 는 창이 뜨고 1.5 ~ 2초 뒤에 나타남 → X_SHOWN 초가 지난 뒤로 한 자리를 DWELL 초 동안 눌러도 안 닫히면 다음 자리
@@ -1016,7 +1019,7 @@ public final class Fisher {
         double start = now(), end = start + REEL_MAX, diaAt = 0, snapAt = 0, spotAt = start;
         Boolean dia = null;
         boolean diaSeen = false, fixed = false, present = false, ended = false;
-        int[] snap = null, fillRef = null;
+        int[] snap = null, fillRef = null, fillCand = null;
         int topIn = top0, bh = bh0, spotSent = 0, spotSeen = 0, switches = 0;
         int[] xs = xs0;
         Img im = new Img(bw, bhh), bar = null;
@@ -1035,7 +1038,10 @@ public final class Fisher {
                     frame = fr;
                     if (!fixed) {
                         int[] f = Vision.findBarRows(im, top0, bh0);
-                        if (f != null && f[3] - f[2] >= (xs0[1] - xs0[0]) * 0.7 && bh0 * 0.6 <= f[1] && f[1] <= bh0 * 1.5) {
+                        // 다시 찾은 바는 보정과 거의 같을 때만 씀 (폭 85% 이상 · 위치 차이 바 높이의 절반 이내 · 높이 0.6 ~ 1.5배)
+                        // — 아니면 보정한 바 그대로 (물결 · 진행 바 · 효과를 바 테두리로 잡아 그 판 내내 어긋나게 읽지 않게)
+                        if (f != null && f[3] - f[2] >= (xs0[1] - xs0[0]) * BAR_FIT_W && Math.abs(f[0] - top0) <= bh0 * 0.5
+                                && bh0 * 0.6 <= f[1] && f[1] <= bh0 * 1.5) {
                             boolean same = snap != null;
                             if (same) for (int i = 0; i < 4; i++) same &= Math.abs(f[i] - snap[i]) <= 1;
                             if (!same) {
@@ -1054,7 +1060,16 @@ public final class Fisher {
                     int cw = Math.max(1, Math.min(im.w, xs[1]) - xs[0]);
                     if (bar == null || bar.w != cw) bar = new Img(cw, im.h);
                     im.cropInto(bar, xs[0], 0);
-                    if (fixed && fillRef == null) fillRef = Vision.learnFill(bar, topIn, bh);
+                    // 막대 색: 바 위치를 확인했거나 (fixed) 보정한 바로 0.5초 넘게 봤을 때 · 두 화면 이어서 같은 색일 때만 씀
+                    // (바가 서서히 나타나는 화면 · 효과가 지나가는 한 화면의 색으로 그 판 내내 잘못 읽지 않게)
+                    if (fillRef == null && (fixed || t - start >= FILL_WAIT)) {
+                        int[] c = Vision.learnFill(bar, topIn, bh);
+                        if (c != null && fillCand != null && Math.abs(c[0] - fillCand[0]) <= FILL_AGREE
+                                && Math.abs(c[1] - fillCand[1]) <= FILL_AGREE && Math.abs(c[2] - fillCand[2]) <= FILL_AGREE) {
+                            fillRef = c;
+                        }
+                        fillCand = c;
+                    }
                     Vision.Bar a = Vision.analyzeBar(bar, topIn, bh, fillRef);
                     present = a.present;
                     Probe pr = probe;
@@ -1121,7 +1136,9 @@ public final class Fisher {
                     continue;
                 }
                 goneSince = null;
-                if (pilot.decide(now())) {
+                // 예측으로만 누르는 건 ◇ 가 지금 미니게임 자리에 있을 때만 (0.25초 안에 확인) — 끝난 뒤 Fish 버튼을 누르지 않게
+                boolean reeling = Boolean.TRUE.equals(dia) && t - diaAt <= 0.25;
+                if (pilot.decide(now(), reeling)) {
                     int[] s = spots[spot];
                     in.tap(s[0], s[1], cfg.clickMs);
                     pilot.tapped(now());
@@ -1181,7 +1198,8 @@ public final class Fisher {
         long zone = Math.round(p.seenTime > 0 ? p.inZone * 100 / p.seenTime : 0);
         String d = String.format(java.util.Locale.ROOT, "%.2f", p.delay);
         out.log("릴링: 터치 " + p.sent + "번 · 화면에 보임 " + p.seenJumps + " · 안 먹음 " + p.lost + " · 지연 " + d + "초 · 구간 안 " + zone
-                + "% · 화면 " + Math.round(p.frames / dur) + "fps" + (cancelled > 0 ? " · 취소된 터치 " + cancelled : ""), 'd');
+                + "% · 화면 " + Math.round(p.frames / dur) + "fps" + (p.blindTaps > 0 ? " · 안 보일 때 누름 " + p.blindTaps : "")
+                + (cancelled > 0 ? " · 취소된 터치 " + cancelled : ""), 'd');
         if (p.fits >= 5 && p.seenJumps >= 5) {
             cfg.reelDelay = Math.round(p.delay * 1000) / 1000.0;
             cfg.reelFall = Vision.round4(p.fall);
@@ -1279,9 +1297,7 @@ public final class Fisher {
     /** 낚시 창 · 미니게임 창 · 결과창은 화면 가로 가운데에 뜨고 화면 높이의 10% 이상 (순위표 · Roll 버튼 테두리는 아님) */
     static boolean placed(Img im, int[] f) {
         double cx = (f[0] + f[2]) / 2.0;
-        // 가로 중앙에 뜨는 창: 좁은 물고기 칸 · 알림이 큰 화면의 허용 오차에 들어오지 않게 한다.
-        double margin = Math.max(im.w * 0.025, (f[2] - f[0]) * 0.10);
-        return Math.abs(cx - im.w / 2.0) <= margin && (f[3] - f[1]) >= im.h * 0.1;
+        return Math.abs(cx - im.w / 2.0) <= im.w * 0.12 && (f[3] - f[1]) >= im.h * 0.1;
     }
 
     static double ratio(int[] f) {
@@ -1303,14 +1319,7 @@ public final class Fisher {
         if (x1 - x0 < 8 || y1 - y0 < 8) return false;
         int[] rows = Vision.findBarRows(im.crop(x0, y0, x1, y1), ay - y0, bh);
         // 낚시 창 (Fishing 밑줄이 바 테두리처럼 보임) 은 아님 — 미니게임 창엔 Fish / Exit 버튼이 없음
-        if (rows == null || rows[3] - rows[2] < (bx2 - ax) * 0.6 || hasButton(im, f)) return false;
-        // 위쪽 릴링 바 아래에는 폭이 약간 좁은 진행 바가 있다. Roll 버튼의 한 줄 테두리를 거른다.
-        int fw = f[2] - f[0], fh = f[3] - f[1];
-        int left = f[0] + (int) (fw * 0.12), right = f[2] - (int) (fw * 0.12);
-        int top = f[1] + fh / 2, bottom = f[1] + (int) (fh * 0.80);
-        Img progress = im.crop(left, top, right, bottom);
-        int[] lower = Vision.findBarRows(progress, fh * 0.10, Math.max(4, fh * 0.10));
-        return lower != null && lower[3] - lower[2] >= progress.w * 0.65;
+        return rows != null && rows[3] - rows[2] >= (bx2 - ax) * 0.6 && !hasButton(im, f);
     }
 
     /** 결과창: 오른쪽 위에 닫기 X */
