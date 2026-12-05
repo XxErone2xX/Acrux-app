@@ -30,7 +30,9 @@ class TapService : AccessibilityService() {
     private var generation = 0
     private val update = object : Runnable {
         override fun run() {
-            if (!Native.active()) routes.stop()
+            if (!Native.active()) { routes.stop(); Quiet.off(this@TapService) }
+            else if (!Quiet.granted(this@TapService)) { Native.control(0); Native.platformLog(Quiet.NEED, 'y') }
+            else Quiet.on(this@TapService)
             overlay.refresh()
             main.postDelayed(this, 500)
         }
@@ -70,9 +72,45 @@ class TapService : AccessibilityService() {
         }
     }
 
+    @android.annotation.TargetApi(34)
+    @Suppress("DEPRECATION")
+    fun sampleReportWindow(epoch: Long) {
+        main.post {
+            try {
+                if (!BugReport.on || !gameVisible || current !== this || !Native.active()) {
+                    BugReport.receive(null, epoch)
+                    return@post
+                }
+                val target = windows.firstOrNull { w ->
+                    if (w.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION || !w.isActive) return@firstOrNull false
+                    val root = w.root ?: return@firstOrNull false
+                    try { root.packageName?.toString() == GAME_PACKAGE } finally { root.recycle() }
+                }
+                if (target == null) { BugReport.receive(null, epoch); return@post }
+                takeScreenshotOfWindow(target.id, reportFrames, object : TakeScreenshotCallback {
+                    override fun onSuccess(result: ScreenshotResult) {
+                        val buffer = result.hardwareBuffer
+                        try {
+                            if (!BugReport.on || !gameVisible || BugReport.epoch != epoch) { BugReport.receive(null, epoch); return }
+                            val hardware = android.graphics.Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
+                            val copy = try { hardware?.copy(android.graphics.Bitmap.Config.ARGB_8888, false) } finally { hardware?.recycle() }
+                            BugReport.receive(copy, epoch)
+                        } catch (error: RuntimeException) { BugReport.receive(null, epoch) }
+                        finally { buffer.close() }
+                    }
+                    override fun onFailure(errorCode: Int) { BugReport.receive(null, epoch) }
+                })
+            } catch (error: RuntimeException) { BugReport.receive(null, epoch) }
+        }
+    }
+
     fun input(packet: IntArray) {
         gesturePending = true
         main.post {
+            if (!Quiet.granted(this)) {
+                gesturePending=false;Native.control(0); Native.platformLog(Quiet.NEED,'y'); return@post
+            }
+            Quiet.on(this)
             generation = packet.last()
             if (!Native.inputCurrent(generation)) {
                 finished()
@@ -210,12 +248,14 @@ class TapService : AccessibilityService() {
             Native.accessibility(false)
         }
         if (::routes.isInitialized) routes.stop()
+        Quiet.off(this)
         main.removeCallbacks(update)
         if (::overlay.isInitialized) overlay.remove()
         super.onDestroy()
     }
 
     companion object {
+        private val reportFrames = java.util.concurrent.Executors.newSingleThreadExecutor()
         private const val GAME_PACKAGE = "com.roblox.client"
         @Volatile var current: TapService? = null
             private set

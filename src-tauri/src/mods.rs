@@ -270,3 +270,32 @@ pub(crate) async fn mods_get(
     }
     install(&app, &bytes, mod_id.as_deref())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zip::write::SimpleFileOptions;
+
+    fn package(manifest: Value) -> Vec<u8> {
+        let mut writer = zip::ZipWriter::new(Cursor::new(Vec::<u8>::new()));
+        writer
+            .start_file("example/mod.json", SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(manifest.to_string().as_bytes()).unwrap();
+        writer.finish().unwrap().into_inner()
+    }
+    #[test]
+    fn declarative_controls_load_and_python_packages_do_not() {
+        let manifest = json!({"apiVersion":1,"id":"sample_mod","name":"Sample","version":"1","actions":[{"label":"Check","action":"mfish_check"}]});
+        assert_eq!(
+            parse(&package(manifest.clone())).unwrap().actions[0].action,
+            "mfish_check"
+        );
+        let mut old = manifest.clone();
+        old["entry"] = "main".into();
+        assert!(parse(&package(old)).is_err());
+        let mut invalid = manifest;
+        invalid["actions"][0]["action"] = "clear_desktop_install".into();
+        assert!(parse(&package(invalid)).is_err());
+    }
+}

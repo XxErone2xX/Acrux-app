@@ -28,6 +28,12 @@ class BiomeAction { var action = "refresh" }
 class OpenUrlOptions { var url = "" }
 
 @InvokeArg
+class ReportOptions { var action = ""; var enabled = false; var clip = true; var wifiOnly = true; var quality = 0; var fps = 0 }
+
+@InvokeArg
+class ClipboardOptions { var action = ""; var text = "" }
+
+@InvokeArg
 class PackageOptions { var packageName = "" }
 
 @TauriPlugin
@@ -91,6 +97,55 @@ class AndroidSetup(private val activity: Activity) : Plugin(activity) {
     fun openUrl(invoke: Invoke) {
         val args = invoke.parseArgs(OpenUrlOptions::class.java)
         open(invoke, Intent(Intent.ACTION_VIEW, Uri.parse(args.url)))
+    }
+
+    @Command
+    fun reportOptions(invoke: Invoke) {
+        val args = invoke.parseArgs(ReportOptions::class.java)
+        activity.runOnUiThread {
+            try {
+                when (args.action) {
+                    "set" -> {
+                        if(args.quality !in HdClip.QUALITY_NAMES.indices || args.fps !in HdClip.FPS_CHOICES) return@runOnUiThread invoke.reject("클립 설정을 확인하세요.")
+                        HdClip.quality=args.quality; HdClip.fps=args.fps; HdClip.wifiOnly=args.wifiOnly
+                        BugReport.clip=args.clip
+                        if (!args.clip) BugReport.clearFrames()
+                        BugReport.prefs().edit().putInt("quality",args.quality).putInt("fps",args.fps).putBoolean("wifiOnly",args.wifiOnly).putBoolean("clip",args.clip).apply()
+                        BugReport.enabled(args.enabled)
+                    }
+                    "send" -> if (!BugReport.manual()) return@runOnUiThread invoke.reject("보고를 켜고 이전 신고 후 1분이 지나면 보낼 수 있습니다.")
+                    "quiet" -> Quiet.openSettings(activity)
+                    "clearCrash" -> Crash.clear()
+                    "get" -> Unit
+                    else -> return@runOnUiThread invoke.reject("알 수 없는 요청입니다.")
+                }
+                invoke.resolve(app.tauri.plugin.JSObject().apply {
+                    put("enabled", BugReport.on); put("clip",BugReport.clip); put("quality",HdClip.quality); put("fps",HdClip.fps)
+                    put("wifiOnly",HdClip.wifiOnly);put("result",BugReport.lastResult);put("quiet",Quiet.granted(activity))
+                    put("windowCapture", android.os.Build.VERSION.SDK_INT>=34);put("crash",Crash.read() ?: "")
+                })
+            } catch (error: RuntimeException) {invoke.reject(error.toString())}
+        }
+    }
+
+    @Command
+    fun routeClipboard(invoke: Invoke) {
+        val args = invoke.parseArgs(ClipboardOptions::class.java)
+        activity.runOnUiThread {
+            val cb = activity.getSystemService(android.content.ClipboardManager::class.java)
+                ?: return@runOnUiThread invoke.reject("클립보드를 사용할 수 없습니다.")
+            try {
+                val out = app.tauri.plugin.JSObject()
+                if (args.action == "copy") cb.setPrimaryClip(android.content.ClipData.newPlainText("Acrux routes", args.text))
+                else {
+                    val clip = cb.primaryClip
+                    val text = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).text else null
+                    if (text == null || text.length > 2000000) return@runOnUiThread invoke.reject("클립보드에 Acrux 길이 없습니다.")
+                    out.put("text", text.toString())
+                }
+                invoke.resolve(out)
+            } catch (error: RuntimeException) { invoke.reject(error.toString()) }
+        }
     }
 
     @Command
@@ -206,6 +261,7 @@ object Native {
     @JvmStatic external fun biomeToggle(): String?
     @JvmStatic external fun biomeLine(line: String, source: Int, snapshot: Boolean)
     @JvmStatic external fun biomeConnection(ready: Boolean, message: String)
+    @JvmStatic external fun reportLog(since: Long): String
     @JvmStatic external fun platformLog(message: String, color: Char)
     @JvmStatic external fun capture(ready: Boolean)
     @JvmStatic external fun accessibility(ready: Boolean)

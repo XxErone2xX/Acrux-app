@@ -173,3 +173,23 @@ test('new result calibration reaches the main UI without erasing it on a partial
   assert.deepEqual(partial.config.mfish.result_region, complete.config.mfish.result_region);
   assert.deepEqual(partial.config.mfish.close_pos, complete.config.mfish.close_pos);
 });
+
+test('partial movement changes keep places and native route recordings', async () => {
+  const app = desktop();
+  const before = await app.api('state', {});
+  const result = await app.api('set_config', { patch: { move: { reset_wait: 6 } } });
+  assert.equal(result.config.move.reset_wait, 6);
+  assert.deepEqual(result.config.move.places, before.config.move.places);
+  assert.equal(app.calls.find(([name]) => name === 'save_macro_settings')[1].editPlaces, undefined);
+});
+test('poll returns real tile logs with the native cursor, including identical consecutive messages', async () => {
+  const app = desktop();
+  const entry = {seq: 20, time: 1700000000, color: 'd', msg: 'major=1 minor=2 x=10 y=20'};
+  Object.assign(app.current,{logSeq:21, logs:[entry,{...entry,seq:21}], recoveryLeft:5, featureStats:{session:{crafted:4},all:{crafted:19},since:1720000000}});
+  const page = await app.api('poll',{since:19});
+  assert.equal(page.seq,21);
+  assert.deepEqual(page.logs,app.current.logs);
+  assert.equal(page.crash.left,5);
+  assert.equal(page.stats.session.crafted,4);
+  assert.equal(page.stats.all.crafted,19);
+});

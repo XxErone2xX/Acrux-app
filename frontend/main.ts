@@ -152,10 +152,6 @@ function fishing() {
   + card("fishing-options", "세부 설정",
     numberInput("입질 최대 대기 (초)", "넘으면 Exit 후 다시 던짐 · 기본 60", "biteSeconds", cfg?.biteSeconds ?? 60, 5, 600)
     + numberInput("누르는 시간 (ms)", "릴링 때 한 번 누르는 시간 · 기본 30", "clickMs", cfg?.clickMs ?? 30, 5, 200)
-    + numberInput("미리 누르기 (ms)", "터치가 늦게 먹히면 이만큼 미리 누름 · 기본 0 · 릴링이 자꾸 실패하면 40 ~ 80", "leadMs", cfg?.leadMs ?? 0, 0, 300)
-    + numberInput("목표 위치 (%)", "구간 왼쪽 끝에서 구간 폭의 몇 % · 기본 0", "targetPercent", cfg?.targetPercent ?? 0, 0, 60)
-    + toggle("터치 지연에 맞춰 기다리기", 'data-tuning="adaptive"', cfg?.adaptive ?? true)
-    + text("누른 뒤 반응이 보일 때까지 다시 누르지 않는 시간을 이 폰의 터치 속도에 맞춤", 12)
     + toggle("릴링 때 미니게임 창 위쪽을 누름", 'data-tuning="tapAbove"', cfg?.tapAbove ?? true)
     + text("모바일은 미니게임 창 바로 아래가 Roll 버튼이라 위쪽 빈 화면 (캐릭터 쪽) 을 누름 · 끄면 창 아래를 누름", 12)) + move();
 }
@@ -234,7 +230,8 @@ function move() {
   + card("sell", "판매", navigationField("sellMax", "판매 최대 종류", "한 번에 파는 최대 종류 수 · 기본 100", 1, 500, 1)
     + navigationField("sellDelay", "판매 클릭 추가 대기 (초)", "렉이 있으면 늘림 · 기본 0", 0, 5, .1))
   + card("places", "저장된 위치 · 길", '<pre id="saved-places"></pre>'
-    + `<div class="buttons">${button("위치 · 길 모두 지우기", "clear-navigation", "danger")}</div>`);
+    + `<div class="buttons">${button("판매 위치와 낚시·판매 길 지우기", "route:clear", "danger")}</div>`) + card("share-routes","길 공유",text("직접 기록한 길을 다른 기기와 공유할 수 있습니다.",12)
+    +button("내 길 복사","route:copy","accent")+button("길 붙여넣기","route:paste")+button("판매 장소 길 기본값으로","route:default"));
 }
 function applyNavigation() {
   const labels = savedPlaces.map(([key, label]) => {
@@ -253,7 +250,7 @@ function applyNavigation() {
 }
 function logs() {
   return card("recent", "기록", text("최근 기록 (최대 300줄)", 12)
-    + `<pre id="records">${tr("아직 기록 없음")}</pre><div class="buttons">${button("기록 지우기", "reset:log")}</div>`);
+    + `<pre id="records">${tr("아직 기록 없음")}</pre><div class="buttons">${button("기록 지우기", "reset:log")}</div>`) + (reports?.crash ? card("crash-log","크래시 기록",`<pre>${escape(reports.crash)}</pre>`+button("지우기","report:clearCrash")):"");
 }
 
 let discord: DiscordState = { linked: false, name: "", code: null, error: "" };
@@ -268,11 +265,27 @@ function applyDiscord() {
   button.textContent = t(discord.linked ? "연결 끊기" : discord.code ? "취소" : "디스코드 로그인");
 }
 
+interface Reports {enabled:boolean; clip:boolean; quality:number; fps:number; wifiOnly:boolean; result:string; quiet:boolean; windowCapture:boolean; crash:string}
+let reports:Reports|undefined;
+const reportAction=(action:string, options:Partial<Reports>={})=>invoke<Reports>("mobile_report_options",{options:{action,...options}});
+function reportCard(){
+  if(!reports) return card("bug-report","버그 보고",text("불러오는 중…"));
+  const select=(key:"quality"|"fps",options:[number,string][])=>`<select data-report="${key}">${options.map(([v,label])=>`<option value="${v}" ${reports![key]===v?"selected":""}>${tr(label)}</option>`).join("")}</select>`;
+  return card("bug-report","버그 보고",text("켜면 매크로 오류가 났을 때 이후의 실행 기록, 기기 모델과 앱 버전을 Acrux에 보냅니다.",12)
+    +toggle("버그가 나면 자동으로 보고",'data-report="enabled"',reports.enabled)
+    +text(reports.windowCapture ? "클립을 켜면 Roblox 창의 스크린샷과 최근 1분 클립도 포함합니다." : "이 Android 버전에서는 실행 기록만 보냅니다.",12)
+    +toggle("최근 1분 클립도 같이 보내기",'data-report="clip"',reports.clip,!reports.windowCapture)
+    +row("클립 화질","",select("quality",[[0,"자동"],[1,"낮음 (가로 800)"],[2,"보통 (가로 1280)"],[3,"높음 (가로 1600)"],[4,"최고 (원본 · 최대 2560)"]]))
+    +row("클립 FPS","",select("fps",[0,4,10,15,20,30].map(n=>[n,n ? n+"fps" : "자동"])))
+    +toggle("고화질 클립은 와이파이에서만 보내기",'data-report="wifiOnly"',reports.wifiOnly)
+    +button("지금 버그 신고","report:send","accent")+'<p id="report-result"></p>');
+}
 function settings() {
   const version = current?.version || "0.1.0";
   return card("update", "업데이트",
     row("Acrux Mobile V" + version, `지금 V${version} · 새 버전이 나오면 받아서 바로 설치 (설정은 그대로)`, button("확인", "mobile-update", "accent"))
     + toggle("앱을 켤 때 자동으로 업데이트", "", false, true))
+  + reportCard()
   + card("overlay-settings", "조작 창",
     text("떠 있는 Acrux 창 · 어디든 잡고 끌면 움직임", 12)
     + `<div class="buttons">${button(overlay.visible ? "UI 끄기" : "UI 켜기", "toggle-ui", overlay.visible ? "muted" : "accent")}</div>`
@@ -285,6 +298,7 @@ function settings() {
   + card("discord-link", "디스코드 연결",
     '<p id="discord-status" class="readout"></p>'
     + `<div class="buttons">${button("디스코드 로그인", "discord", "accent")}</div>`)
+  + card("quiet", "매크로 중 알림 끄기", text("매크로를 시작할 때 방해 금지를 켜고 종료하면 원래 상태로 되돌립니다.",12)+button(reports?.quiet?"방해 금지 접근 허용됨":"방해 금지 접근 허용","report:quiet"))
   + card("info", "정보",
     text("사용자 수 집계: 켜져 있다는 신호만 보냄 (무작위 번호 · 개인 정보 없음)", 12)
     + text("Acrux Mobile V" + version, 13, "fg") + text("Made by 얼로니", 12));
@@ -424,6 +438,7 @@ async function refresh() {
     biome = await biomeStatus();
     transport = await invoke<typeof transport>("biome_transport");
     online = await invoke<typeof online>("online_status");
+    const nextReports = next.platform === "android" && (page === "settings" || page === "log") ? await reportAction("get") : undefined;
     const nextItems = page === "items" && !itemSettings ? await invoke<ItemSettings>("mobile_item_settings") : undefined;
     const nextNavigation = page === "fish" || page === "move" || page === "bot" || page === "items" || guide?.id === "move" || guide?.id === "sell"
       ? await invoke<NavigationState>("navigation_status") : undefined;
@@ -431,6 +446,12 @@ async function refresh() {
     const initial = !current;
     current = next;
     if (nextNavigation) nav = nextNavigation;
+    if(nextReports){
+      const redraw=!reports || reports.quiet!==nextReports.quiet || !!reports.crash!==!!nextReports.crash;
+      reports=nextReports;
+      if(redraw) renderPage();
+      setText("report-result",reports.result);
+    }
     if(nextItems) { itemSettings=nextItems; renderPage(); }
     if (initial) {
       render();
@@ -620,6 +641,19 @@ async function perform(action: string) {
         if(name==="item-add") cfg.items.push({id:crypto.randomUUID(),name:"",on:true,amount:1,trigger:"every",min:10,only:[],not:[],biomes:[]});
         else cfg.items.splice(Number(arg),1);
       });
+    } else if(name==="report"){
+      reports=await reportAction(arg);
+      renderPage();
+      if(arg==="send")message("버그 신고를 접수했습니다.");
+    } else if(name==="route") {
+      if(arg==="copy"){
+        const data=await invoke<{text:string}>("mobile_routes",{action:"copy"});
+        await invoke("mobile_clipboard",{action:"copy",text:data.text});
+        message("길을 복사했습니다.");
+      }else{
+        const value=arg==="paste"?await invoke<string>("mobile_clipboard",{action:"paste"}):undefined;
+        await invoke("mobile_routes",{action:arg,text:value});message("길 설정을 저장했습니다.");
+      }
     } else if(name==="item-run") {
       await invoke("mobile_item_action",{action:arg});
     } else if (name === "mobile-update") {
@@ -660,6 +694,17 @@ document.addEventListener("change", async event => {
   const key = input.dataset.tuning as keyof Tuning | undefined;
   const movement = input.dataset.navigation as keyof NavigationOptions | undefined;
   if (busy) return;
+  if(input.dataset.report && reports){
+    busy=true;++request;
+    try{
+      const cfg={enabled:reports.enabled,clip:reports.clip,fps:reports.fps,quality:reports.quality,wifiOnly:reports.wifiOnly};
+      const field=input.dataset.report;
+      if(field==="enabled" || field==="clip" || field==="wifiOnly") cfg[field]=input.checked;
+      else if(field==="fps" || field==="quality") cfg[field]=Number(input.value);
+      reports=await reportAction("set",cfg);
+    }catch(error){message(String(error));}finally{busy=false;renderPage();void refresh();}
+    return;
+  }
   if (input.dataset.itemOption || input.dataset.rule !== undefined) {
     if(input.type==="number" && (!input.validity.valid || !Number.isFinite(input.valueAsNumber))) return;
     busy=true; ++request;

@@ -323,6 +323,7 @@ Acrux 창 → [낚시] → [낚시 보정] → 강조된 '낚시 자동 보정' 
 점프 W	Jump W	ジャンプ W
 바이옴 매크로	Biome macro	バイオームマクロ
 바이옴 매크로 켜기	Turn on biome macro	バイオームマクロをオン
+바이옴 알림	Biome alerts	バイオーム通知
 디스코드 웹후크 (여러 개면 줄바꿈)	Discord webhooks (one per line)	Discord Webhook (複数なら改行)
 비공개 서버 링크	Private server link	プライベートサーバーのリンク
 레어 바이옴 @everyone [ GLITCHED, DREAMSPACE, CYBERSPACE ]	@everyone for rare biomes [ GLITCHED, DREAMSPACE, CYBERSPACE ]	レアバイオームで @everyone [ GLITCHED, DREAMSPACE, CYBERSPACE ]
@@ -397,7 +398,7 @@ Acrux — 무선 디버깅 페어링	Acrux — wireless debugging pairing	Acrux 
 페어링 창을 못 찾음 — 무선 디버깅 → '페어링 코드로 기기 페어링' 창을 띄운 채로 다시 입력	Couldn't find the pairing window — keep Wireless debugging → 'Pair device with pairing code' open and enter again	ペア設定ウィンドウが見つからない — ワイヤレスデバッグ →「ペア設定コードによるデバイスのペア設定」を開いたまま再入力
 페어링 실패 — 코드가 맞는지 확인하고 창을 다시 띄워서 새 코드로 입력	Pairing failed — check the code, reopen the window and enter the new code	ペア設定失敗 — コードを確認し、ウィンドウを開き直して新しいコードで入力
 시작 준비	Getting started	準備
-이 매크로는 Sol's RNG 전용 매크로이며, 다양한 모바일 기능을 지원합니다.\n\n시작하기 전에, 매크로가 작동할 때 필요한 필수 권한 두 개를 켜야 합니다.	This macro is made only for Sol's RNG and supports a range of mobile features.\n\nBefore you start, you need to turn on the two permissions the macro requires.	このマクロは Sol's RNG 専用で、さまざまなモバイル機能に対応しています。\n\n始める前に、マクロの動作に必要な権限を 2 つオンにする必要があります。
+이 매크로는 Sol's RNG 전용 매크로이며, 다양한 모바일 기능을 지원합니다.\n\n시작하기 전에, 매크로가 작동할 때 필요한 필수 권한 세 개를 켜야 합니다.	This macro is made only for Sol's RNG and supports a range of mobile features.\n\nBefore you start, you need to turn on the three permissions the macro requires.	このマクロは Sol's RNG 専用で、さまざまなモバイル機能に対応しています。\n\n始める前に、マクロの動作に必要な権限を 3 つオンにする必要があります。
 접근성 권한 켜기	Turn on accessibility permission	ユーザー補助の権限をオン
 매크로가 로블록스 화면을 터치하는 데 필요한 권한입니다.\n\n설정 → 접근성 → 설치된 앱 → Acrux Mobile → 켜기\n\n'제한된 설정' 으로 켜지지 않는다면, 설정 → 앱 → Acrux Mobile → 오른쪽 위 ⋮ → '제한된 설정 허용' 후 다시 켜 주세요.	This permission lets the macro tap the Roblox screen.\n\nSettings → Accessibility → Installed apps → Acrux Mobile → On\n\nIf it won't turn on because of 'Restricted setting', go to Settings → Apps → Acrux Mobile → ⋮ at the top right → 'Allow restricted settings', then turn it on again.	マクロが Roblox の画面をタッチするために必要な権限です。\n\n設定 → ユーザー補助 → インストール済みアプリ → Acrux Mobile → オン\n\n「制限付き設定」でオンにできない場合は、設定 → アプリ → Acrux Mobile → 右上の ⋮ →「制限付き設定を許可」のあと、もう一度オンにしてください。
 화면 캡처 시작	Start screen capture	画面キャプチャを開始
@@ -532,9 +533,6 @@ X 를 못 읽어서 상점 닫기는 저장된 자리 그대로	Could not read t
 아우라 도감 [Exit] 가 씹힘 — 다시 누름 ({0}/5)	Aura collection [Exit] was missed — pressing again ({0}/5)	オーラ図鑑の [Exit] が効かなかった — もう一度押す ({0}/5)
 아우라 도감이 안 닫힘 — 그대로 진행	Aura collection did not close — continuing anyway	オーラ図鑑が閉じない — そのまま続行
 아우라 도감 닫힘	Aura collection closed	オーラ図鑑を閉じた
-아우라 도감이 안 열림 — 아우라 도감 버튼 다시 누름 ({0}/3)	Aura collection didn't open — pressing the aura collection button again ({0}/3)	オーラ図鑑が開かない — オーラ図鑑ボタンをもう一度押す ({0}/3)
-아우라 도감이 열린 걸 확인 못 함 — 카메라가 안 맞았을 수 있음 (Acrux 창 → 아우라 도감 버튼 위치 확인)	Couldn't confirm the aura collection opened — the camera may not be aligned (Acrux window → check the aura collection button position)	オーラ図鑑が開いたのを確認できない — カメラが合っていないかも (Acrux ウィンドウ → オーラ図鑑ボタンの位置を確認)
-아우라 도감 글자를 못 읽음 — 시간으로 닫음	Couldn't read the aura collection text — closing by timing	オーラ図鑑の文字が読めない — 時間で閉じる
 안전 모드	Safe mode	セーフモード
 서버 ID 가 1분 이상 그대로일 때만 바이옴 알림을 보내요 · 다른 사람 서버에 잠깐 들어갔을 때 알림이 안 가게 · 미니 UI 의 안내를 누르면 타이머 건너뛰기	Sends biome notifications only after the server ID has stayed the same for 1 minute or more · so a short visit to someone else's server sends nothing · tap the notice in the mini UI to skip the timer	サーバーIDが1分以上変わらないときだけバイオーム通知を送ります · 他の人のサーバーに少し入っただけでは通知しない · ミニUIの案内をタップするとタイマーをスキップ
 [ 안전 모드 ] 가 활성화되어있습니다. 1분 타이머를 스킵하려면 여기를 눌러주세요.	[ Safe mode ] is on. Tap here to skip the 1 minute timer.	[ セーフモード ] が有効です。1分タイマーをスキップするにはここをタップしてください。
@@ -602,7 +600,7 @@ Captain Flarg 앞에서 대화 버튼을 눌러 대화를 여세요	Tap the talk
 ✓ 기록됨 · {0}초 · {1}조각	✓ Recorded · {0} s · {1} parts	✓ 記録済み · {0}秒 · {1}区間
 ● 길 기록 (기준 장소로 간 뒤 직접 걸어감 → [도착])	● Record route (goes to the base spot, then you walk → [Arrived])	● 道を記録 (基準地点へ行った後に自分で歩く → [到着])
 ● 다시 기록 (기준 장소로 간 뒤 직접 걸어감 → [도착])	● Record again (goes to the base spot, then you walk → [Arrived])	● 記録し直す (基準地点へ行った後に自分で歩く → [到着])
-③ 이동 · 판매: 로블록스 설정 → 이동 방식을 '조이스틱' (클래식) 으로	③ Movement · selling: Roblox settings → Movement mode → 'Joystick' (classic)	③ 移動 · 販売: Roblox 設定 → 移動方法を「ジョイスティック」 (クラシック) に
+③ 이동 · 판매: 로블록스 설정 → 이동 방식은 '조이스틱' (클래식), 카메라 모드는 '클래식'	③ Movement · selling: In Roblox settings, set Movement Mode to 'Thumbstick' (Classic) and Camera Mode to 'Classic'	③ 移動 · 販売: Roblox の設定で移動方式を「サムスティック」(クラシック)、カメラモードを「クラシック」に
 5. 이동 · 판매: 조이스틱 찾기 → 공통 위치 5개 → 낚시 장소 · 판매 장소 길 기록 → 대화 버튼 · 판매 자동 보정	5. Moving · selling: find joystick → 5 common positions → record fishing / sell spot routes → talk button · sell auto calibration	5. 移動 · 販売: ジョイスティックを探す → 共通位置 5つ → 釣り場 · 販売場所の道を記録 → 会話ボタン · 販売自動キャリブ
 시작하면 재설정 → 기준 장소 → 기록한 길로 낚시 장소 · 인벤토리가 가득 차면 판매 장소에서 팔고 돌아옴 · 전부 화면 터치 (조이스틱 · 탭) · 위치 · 길은 Acrux 창에서	On start: reset → base spot → recorded route to the fishing spot · when the inventory is full it sells at the sell spot and comes back · all screen touch (joystick · taps) · positions and routes in the Acrux window	開始するとリセット → 基準地点 → 記録した道で釣り場 · インベントリが満杯なら販売場所で売って戻る · 全部画面タッチ (ジョイスティック · タップ) · 位置と道は Acrux ウィンドウで
 내려다보기 (번)	Look down (times)	見下ろし (回)
@@ -669,7 +667,8 @@ Sell All 이 {0}번째에 눌림	Sell All went through on try {0}	Sell All は {
 판매 · 카메라 정렬 (채팅 · 아우라 도감)	Selling · camera align (chat · aura collection)	販売 · カメラ合わせ (チャット・オーラ図鑑)
 판매 · 대화	Selling · dialog	販売 · 会話
 판매 · 파는 중 ({0}종류)	Selling · selling ({0} kinds)	販売 · 販売中 ({0} 種類)
-확인창 Sell 이 지정한 자리와 달라서 글자로 찾아 누름 — 판매 자동 보정을 다시 해주세요	The confirm Sell was not at the set spot, so it was found by text — redo the sell auto calibration	確認の Sell が指定位置と違うので文字で探して押した — 販売の自動キャリブをやり直してください
+확인창 Sell 이 지정한 자리와 달라서 화면에서 찾아 누름 — 판매 자동 보정을 다시 해주세요	The confirm Sell was not at the set spot, so it was located on screen — redo the sell auto calibration	確認の Sell が指定位置と違うので画面から探して押した — 販売の自動キャリブをやり直してください
+판매 확인 후 상점 화면을 확인하지 못함	Could not verify the shop screen after confirming the sale	売却確定後にショップ画面を確認できませんでした
 확인창 Sell 을 눌러도 안 닫힘 — 판매 위치를 확인해 주세요	The confirm window does not close after Sell — check the sell positions	確認の Sell を押しても閉じない — 販売位置を確認してください
 물고기 판매 완료 ({0}종류)	Fish sold ({0} kinds)	魚の販売完了 ({0} 種類)
 판매 · 낚시 장소로 돌아가는 중	Selling · going back to the fishing spot	販売 · 釣り場へ戻り中
@@ -701,6 +700,7 @@ Captain Flarg 앞에서 E 를 눌러 대화를 여세요	Press E in front of Cap
 매크로가 화면을 보고 낚시 상태와 버튼을 찾는 데 필요합니다. 화면은 녹화되거나 저장되지 않습니다.	The macro needs this to see the fishing state and find buttons. Nothing on screen is recorded or saved.	マクロが画面を見て釣りの状態やボタンを見つけるために必要です。画面は録画も保存もされません。
 공유 창이 뜨면 '전체 화면' 을 선택해 주세요.	When the share dialog appears, choose 'Entire screen'.	共有ダイアログが出たら「画面全体」を選んでください。
 · 로블록스 (Sol's RNG) 를 가로 전체 화면으로 실행합니다.	· Open Roblox (Sol's RNG) in full screen, landscape.	· Roblox (Sol's RNG) を横向きの全画面で起動します。
+· 같은 설정에서 카메라 모드를 '클래식'으로 바꿉니다.	· In the same settings, set Camera Mode to 'Classic'.	· 同じ設定でカメラモードを「クラシック」に変更します。
 · 로블록스 설정 → 이동 방식을 '조이스틱' (클래식) 으로 바꿉니다.	· In Roblox settings, set the movement mode to 'Thumbstick' (Classic).	· Roblox の設定 → 移動方式を「サムスティック」(クラシック) に変更します。
 로블록스 위에는 작은 Acrux 창이 표시되며, 끌어서 옮길 수 있습니다. 이 안내도 그 옆에 이어서 표시됩니다.	A small Acrux window appears over Roblox, and you can drag it around. This guide continues next to it.	Roblox の上に小さな Acrux ウィンドウが表示され、ドラッグで動かせます。この案内もその横に続けて表示されます。
 이제 로블록스를 열고 Acrux 창의 [시작] 을 눌러 주세요.	Now open Roblox and tap [Start] in the Acrux window.	Roblox を開いて Acrux ウィンドウの [開始] を押してください。
@@ -803,15 +803,342 @@ VIP 는 걸음이 빨라서 짧게 · 기본 2.5	VIP walks faster, so shorter ·
 연결하기	Link	連携する
 설정 ›	Settings ›	設定 ›
 기다리는 중	Waiting	待機中
+릴링: 터치 {0}번 · 화면에 보임 {1} · 안 먹음 {2} · 지연 {3}초 · 구간 안 {4}% · 화면 {5}fps	Reeling: {0} taps · seen {1} · not registered {2} · delay {3} s · in zone {4}% · screen {5} fps	リール: タッチ {0} 回 · 画面に反映 {1} · 効かず {2} · 遅延 {3} 秒 · ゾーン内 {4}% · 画面 {5} fps
+릴링: 터치 {0}번 · 화면에 보임 {1} · 안 먹음 {2} · 지연 {3}초 · 구간 안 {4}% · 화면 {5}fps · 취소된 터치 {6}	Reeling: {0} taps · seen {1} · not registered {2} · delay {3} s · in zone {4}% · screen {5} fps · canceled taps {6}	リール: タッチ {0} 回 · 画面に反映 {1} · 効かず {2} · 遅延 {3} 秒 · ゾーン内 {4}% · 画面 {5} fps · キャンセルされたタッチ {6}
+누른 게 미니게임에 반영되지 않음 — 릴링 때 누르는 자리를 바꿈 ({0}/{1})	Taps are not reaching the minigame — changed the reeling tap spot ({0}/{1})	タッチがミニゲームに反映されない — リール時に押す位置を変更 ({0}/{1})
+결과창 X 모양이 안 보임 — 결과창 크기로 계산한 X 자리를 누름	The result window X is not visible — tapping the X spot computed from the window size	結果ウィンドウの X が見えない — ウィンドウの大きさから計算した X の位置を押す
+누른 자리에서 결과창이 안 닫힘 — 다른 자리를 눌러 봄	The result window did not close from that spot — trying another spot	その位置では結果ウィンドウが閉じない — 別の位置を試す
+릴링 측정값을 지움	Cleared the reeling measurements	リールの測定値を消去
+릴링 측정값	Reeling measurements	リールの測定値
+터치가 화면에 보이기까지 걸리는 시간 · 미니게임 속도를 낚시할 때마다 자동으로 재서 맞춤	Measures the time until a tap shows on screen and the minigame speed every catch, and adjusts to them	タッチが画面に出るまでの時間・ミニゲームの速さを釣るたびに自動で測って合わせる
+초기화	Reset	リセット
+아직 없음 — 첫 릴링 때 잼	None yet — measured on the first reel	まだなし — 最初のリールで測定
+터치 지연 {0}초	Touch delay {0} s	タッチ遅延 {0} 秒
+누르는 자리 {0}번	Tap spot {0}	押す位置 {0}
+미니게임 바처럼 보였지만 미니게임이 아님 — 다시 확인 ({0}번째)	Looked like the minigame bar but it was not the minigame — checking again (#{0})	ミニゲームのバに見えたがミニゲームではない — もう一度確認 ({0} 回目)
+릴링이 {0}번 이어서 실패 — 릴링 측정값을 지우고 다시 잼	Reeling failed {0} times in a row — cleared the reeling measurements to measure again	リールが {0} 回続けて失敗 — リールの測定値を消して測り直す
+릴링이 {0}번 이어서 실패 — 자동 낚시 멈춤 (로그의 '릴링:' 줄 · 미니게임 보정 확인)	Reeling failed {0} times in a row — auto fishing stopped (check the 'Reeling:' log lines and the minigame calibration)	リールが {0} 回続けて失敗 — 自動釣り停止 (ログの「リール:」行・ミニゲームの補正を確認)
+결과 확인 안 됨 — 통계에 안 넣음	Result not confirmed — not counted in the stats	結果を確認できず — 統計に入れない
+결과창이 안 보임 — 통계에 안 넣음	No result window — not counted in the stats	結果ウィンドウが見えない — 統計に入れない
+칸을 띄우며 낚시 테스트	Fishing test with boxes shown	枠を表示して釣りテスト
+보정된 칸을 화면에 그리고 한 판만 낚시	Draws the calibrated boxes on screen and fishes one round	補正した枠を画面に表示して一回だけ釣る
 낚시 테스트 중	Fishing test	釣りテスト中
+낚시 테스트 · {0}	Fishing test · {0}	釣りテスト · {0}
+낚시 테스트 끝 — {0}	Fishing test done — {0}	釣りテスト終了 — {0}
+미니게임 바	Minigame bar	ミニゲームのバー
+Fish 버튼	Fish button	Fish ボタン
+결과 제목	Result title	結果のタイトル
+미니게임 창 (계산)	Minigame window (computed)	ミニゲームウィンドウ (計算)
+X 기억	X (remembered)	X (記憶)
+낚시 테스트 시작 — 보정된 칸을 화면에 그리고 한 판만 낚시	Fishing test started — drawing the calibrated boxes on screen and fishing one round	釣りテスト開始 — 補正した枠を画面に表示して一回だけ釣る
+낚시 테스트 안 함 — 먼저 [자동 보정]이 필요함	Fishing test not started — run [Auto-calibrate] first	釣りテストしない — 先に [自動補正] が必要
+결과를 못 봄	result not seen	結果を確認できず
+Fish 버튼 칸에서 {0}초 동안 Fish / Exit 버튼이 안 보임 — 초록 칸이 Fish 버튼과 맞는지 확인 (낚시 자리에서 다시 · 안 맞으면 자동 보정 다시)	No Fish / Exit button in the Fish button box for {0} s — check that the green box is on the Fish button (try again at the fishing spot · if it is off, auto-calibrate again)	Fish ボタンの枠に {0} 秒間 Fish / Exit ボタンが見えない — 緑の枠が Fish ボタンに合っているか確認 (釣り場でもう一度 · 合っていなければ自動補正をやり直す)
+한 판을 끝내지 못함 — 칸이 실제 창과 맞는지 확인	Could not finish one round — check that the boxes match the real windows	一回の釣りを終えられない — 枠が実際のウィンドウに合っているか確認
+입질이 {0}초 동안 없음 (Exit 누름)	No bite for {0} s (tapped Exit)	{0} 秒間当たりなし (Exit を押した)
+입질 뒤 미니게임을 못 봄 — 주황 칸 (미니게임 바) 이 실제 바와 맞는지 확인	Missed the minigame after the bite — check that the orange box (minigame bar) is on the real bar	当たりの後ミニゲームを見逃した — オレンジの枠 (ミニゲームのバー) が実際のバーに合っているか確認
+Fish 를 {0}번 눌러도 반응 없음 — 인벤토리가 꽉 찼거나 누르는 자리 (초록 칸의 +) 가 Fish 버튼에서 벗어남	No response after tapping Fish {0} times — the inventory is full or the tap spot (the + in the green box) is off the Fish button	Fish を {0} 回押しても反応なし — インベントリが満杯か、押す位置 (緑の枠の +) が Fish ボタンからずれている
+Exit 버튼이 사라졌는데 미니게임으로 안 보임 — 주황 칸 (미니게임 바) · ◇ 칸이 실제 미니게임과 맞는지 확인	The Exit button is gone but it does not look like the minigame — check that the orange box (minigame bar) and the ◇ boxes match the real minigame	Exit ボタンが消えたがミニゲームに見えない — オレンジの枠 (ミニゲームのバー) · ◇ の枠が実際のミニゲームに合っているか確認
+칸을 화면에 못 그림: {0}	Could not draw the boxes on screen: {0}	枠を画面に描けない: {0}
+입질 뒤 미니게임을 못 보고 지나감 — 실패로 셈 · 성공 {0} / 쓰레기 {1} / 실패 {2}	Missed the minigame after the bite — counted as a fail · success {0} / junk {1} / fail {2}	当たりの後ミニゲームを見逃した — 失敗として数える · 成功 {0} / ゴミ {1} / 失敗 {2}
+옮긴 낚시 창 자리에서 {0} — 보정한 자리로 되돌림	{0} after moving the fishing window position — went back to the calibrated position	移した釣りウィンドウの位置で {0} — 補正した位置に戻した
+미니게임을 못 봄	missed the minigame	ミニゲームを見逃した
+가짜 미니게임	fake minigame	偽のミニゲーム
+Fish 가 반응 없음	Fish does not respond	Fish が反応しない
+결과창을 못 닫음	could not close the result window	結果ウィンドウを閉じられない
+옮긴 낚시 창 자리가 확인되지 않아서 보정한 자리로 되돌려 둠	The moved fishing window position was not confirmed — put back the calibrated position	移した釣りウィンドウの位置が確認できなかったので、補正した位置に戻した
+미니게임 바처럼 보였지만 미니게임이 아님 — 다시 확인 ({0}번째) · 바 화면 {1}장 · 내 위치 읽음 {2}장 · 구간 읽음 {3}장	Looked like the minigame bar but it was not the minigame — checking again (#{0}) · bar frames {1} · position read {2} · zone read {3}	ミニゲームのバーに見えたがミニゲームではない — もう一度確認 ({0} 回目) · バーの画面 {1} 枚 · 自分の位置を読めた {2} 枚 · 区間を読めた {3} 枚
+자동 낚시 오류: {0} — {1}초 쉬고 낚시 장소로 다시 가서 이어감 ({2}번째)	Auto fishing error: {0} — resting {1} s, then going back to the fishing spot and continuing (#{2})	自動釣りのエラー: {0} — {1} 秒休んで釣り場に戻って続行 ({2} 回目)
+자동 낚시 오류: {0} — {1}초 쉬고 이어감 ({2}번째)	Auto fishing error: {0} — resting {1} s, then continuing (#{2})	自動釣りのエラー: {0} — {1} 秒休んで続行 ({2} 回目)
+잠깐 쉬는 중 — {0}초 뒤 이어감	Resting — continuing in {0} s	少し休憩中 — {0} 秒後に続行
+잠깐 쉬는 중 — {0}초 뒤 낚시 장소로 다시 감	Resting — going back to the fishing spot in {0} s	少し休憩中 — {0} 秒後に釣り場へ戻る
+낚시 장소로 다시 감	Going back to the fishing spot	釣り場へ戻る
+낚시 장소로 다시 감 — {0}초 쉰 뒤 ({1}번째 · 멈추지 않고 계속)	Going back to the fishing spot after resting {0} s (#{1} · keeps going without stopping)	{0} 秒休んでから釣り場へ戻る ({1} 回目 · 止まらずに続行)
+낚시 장소로 다시 가다가 오류: {0} — 이어서 다시 시도	Error while going back to the fishing spot: {0} — will try again	釣り場へ戻る途中でエラー: {0} — 続けてもう一度試す
+한동안 낚시가 진행되지 않음 — 화면 복구로도 안 됨	Fishing has not progressed for a while — recovering the screen did not help	しばらく釣りが進まない — 画面の復旧でも直らない
+낚시 화면이 {0}초 동안 안 보임	Fishing screen not visible for {0} s	釣り画面が {0} 秒間見えない
+판매를 못 함 — 낚시 장소로 다시 가서 Fish 부터 다시	Could not sell — going back to the fishing spot and starting again from Fish	販売できない — 釣り場に戻って Fish からやり直す
+연속 실패 {0}번 — 릴링 측정값을 처음부터 다시 재고 낚시 장소로 다시 가서 이어감 (계속 그러면 낚시 보정 → 칸을 띄우며 낚시 테스트로 확인)	{0} fails in a row — measuring reeling again from scratch, going back to the fishing spot and continuing (if it keeps happening, check with Fishing calibration → Fishing test with boxes shown)	連続失敗 {0} 回 — リールの測定値を最初から測り直し、釣り場に戻って続行 (続くなら 釣りの補正 → 枠を表示して釣りテスト で確認)
+연속 실패 {0}번 — 자동 낚시 멈춤 (로그의 '릴링:' 줄 · 미니게임 보정 확인)	{0} fails in a row — auto fishing stopped (check the 'Reeling:' log lines and the minigame calibration)	連続失敗 {0} 回 — 自動釣り停止 (ログの「リール:」行・ミニゲームの補正を確認)
+Fish 를 눌러도 반응이 없는데 지난번 판매 때 팔 물고기가 없었음 — 판매하러 가지 않고 낚시 장소부터 다시 잡음 ({0}/2 · 계속 그러면 낚시 보정 → 칸을 띄우며 낚시 테스트로 확인)	Fish does not respond, but there was nothing to sell last time — not going to sell, taking the fishing spot again first ({0}/2 · if it keeps happening, check with Fishing calibration → Fishing test with boxes shown)	Fish を押しても反応がないが、前回の販売で売る魚がなかった — 販売には行かず、先に釣り場を取り直す ({0}/2 · 続くなら 釣りの補正 → 枠を表示して釣りテスト で確認)
+판매 실패 {0}번: {1} — 낚시 장소로 돌아가서 이어감 (계속 그러면 판매 장소 길 · 위치 확인)	Selling failed {0} times: {1} — going back to the fishing spot and continuing (if it keeps happening, check the sell route and positions)	販売失敗 {0} 回: {1} — 釣り場に戻って続行 (続くなら販売場所のルート · 位置を確認)
 디버깅 모드	Debug mode	デバッグモード
+디버깅	Debug	デバッグ
+켜짐 · 모든 기능에서 칸을 그림	On · draws boxes in every feature	オン · すべての機能で枠を表示
+디버깅 모드 켬 — 모든 기능에서 매크로가 보는 칸 · 읽은 것 · 누른 자리를 화면에 그림	Debug mode on — draws what the macro looks at, what it reads and where it taps, in every feature	デバッグモード オン — すべての機能でマクロが見る枠 · 読んだもの · 押した位置を画面に表示
+디버깅 모드 끔	Debug mode off	デバッグモード オフ
+켜면 모든 기능 (자동 낚시 · 낚시 보정 · 낚시 테스트 · 판매 · 판매 보정 · 이동 · 길 기록 · 조이스틱 · 점프 · 바이옴 매크로) 을 돌릴 때 매크로가 보는 칸 · 읽은 것 · 누른 자리를 로블록스 화면에 그림	When on, every feature (auto fishing · fishing calibration · fishing test · selling · sell calibration · movement · route recording · joystick · jump · biome macro) draws what the macro looks at, what it reads and where it taps on the Roblox screen	オンにすると、すべての機能 (自動釣り · 釣りの補正 · 釣りテスト · 販売 · 販売の補正 · 移動 · ルート記録 · ジョイスティック · ジャンプ · バイオームマクロ) の実行中に、マクロが見る枠 · 読んだもの · 押した位置を Roblox の画面に表示
+왼쪽 끝까지 밀었다 놓으면 켜고 끔 · 실행 중에 켜고 꺼도 바로 바뀜 · 앱 맨 위 · 떠 있는 Acrux 창 첫 화면과 같음 · 그린 칸은 화면 캡처에서 지우고 읽음	Slide all the way to the left and let go to turn it on or off · takes effect right away, even while running · same as the top of the app and the first screen of the floating Acrux window · the drawn boxes are erased from the screen capture before reading	左端までスライドして離すとオン · オフ · 実行中に切り替えてもすぐ反映 · アプリ上部 · 浮いている Acrux ウィンドウの最初の画面と同じ · 描いた枠は画面キャプチャから消してから読む
+디버깅 · {0}	Debug · {0}	デバッグ · {0}
+디버깅 끝 — {0}	Debug done — {0}	デバッグ終了 — {0}
+디버깅 · 바이옴 매크로 · {0}	Debug · biome macro · {0}	デバッグ · バイオームマクロ · {0}
+끝	Done	終了
+조이스틱 찾음	Joystick found	ジョイスティックを検出
+조이스틱 테스트 끝	Joystick test done	ジョイスティックテスト終了
+점프 테스트 끝	Jump test done	ジャンプテスト終了
+낚시 장소까지 길 따라 이동 끝	Finished walking the route to the fishing spot	釣り場までルートに沿って移動完了
+물고기 판매 장소까지 길 따라 이동 끝	Finished walking the route to the fish selling spot	魚の販売場所までルートに沿って移動完了
+낚시 장소 길 저장됨	Fishing spot route saved	釣り場のルートを保存
+물고기 판매 장소 길 저장됨	Fish selling spot route saved	魚の販売場所のルートを保存
+성공 {0} · 쓰레기 {1} · 실패 {2} (놓침 {3})	Success {0} · junk {1} · fail {2} (missed {3})	成功 {0} · ゴミ {1} · 失敗 {2} (見逃し {3})
+Fish 버튼: {0}	Fish button: {0}	Fish ボタン: {0}
+미니게임 바: {0}	Minigame bar: {0}	ミニゲームのバー: {0}
+대기 자리	idle spot	待機の位置
+미니게임 자리	minigame spot	ミニゲームの位置
+두 자리 다	both spots	両方の位置
+구간 안 {0}% · 터치 {1}번	In zone {0}% · taps {1}	区間内 {0}% · タッチ {1} 回
+지연 {0}초 · 화면 {1}fps	Delay {0} s · screen {1} fps	遅延 {0} 秒 · 画面 {1}fps
+지난 릴링: 구간 안 {0}% · 터치 {1}번	Last reel: in zone {0}% · taps {1}	前回のリール: 区間内 {0}% · タッチ {1} 回
+지난 릴링: 미니게임 아님 (내 위치가 안 움직임)	Last reel: not the minigame (your position did not move)	前回のリール: ミニゲームではない (自分の位置が動かない)
+바 화면 {0}장 · 내 위치 읽음 {1}장 · 구간 읽음 {2}장	Bar frames {0} · position read {1} · zone read {2}	バーの画面 {0} 枚 · 自分の位置を読めた {1} 枚 · 区間を読めた {2} 枚
+내 위치	your position	自分の位置
+예측	predicted	予測
+누름 기준	tap line	押す基準
+구간	zone	区間
+봇 명령어	Bot commands	ボットコマンド
 서버 체크	Server check	サーバーチェック
+재설정 위치 (이동과 공유)	Reset controls (shared with Movement)	リセット位置 (移動と共通)
+게임에서 보정	Calibrate in game	ゲーム内で調整
+게임에서 버튼 위치를 지정하세요.	Set the button positions in game.	ゲーム内でボタンの位置を設定してください。
+접근성 권한과 Roblox 설치 상태를 확인하세요.	Check accessibility permission and that Roblox is installed.	ユーザー補助権限と Roblox のインストール状況を確認してください。
+서버 체크 — 봇 명령어 → 서버 체크에서 재설정 버튼 위치를 지정해 주세요	Set the reset controls in Bot commands → Server check	ボットコマンド → サーバーチェックでリセット位置を設定してください
+판매 위치와 낚시·판매 길 지우기	Clear selling positions and fishing and selling routes	販売位置と釣り・販売ルートを削除
+판매 위치와 낚시·판매 길 지움	Cleared selling positions and fishing and selling routes	販売位置と釣り・販売ルートを削除しました
+서버 체크 (디스코드 봇)	Server check (Discord bot)	サーバーチェック (Discord ボット)
 게임 메뉴 버튼 (왼쪽 줄 세 개)	Game menu button (three lines on the left)	ゲームメニューボタン (左の三本線)
 게임 메뉴 X	Game menu X	ゲームメニューの X
 내 서버 관리창 X	Private server panel X	プライベートサーバー管理画面の X
-낚시 테스트	Fishing test	釣りテスト
-보정된 위치에서 낚시 한 판만 실행합니다.	Fish once using the calibrated positions.	補正済みの位置で釣りを一回だけ実行します。
-슬라이더를 왼쪽 끝까지 밀면 디버깅 모드를 전환합니다.	Slide all the way left to toggle debug mode.	スライダーを左端まで動かしてデバッグモードを切り替えます。
-연결 기다리는 중	Waiting to link	連携待ち
-비공개 서버 확인 중	Checking the private server	プライベートサーバーを確認中
-비공개 서버로 복귀 중	Returning to the private server	プライベートサーバーに復帰中
+메뉴를 열고 버튼 중앙을 누르세요.	Open the menu and tap the button center.	メニューを開き、ボタンの中央をタップ。
+Menu 창을 여는 버튼 · 내 서버 확인에 씀	Opens the Menu window · used to check your private server	Menu ウィンドウを開くボタン · プライベートサーバーの確認に使う
+서버 체크 중	Server check	サーバーチェック中
+서버 체크 중 — 잠시 후 다시	Server check running — try again in a moment	サーバーチェック中 — 少し後でもう一度
+서버 체크 — 확인 못 함 ({0})	Server check — couldn't check ({0})	サーバーチェック — 確認できない ({0})
+서버 체크 — 자동 낚시가 대기 화면에 오면 확인	Server check — checking when auto fishing is back on the idle screen	サーバーチェック — 自動釣りが待機画面に来たら確認
+서버 체크 오류: {0}	Server check error: {0}	サーバーチェックのエラー: {0}
+로블록스를 못 찾음 — 로블록스에 들어가 있는 상태로 다시	Roblox not found — try again while you're in the game in Roblox	Roblox が見つからない — Roblox でゲームに入った状態でもう一度
+서버 체크 — 로블록스를 앞으로 가져옴 (맨 앞 앱: {0})	Server check — bringing Roblox to the front (front app: {0})	サーバーチェック — Roblox を前面に表示 (前面のアプリ: {0})
+서버 체크 — 맨 앞 앱: {0} · 로블록스를 아직 못 봄	Server check — front app: {0} · Roblox not seen yet	サーバーチェック — 前面のアプリ: {0} · Roblox をまだ見ていない
+앱을 앞으로 못 가져옴: {0} — {1}	Couldn't bring the app to the front: {0} — {1}	アプリを前面に出せない: {0} — {1}
+접근성 권한 · 화면 캡처가 꺼져 있음	Accessibility permission · screen capture is off	ユーザー補助の権限 · 画面キャプチャがオフ
+서버 체크 버튼 위치를 지정하세요.	Set both server check buttons.	サーバーチェックのボタン位置を設定してください。
+메뉴 창을 못 찾음 — 게임 메뉴 버튼 위치 확인	Menu window not found — check the game menu button position	Menu ウィンドウが見つからない — ゲームメニューボタンの位置を確認
+다른 기능 (테스트 · 보정 · 기록) 중	Another feature is running (test · calibration · recording)	別の機能 (テスト · 補正 · 記録) 中
+자동 낚시가 대기 화면으로 안 옴	Auto fishing didn't come back to the idle screen	自動釣りが待機画面に戻らない
+내 서버 링크가 없음 — 바이옴 매크로 설정에서 입력	No private server link — enter it in the biome macro settings	プライベートサーバーのリンクがない — バイオームマクロ設定で入力
+로블록스를 끄지 못함 (ADB) — 링크만 엶	Couldn't close Roblox (ADB) — opening the link only	Roblox を閉じられない (ADB) — リンクだけ開く
+내 서버로 복귀 — 45초 뒤 자동 낚시 다시 시작	Returning to your server — auto fishing restarts in 45 s	自分のサーバーへ復帰 — 45 秒後に自動釣りを再開
+자동 낚시 다시 시작 못 함 — {0}	Couldn't restart auto fishing — {0}	自動釣りを再開できない — {0}
+내 서버로 복귀 오류: {0}	Return to your server error: {0}	自分のサーバーへの復帰エラー: {0}
+서버 체크 — 내 서버	Server check — your server	サーバーチェック — 自分のサーバー
+서버 체크 — 내 서버가 아님	Server check — not your server	サーバーチェック — 自分のサーバーではない
+서버 체크 — 메뉴를 열어 내 서버인지 확인	Server check — opening the menu to see if this is your server	サーバーチェック — メニューを開いて自分のサーバーか確認
+다른 기능이 1분 안에 끝나지 않음	Another feature didn't finish within a minute	別の機能が1分以内に終わらない
+낚시 장소로 돌아가는 중	Going back to the fishing spot	釣り場所に戻っています
+재설정 위치가 지정되지 않음: {0}	Reset position not set: {0}	リセット位置が未指定: {0}
+서버 체크 후 낚시 장소 복구 실패: {0} — 잠시 뒤 다시 감	Couldn't get back to the fishing spot after the server check: {0} — trying again shortly	サーバーチェック後に釣り場所へ戻れない: {0} — 少し後にもう一度
+서버 체크 뒤 로블록스가 맨 앞에 없음 — 잠시 뒤 낚시 장소로 다시 감	Roblox isn't in front after the server check — going back to the fishing spot shortly	サーバーチェック後 Roblox が前面にない — 少し後に釣り場所へ戻る
+매크로 중 알림 끄기	Mute notifications while the macro runs	マクロ中は通知をオフ
+매크로가 도는 동안 방해 금지 모드를 켜서 알림 배너가 안 뜨게 함 · 배너가 떠 있을 때 매크로가 그 자리를 누르면 다른 앱이 열렸음 · 끝나면 원래대로 되돌림	Turns on Do Not Disturb while the macro runs so notification banners don't appear · the macro could tap a banner and open another app · restored when it ends	マクロ実行中はおやすみモードをオンにして通知バナーを出さない · バナーが出ている時にマクロがそこを押すと別のアプリが開いていた · 終わると元に戻す
+처음 한 번 방해 금지 접근 권한이 필요함 · 매크로 중에는 전화 · 메시지 · 앱 알림이 모두 조용해짐 (알람은 울림)	Needs Do Not Disturb access once · calls, messages and app notifications are all silenced while the macro runs (alarms still ring)	最初に一度おやすみモードへのアクセス権限が必要 · マクロ中は電話 · メッセージ · アプリ通知がすべて静かになる (アラームは鳴る)
+목록에서 Acrux 를 허용한 뒤 돌아오세요	Allow Acrux in the list, then come back	一覧で Acrux を許可してから戻ってください
+휴대폰 설정 → 알림 → 방해 금지 접근에서 Acrux 를 허용하세요	Allow Acrux in phone Settings → Notifications → Do Not Disturb access	端末の設定 → 通知 → おやすみモードへのアクセスで Acrux を許可してください
+매크로 중 알림 끄기: 방해 금지 접근 권한이 없어서 못 켬 (설정 → 매크로 중 알림 끄기)	Mute notifications: no Do Not Disturb access, so it wasn't turned on (Settings → Mute notifications while the macro runs)	通知オフ: おやすみモードへのアクセス権限がないのでオンにできない (設定 → マクロ中は通知をオフ)
+매크로 중 알림 끄기: 방해 금지 켬 (끝나면 되돌림)	Mute notifications: Do Not Disturb on (restored when done)	通知オフ: おやすみモードをオン (終わると戻す)
+매크로 중 알림 끄기: 방해 금지 되돌림	Mute notifications: Do Not Disturb restored	通知オフ: おやすみモードを元に戻した
+필수 · 매크로가 도는 동안 방해 금지 모드를 늘 켜서 알림 배너가 안 뜨게 함 · 배너가 떠 있을 때 매크로가 그 자리를 누르면 다른 앱이 열렸음 · 끝나면 원래대로 되돌림	Required · Do Not Disturb is always on while the macro runs so notification banners don't appear · the macro could tap a banner and open another app · restored when it ends	必須 · マクロ実行中は常におやすみモードをオンにして通知バナーを出さない · バナーが出ている時にマクロがそこを押すと別のアプリが開いていた · 終わると元に戻す
+✓ 허용됨 — 매크로가 도는 동안 늘 켜짐	✓ Allowed — always on while the macro runs	✓ 許可済み — マクロ実行中は常にオン
+방해 금지 접근 권한이 필요함 — 허용해야 매크로를 시작할 수 있음	Do Not Disturb access is required — allow it to start the macro	おやすみモードへのアクセス権限が必要 — 許可しないとマクロを開始できない
+방해 금지 접근 허용	Allow Do Not Disturb access	おやすみモードへのアクセスを許可
+방해 금지 접근 권한을 먼저 허용해 주세요 (설정 → 매크로 중 알림 끄기)	Allow Do Not Disturb access first (Settings → Mute notifications while the macro runs)	先におやすみモードへのアクセスを許可してください (設定 → マクロ中は通知をオフ)
+매크로가 도는 동안 알림 배너가 뜨지 않게 방해 금지 모드를 켭니다. 배너가 떠 있을 때 매크로가 그 자리를 누르면 다른 앱이 열려서 매크로가 멈춥니다.\n\n목록에서 Acrux Mobile 을 허용해 주세요. 매크로가 끝나면 방해 금지는 원래대로 돌아갑니다.	Do Not Disturb is turned on while the macro runs so notification banners don't appear. If the macro taps a banner, another app opens and the macro stops.\n\nAllow Acrux Mobile in the list. Do Not Disturb goes back to how it was when the macro ends.	マクロ実行中は通知バナーが出ないようにおやすみモードをオンにします。バナーが出ている時にマクロがそこを押すと別のアプリが開き、マクロが止まります。\n\n一覧で Acrux Mobile を許可してください。マクロが終わるとおやすみモードは元に戻ります。
+매크로 중 알림 끄기 실패: {0}	Mute notifications failed: {0}	通知オフに失敗: {0}
+방해 금지를 되돌리지 못함 — 휴대폰 설정에서 방해 금지를 확인해 주세요: {0}	Couldn't restore Do Not Disturb — please check it in phone settings: {0}	おやすみモードを戻せない — 端末の設定で確認してください: {0}
+결과창이 낚시 창 안에 겹쳐 남아 있음 — 낚시 창 안 X 를 누름	The result window is stuck inside the fishing window — tapping its X	結果ウィンドウが釣りウィンドウ内に重なって残っている — その X を押す
+아이템 사용	Item use	アイテム使用
+자동 낚시 중 간격마다 1개씩	One at a time on an interval during auto fishing	自動釣り中に間隔ごとに1個ずつ
+안 씀	Not used	使わない
+{0}분마다	Every {0} min	{0}分ごと
+곧 사용	Using soon	まもなく使用
+{0}분 뒤	in {0} min	{0}分後
+다 쓰고 인벤토리 닫기	Close the inventory when done	使い終わったらインベントリを閉じる
+간격 · 일치율 숫자는 앱 → 아이템 사용	Intervals · match rate: app → Item use	間隔・一致率の数値はアプリ → アイテム使用
+위치 (인벤토리 → Items 를 열고 지정)	Positions (open Inventory → Items, then set)	位置 (インベントリ → Items を開いて指定)
+Inventory 버튼	Inventory button	Inventory ボタン
+Items 버튼	Items button	Items ボタン
+Search 버튼	Search button	Search ボタン
+아이템 칸	Item slot	アイテム枠
+수량 입력칸	Amount box	数量入力欄
+Use 버튼	Use button	Use ボタン
+인벤토리를 여닫는 버튼	The button that opens and closes the inventory	インベントリを開閉するボタン
+인벤토리 안 Items 칸	The Items tab in the inventory	インベントリ内の Items タブ
+아이템 검색칸	Item search box	アイテム検索欄
+검색하면 맨 앞에 나오는 아이템 칸	The first item slot after searching	検索すると先頭に出るアイテム枠
+Use 옆 수량을 넣는 칸	The amount box next to Use	Use の横の数量欄
+이름 읽는 칸	Name reading area	名前を読む範囲
+이름 읽는 칸 왼쪽 위	Name reading area: top left	名前を読む範囲の左上
+이름 읽는 칸 오른쪽 아래	Name reading area: bottom right	名前を読む範囲の右下
+검색한 아이템 이름 · 개수 (x23) 가 보이는 곳 · 왼쪽 위 → 오른쪽 아래	Where the searched item's name · count (x23) shows · top left → bottom right	検索したアイテム名・個数 (x23) が見える所 · 左上 → 右下
+지금 한 번 써 보기	Try once now	今すぐ一度試す
+인벤토리를 열고 고른 아이템을 1개씩 사용	Opens the inventory and uses 1 of each chosen item	インベントリを開いて選んだアイテムを1個ずつ使用
+켜짐	On	オン
+위치 {0} / {1} 저장됨	{0} / {1} positions saved	位置 {0} / {1} 保存済み
+아이템 사용 테스트 중	Testing item use	アイテム使用テスト中
+{0} 간격 (분)	{0} interval (min)	{0} の間隔 (分)
+이름 일치율 (%)	Name match rate (%)	名前の一致率 (%)
+글자 읽기로 확인하는 기준 · 기본 70	Threshold for the text check · default 70	文字読み取りで確認する基準 · 既定 70
+아이템 사용 위치 지정 필요: {0} (Acrux 창 → 아이템 사용)	Item use needs positions: {0} (Acrux window → Item use)	アイテム使用の位置指定が必要: {0} (Acrux ウィンドウ → アイテム使用)
+아이템 사용 — {0}	Item use — {0}	アイテム使用 — {0}
+아이템 사용 테스트 — {0}	Item use test — {0}	アイテム使用テスト — {0}
+아이템 사용: Inventory 열기	Item use: opening Inventory	アイテム使用: Inventory を開く
+아이템 사용: Inventory 닫기	Item use: closing Inventory	アイテム使用: Inventory を閉じる
+아이템 사용: {0} 검색	Item use: searching {0}	アイテム使用: {0} を検索
+아이템 사용: {0} 검색 (다시)	Item use: searching {0} (again)	アイテム使用: {0} を検索 (再試行)
+아이템 사용: {0} 1개 사용	Item use: using 1 {0}	アイテム使用: {0} を1個使用
+아이템 사용: 검색칸에 글자를 못 넣음 — 무선 디버깅을 연결하면 그걸로 입력함 (앱 → 바이옴 → 무선 디버깅 연결) · 5분 뒤 다시 시도	Item use: couldn't type into the search box — connect wireless debugging to type with it (app → Biome → Wireless debugging) · retrying in 5 min	アイテム使用: 検索欄に入力できない — ワイヤレスデバッグを接続するとそれで入力 (アプリ → バイオーム → ワイヤレスデバッグ接続) · 5分後に再試行
+아이템 사용 — 쓴 아이템 없음 · 1분 뒤 다시 시도	Item use — nothing used · retrying in 1 min	アイテム使用 — 使ったアイテムなし · 1分後に再試行
+글자 읽기: '{0}' · {1} 일치율 {2}%	Text read: '{0}' · {1} match {2}%	文字読み取り: '{0}' · {1} 一致率 {2}%
+{0} — 일치율 {1}% 미만, 건너뜀	{0} — match below {1}%, skipped	{0} — 一致率 {1}% 未満、スキップ
+{0} — 개수를 읽지 못해 건너뜀	{0} — couldn't read the count, skipped	{0} — 個数を読めずスキップ
+{0} — 없음, 건너뜀	{0} — none, skipped	{0} — なし、スキップ
+아이템 사용: 수량칸에 1 을 못 넣음 — 그대로 Use	Item use: couldn't type 1 into the amount box — pressing Use anyway	アイテム使用: 数量欄に 1 を入力できない — そのまま Use
+{0} 1개 사용 (보유 {1}개)	Used 1 {0} (had {1})	{0} を1個使用 (所持 {1}個)
+아이템 사용 테스트: {0} / {1}개 사용	Item use test: used {0} / {1}	アイテム使用テスト: {0} / {1}個使用
+아이템 사용 오류: {0} — 1분 뒤 다시 시도	Item use error: {0} — retrying in 1 min	アイテム使用のエラー: {0} — 1分後に再試行
+엔터를 못 보냄 (안드로이드 11 미만 · 무선 디버깅 없음) — 그대로 진행	Couldn't send Enter (Android below 11 · no wireless debugging) — continuing	Enter を送れない (Android 11 未満 · ワイヤレスデバッグなし) — そのまま続行
+무선 디버깅 명령 실패: {0}	Wireless debugging command failed: {0}	ワイヤレスデバッグのコマンド失敗: {0}
+이름 읽는 칸이 너무 작음 — 다시	The name area is too small — try again	名前を読む範囲が小さすぎる — もう一度
+이름 읽는 칸 저장	Name area saved	名前を読む範囲を保存
+쿨타임마다 인벤토리에서 아이템을 1개씩 사용 · 자동 낚시 중 던지기 전 대기 화면에서 (낚시는 잠깐 쉼)	Uses 1 item from the inventory on each cooldown · during auto fishing, on the idle screen before casting (fishing pauses briefly)	クールタイムごとにインベントリからアイテムを1個ずつ使用 · 自動釣り中の投げる前の待機画面で (釣りは少し休む)
+자동 낚시 중 쿨타임마다 사용	Use on each cooldown during auto fishing	自動釣り中にクールタイムごとに使用
+지금 사용 테스트	Test use now	今すぐ使用テスト
+사용할 아이템	Items to use	使うアイテム
+위치	Positions	位置
+인벤토리 → Items 를 연 채로 게임에서 버튼 위치를 지정하세요.	Open Inventory → Items and set the button positions in the game.	インベントリ → Items を開いたままゲームでボタン位置を指定してください。
+게임에서 위치 지정	Set positions in game	ゲームで位置を指定
+{0}번 사용	used {0} times	{0}回使用
+자동 낚시를 시작하면 사용	Used once auto fishing starts	自動釣りを開始すると使用
+로블록스가 맨 앞에 없음 — 테스트 안 함	Roblox isn't in front — test skipped	Roblox が最前面にない — テストしない
+버그 보고	Bug reports	バグ報告
+버그가 나면 자동으로 보고	Report bugs automatically	バグが起きたら自動で報告
+최근 1분 클립도 같이 보내기	Also send the last 1 minute clip	直近1分のクリップも送る
+지금 버그 신고	Report a bug now	今すぐバグを報告
+버그 신고를 보내는 중 — 로그 탭에서 결과를 볼 수 있음	Sending the bug report — see the result in the Log tab	バグ報告を送信中 — 結果はログタブで確認できます
+버그 신고	Report a bug	バグを報告
+지난 1분 클립 · 기록을 개발자에게 보냄	Sends the last 1 minute clip · log to the developers	直近1分のクリップ · 記録を開発者に送る
+버그 신고는 1분에 한 번만 보낼 수 있음	You can send a bug report once a minute	バグ報告は1分に1回だけ送れます
+버그 보고를 보냄	Bug report sent	バグ報告を送信
+버그 보고를 보냄 (#{0})	Bug report sent (#{0})	バグ報告を送信 (#{0})
+버그 보고를 못 보냄 ({0})	Couldn't send the bug report ({0})	バグ報告を送れない ({0})
+버그 보고 클립 {0}초 ({1}ms)	Bug report clip {0}s ({1}ms)	バグ報告クリップ {0}秒 ({1}ms)
+버그 보고 클립을 만들지 못함 — 클립 없이 보냄: {0}	Couldn't make the bug report clip — sending without it: {0}	バグ報告のクリップを作れない — クリップなしで送信: {0}
+버그 보고를 만들지 못함: {0}	Couldn't make the bug report: {0}	バグ報告を作れない: {0}
+V{0} 업데이트가 필요해요	Update to V{0} required	V{0} へのアップデートが必要です
+새 버전 V{0} 이 나왔어요	New version V{0} is out	新しいバージョン V{0} が出ました
+큰 업데이트라서 업데이트하기 전에는 매크로를 쓸 수 없어요. 예전 버전에서 고친 버그가 계속 생기지 않게 해 주세요.	This is a major update, so the macro can't be used until you update. This keeps already-fixed bugs from coming back.	大きなアップデートのため、アップデートするまでマクロは使えません。修正済みのバグが再発しないようにしてください。
+지금 버전보다 업데이트가 3번 이상 나왔어요. 고친 버그가 많으니 업데이트를 권장해요.	3 or more updates have come out since your version. Many bugs were fixed, so updating is recommended.	今のバージョンから3回以上アップデートが出ています。多くのバグが修正されたのでアップデートをおすすめします。
+새 버전 V{0} 업데이트가 필요함 — 앱을 열어서 업데이트	Update to V{0} required — open the app to update	V{0} へのアップデートが必要 — アプリを開いてアップデート
+정한 때가 되면 인벤토리에서 아이템을 사용 · 혼자서 돌리거나, 켜 두면 자동 낚시 중에도 던지기 전에 같이 씀	Uses items from the inventory when their time comes · run it on its own, or leave it on to use items before casts during auto fishing	決めたタイミングでインベントリからアイテムを使用 · 単独で動かすか、オンにしておけば自動釣り中も投げる前に使う
+아이템 사용만 시작	Start item use only	アイテム使用だけ開始
+아이템	Items	アイテム
+아이템마다 이름 (인벤토리 검색에 그대로 씀) · 개수 · 언제 쓸지 · 조건을 정함. 바이옴 관련은 바이옴 매크로가 켜져 있어야 함.	For each item set the name (typed into the inventory search as is) · amount · when to use · conditions. Biome options need the biome macro on.	アイテムごとに名前 (インベントリ検索にそのまま入力) · 個数 · いつ使うか · 条件を決めます。バイオーム関連はバイオームマクロがオンである必要があります。
+몇 분마다	Every N minutes	N分ごと
+이 바이옴이 되면	When this biome starts	このバイオームになったら
+바이옴이 바뀌면	When the biome changes	バイオームが変わったら
+시작할 때 한 번	Once at start	開始時に1回
+아이템이 없음 — 아래에서 추가하세요	No items — add one below	アイテムなし — 下から追加してください
++ 새 아이템	+ New item	+ 新しいアイテム
+아이템 이름 (예: Heavenly Potion)	Item name (e.g. Heavenly Potion)	アイテム名 (例: Heavenly Potion)
+삭제	Delete	削除
+아이템을 삭제할까요?	Delete this item?	このアイテムを削除しますか?
+언제: {0}	When: {0}	いつ: {0}
+0.1분 이상	0.1 min or more	0.1分以上
+어떤 바이옴이 되면	Which biome starts	どのバイオームになったら
+바이옴 고르기	Choose biomes	バイオームを選ぶ
+바이옴이 다른 바이옴으로 바뀔 때마다 한 번	Once each time the biome changes to another	バイオームが別のバイオームに変わるたびに1回
+아이템 사용 · 자동 낚시를 시작할 때 한 번	Once when item use or auto fishing starts	アイテム使用 · 自動釣りの開始時に1回
+개수	Amount	個数
+한 번에 쓰는 개수 · 가진 것보다 많으면 가진 만큼	How many to use at once · if you have fewer, uses what you have	一度に使う個数 · 持っている数より多ければ持っている分だけ
+조건	Conditions	条件
+이 바이옴일 때만	Only in these biomes	このバイオームの時だけ
+상관없음	Any	指定なし
+이 바이옴이 아닐 때만	Not in these biomes	このバイオーム以外の時だけ
+고르기	Choose	選ぶ
+모두 해제	Clear all	すべて解除
+켜 둔 아이템이 없음	No items turned on	オンのアイテムなし
+[아이템 사용만 시작] 또는 자동 낚시를 시작하면 사용	Used after [Start item use only] or when auto fishing starts	[アイテム使用だけ開始] または自動釣りを開始すると使用
+아이템 사용 중	Using items	アイテム使用中
+{0} 이 되면	When {0} starts	{0} になったら
+시작할 때	At start	開始時
+{0}개	{0} at a time	{0}個
+{0} 일 때만	only in {0}	{0} の時だけ
+{0} 아닐 때	not in {0}	{0} 以外
+쓸 차례가 되면 인벤토리에서 사용 · 자동 낚시 중에는 던지기 전에	Uses from the inventory when it's time · before casts during auto fishing	タイミングが来たらインベントリから使用 · 自動釣り中は投げる前に
+아이템 추가 · 언제 · 조건 · 일치율은 앱 → 아이템 사용	Add items · when · conditions · match rate: app → Item use	アイテム追加 · いつ · 条件 · 一致率はアプリ → アイテム使用
+자동 낚시 없이 쓸 차례를 기다렸다가 사용 · 자동 낚시 중에는 켜 두면 같이 씀	Waits and uses items without auto fishing · when on, also used during auto fishing	自動釣りなしでタイミングを待って使用 · オンなら自動釣り中も使う
+인벤토리를 열고 켜 둔 아이템을 정한 개수만큼 사용	Opens the inventory and uses the items that are on, by their amount	インベントリを開いてオンのアイテムを決めた個数だけ使用
+아이템 사용: {0} {1}개 사용	Item use: using {1} {0}	アイテム使用: {0} を{1}個使用
+아이템 사용: 수량칸에 개수를 못 넣음 — 그대로 Use	Item use: couldn't type the amount — pressing Use anyway	アイテム使用: 数量欄に個数を入力できない — そのまま Use
+{0} {1}개 사용 (보유 {2}개)	Used {1} {0} (had {2})	{0} を{1}個使用 (所持 {2}個)
+쓸 아이템이 없음 — 앱 → 아이템 사용에서 아이템을 추가해 주세요	No items to use — add one in app → Item use	使うアイテムがない — アプリ → アイテム使用で追加してください
+아이템 사용이 꺼져 있음 — 앱 → 아이템 사용에서 켜 주세요	Item use is off — turn it on in app → Item use	アイテム使用がオフ — アプリ → アイテム使用でオンにしてください
+아이템 사용 시작 — 쓸 차례가 되면 사용 (멈추려면 [정지])	Item use started — uses items when it's time (press [Stop] to end)	アイテム使用開始 — タイミングが来たら使用 (止めるには [停止])
+아이템 사용: 조건 기다리는 중	Item use: waiting for a condition	アイテム使用: 条件待ち
+아이템 사용: 다음 {0}분 뒤	Item use: next in {0} min	アイテム使用: 次は{0}分後
+매크로가 막히면 매크로 기록 · 게임 화면 (스크린샷 · 최근 1분 클립) · 기기 이름 · 안드로이드 · 앱 버전을 개발자에게 보냄. 전화번호 같은 개인 정보는 보내지 않고, 다른 앱 화면 · 알림은 찍지 않음.	When the macro gets stuck, sends the macro log · game screen (screenshot · last 1 minute clip) · device name · Android · app version to the developers. No personal info like phone numbers is sent, and other apps and notifications are never captured.	マクロが止まったら、マクロの記録 · ゲーム画面 (スクリーンショット · 直近1分のクリップ) · 端末名 · Android · アプリのバージョンを開発者に送ります。電話番号などの個人情報は送らず、他のアプリ画面や通知は撮りません。
+디스코드에는 지금처럼 가벼운 클립 (4fps · 가로 800) 이 올라가고, 고화질 클립은 웹사이트에만 저장됨. 화질 · FPS 를 올리면 폰이 더 뜨거워지고 매크로가 느려질 수 있음.	Discord gets the light clip (4fps · 800 wide) as before; the high-quality clip is stored only on the website. Higher quality · FPS can make the phone hotter and the macro slower.	Discord には今まで通り軽いクリップ (4fps · 横800) が上がり、高画質クリップはウェブサイトにだけ保存されます。画質 · FPS を上げるとスマホが熱くなり、マクロが遅くなることがあります。
+클립 화질	Clip quality	クリップ画質
+클립 FPS	Clip FPS	クリップFPS
+자동	Auto	自動
+낮음 (가로 800)	Low (800 wide)	低 (横800)
+보통 (가로 1280)	Medium (1280 wide)	中 (横1280)
+높음 (가로 1600)	High (1600 wide)	高 (横1600)
+최고 (원본 · 최대 2560)	Max (original · up to 2560)	最高 (原寸 · 最大2560)
+고화질 클립은 와이파이에서만 보내기	Send high-quality clips on Wi‑Fi only	高画質クリップはWi‑Fiでのみ送る
+고화질 클립 없음 (가벼운 클립만)	No high-quality clip (light clip only)	高画質クリップなし (軽いクリップのみ)
+가로 {0} · {1}fps · 1분에 약 {2}MB	{0} wide · {1}fps · about {2}MB per minute	横{0} · {1}fps · 1分で約{2}MB
+이 폰에서 고화질 녹화가 안 됨 — 가벼운 클립만	This phone can't record high quality — light clip only	このスマホでは高画質録画ができない — 軽いクリップのみ
+폰이 따라가지 못해 낮춤 → {0}	Lowered because the phone couldn't keep up → {0}	スマホが追いつかないため下げた → {0}
+가벼운 클립만	light clip only	軽いクリップのみ
+버그 보고 클립: {0}	Bug report clip: {0}	バグ報告クリップ: {0}
+버그 보고 고화질 클립을 멈춤: {0}	Stopped the high-quality bug report clip: {0}	バグ報告の高画質クリップを停止: {0}
+버그 보고 고화질 클립이 너무 커서 뺌 ({0}MB)	High-quality bug report clip too large — left out ({0}MB)	バグ報告の高画質クリップが大きすぎるので除外 ({0}MB)
+버그 보고 고화질 클립을 만들지 못함: {0}	Couldn't make the high-quality bug report clip: {0}	バグ報告の高画質クリップを作れない: {0}
+버그 보고 고화질 클립을 보냄 (#{0} · {1}MB)	Sent the high-quality bug report clip (#{0} · {1}MB)	バグ報告の高画質クリップを送信 (#{0} · {1}MB)
+버그 보고 고화질 클립을 못 보냄 ({0})	Couldn't send the high-quality bug report clip ({0})	バグ報告の高画質クリップを送れない ({0})
+새 버전 V{0} 있음 — 매크로가 끝나면 받음	New version V{0} available — will download when the macro stops	新しいバージョン V{0} あり — マクロが終わったらダウンロード
+{0} 버전 업데이트가 필요합니다.	Update to version {0} is required.	バージョン {0} へのアップデートが必要です。
+{0} 버전 업데이트가 있습니다.	Version {0} is available.	バージョン {0} のアップデートがあります。
+전 버전과는 많은 차이점이 발생했기 때문에, 이 업데이트는 필수입니다.	This version differs a lot from the previous one, so this update is required.	前のバージョンとの違いが大きいため、このアップデートは必須です。
+지금 버전 이후로 업데이트가 3번 이상 나왔기 때문에, 이 업데이트를 권장합니다.	3 or more updates have come out since your version, so this update is recommended.	今のバージョンから3回以上アップデートが出ているため、このアップデートをおすすめします。
+업데이트 로그	Update log	アップデートログ
+기본 길 사용 중 · {0}초 · {1}조각 · 점프 {2}번	Using the default route · {0} s · {1} parts · {2} jumps	既定の道を使用中 · {0}秒 · {1}区間 · ジャンプ {2}回
+(기본 길)	(default route)	(既定の道)
+길 공유	Share routes	道共有
+직접 기록한 길이 없으면 기본 길로 걸어갑니다. 기본 길로 도착하지 못하면 길을 직접 기록하세요. 기록한 길은 복사해서 다른 폰에 붙여 넣을 수 있습니다.	Without a recorded route, the default route is walked. If it doesn't arrive, record the route yourself. Recorded routes can be copied and pasted on another phone.	記録した道がなければ既定の道で歩きます。到着できなければ道を自分で記録してください。記録した道はコピーして別のスマホに貼り付けられます。
+내 길 복사	Copy my routes	道をコピー
+길 붙여넣기	Paste routes	道を貼り付け
+내 길 지우고 기본 길 쓰기	Delete my routes and use the default	自分の道を消して既定を使う
+기본 길을 씁니다.	Using the default routes.	既定の道を使います。
+아직 기본 길이 없습니다. 길을 직접 기록하세요.	There are no default routes yet. Record the routes yourself.	まだ既定の道がありません。道を自分で記録してください。
+복사할 길이 없습니다. 먼저 길을 기록하세요.	No routes to copy. Record a route first.	コピーする道がありません。先に道を記録してください。
+길을 복사했습니다.	Routes copied.	道をコピーしました。
+길을 붙여 넣었습니다.	Routes pasted.	道を貼り付けました。
+클립보드에 Acrux 길이 없습니다.	No Acrux routes in the clipboard.	クリップボードに Acrux の道がありません。
+직접 기록한 낚시·판매 길 지움 — 기본 길 사용	Deleted the recorded fishing · selling routes — using the default	記録した釣り・販売道を削除 — 既定を使用
+길 붙여넣기: {0}	Pasted routes: {0}	道貼り付け: {0}
+낚시 장소 · 판매 장소 길	fishing spot · selling spot routes	釣り場・販売場所の道
+판매 장소 기본 길에 점프가 있어서 꼭 필요합니다. 위치를 정할 때는 십자 포인터가 표시되며, 화면을 끌면 그만큼 움직이고 [확인] 으로 저장됩니다.	Required because the default selling route uses jumps. A crosshair appears while you set it; drag the screen to move it and tap [OK] to save.	販売場所の既定の道にジャンプがあるため必須です。位置を決めるときは十字ポインターが表示され、画面をドラッグするとその分動き、［確認］で保存されます。
+먼저 지정 필요: 점프 버튼 (Acrux 창 → 조이스틱 → 점프 버튼) — 판매 장소 길에 점프가 있음	Set this first: jump button (Acrux window → Joystick → Jump button) — the selling route uses jumps	先に指定が必要: ジャンプボタン（Acrux 画面 → ジョイスティック → ジャンプボタン）— 販売場所の道にジャンプがあります
+기본값으로	Reset to default	既定に戻す
+직접 기록한 길을 지우고 기본 길로	Delete the recorded route and use the default	記録した道を消して既定の道に
+이미 기본 길을 쓰는 중	Already using the default route	すでに既定の道を使用中
+판매 장소 길을 기본값으로 되돌림	Reset the selling route to default	販売場所の道を既定に戻しました
+낚시 장소 길을 기본값으로 되돌림	Reset the fishing route to default	釣り場の道を既定に戻しました
+판매 장소 길 기본값으로	Reset selling route to default	販売場所の道を既定に
+낚시 장소 길 기본값으로	Reset fishing route to default	釣り場の道を既定に
+이미 기본 길을 쓰는 중입니다.	Already using the default route.	すでに既定の道を使用中です。
+기본 길로 되돌렸습니다.	Reset to the default route.	既定の道に戻しました。
+판매 장소 길은 기본값이 들어 있습니다. 길을 다시 기록하면 그 길로 걷고, [기본값으로] 를 누르면 기본 길로 돌아갑니다. 기록한 길은 복사해서 다른 폰에 붙여 넣을 수 있습니다.	The selling route comes with a default. If you record a new route, that route is used; tap [Reset to default] to go back. Recorded routes can be copied and pasted on another phone.	販売場所の道には既定値があります。道を記録し直すとその道で歩き、［既定に戻す］で既定の道に戻ります。記録した道はコピーして別のスマホに貼り付けられます。
+점프 A	Jump A	ジャンプ A
+점프 S	Jump S	ジャンプ S
+점프 D	Jump D	ジャンプ D

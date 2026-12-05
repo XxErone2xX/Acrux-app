@@ -44,6 +44,46 @@ pub fn setup(
         .map_err(|err| err.to_string())
 }
 
+pub fn report_options(
+    app: &tauri::AppHandle,
+    options: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    app.state::<PluginHandle<Wry>>()
+        .run_mobile_plugin("reportOptions", options)
+        .map_err(|e| e.to_string())
+}
+#[no_mangle]
+extern "system" fn Java_com_acrux_next_Native_reportLog(
+    env: JNIEnv,
+    _: JClass,
+    since: jni::sys::jlong,
+) -> jstring {
+    let state = runtime();
+    let text = state
+        .log
+        .iter()
+        .filter(|(t, _)| *t * 1000. >= since as f64)
+        .map(|(_, m)| m.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    env.new_string(text)
+        .map_or(std::ptr::null_mut(), |s| s.into_raw())
+}
+pub fn clipboard(
+    app: &tauri::AppHandle,
+    action: &str,
+    text: Option<String>,
+) -> Result<String, String> {
+    let v: serde_json::Value = app
+        .state::<PluginHandle<Wry>>()
+        .run_mobile_plugin(
+            "routeClipboard",
+            serde_json::json!({"action":action,"text":text.unwrap_or_default()}),
+        )
+        .map_err(|e| e.to_string())?;
+    Ok(v["text"].as_str().unwrap_or("").into())
+}
+
 pub fn open_url(app: &tauri::AppHandle, url: &str) -> Result<(), String> {
     app.state::<PluginHandle<Wry>>()
         .run_mobile_plugin::<()>("openUrl", serde_json::json!({"url": url}))

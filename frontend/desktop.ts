@@ -141,6 +141,7 @@ async function waypoint(payload: Bag, measure: boolean) {
   const j = Number(payload.point);
   const place = placeAt(i);
   const point = config.move.places[i]?.points[j];
+  const version = routeVersion;
   if (!point) return { error: "지점을 찾을 수 없습니다." };
   const fromBase = payload.from_base !== false;
   if (measure) {
@@ -166,7 +167,7 @@ async function waypoint(payload: Bag, measure: boolean) {
     if (current !== point) return { error: "지점 목록이 바뀌었습니다. 다시 지정하세요." };
     const move = structuredClone(config.move);
     move.places[i].points[j] = { ...point, pos, time: null };
-    const applied = await setConfig({ move }, routeVersion);
+    const applied = await setConfig({ move }, version);
     if ("error" in applied) return applied;
     return { move: structuredClone(config.move) };
   } finally {
@@ -324,7 +325,16 @@ function addConnectionRow() {
     buttons.append(button);
   }
   card.append(heading, hint, connectionState, buttons);
-  section.insertBefore(card, section.querySelector(".mpos-cards"));
+  const trigger = document.getElementById("robloxState");
+  if (!trigger) return;
+  const dialog = document.createElement("dialog"); dialog.className = "card";
+  const close = document.createElement("button"); close.type = "button"; close.className = "btn ghost"; close.textContent = "닫기";
+  close.addEventListener("click", () => dialog.close());
+  dialog.append(card, close); document.body.append(dialog);
+  trigger.setAttribute("role", "button"); trigger.tabIndex = 0;
+  trigger.title = "게임 열기 · 화면 확인";
+  trigger.addEventListener("click", () => dialog.showModal());
+  trigger.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); dialog.showModal(); } });
 }
 
 let routeVersion = 0;
@@ -402,11 +412,12 @@ async function request(name: string, payload: Bag) {
         online: online.status === "fulfilled" ? online.value.online : null, online_on: online.status === "fulfilled",
         seq: s.logSeq, logs: s.logs ?? [], status: statusLabel(s),
         roblox: s.gameAvailable, macro_on: s.macroRunning, move,
+        crash: s.recoveryLeft == null ? null : { left: s.recoveryLeft },
         play: { running: s.returning, msg: s.message },
         ret: { running: s.returning, msg: s.message },
         ...s.featureStatuses,
         mfish: { ...s.featureStatuses?.mfish, stats: s.stats },
-        stats: { session: stats(s.stats), all: stats(s.totals), since: null, started: openedAt },
+        stats: { session: { ...s.featureStats?.session, ...stats(s.stats) }, all: { ...s.featureStats?.all, ...stats(s.totals) }, since: s.featureStats?.since, started: openedAt },
       };
     }
     case "discord_state": return discordState();
@@ -573,10 +584,14 @@ async function request(name: string, payload: Bag) {
       return notes.value;
     case "play_test":
       await configSaves; await invoke("desktop_play_test"); return { ok: true };
+    case "uninstall":
+      await invoke("clear_desktop_install"); return { ok: true };
+    case "crash_cancel":
+      await invoke("cancel_recovery"); return { ok: true };
     case "play_stop":
       applyStatus(await control("stop")); return { ok: true };
     default: {
-      const error = "아직 이식되지 않은 기능입니다.";
+      const error = "알 수 없는 앱 동작입니다.";
       reportError(error);
       return { error };
     }

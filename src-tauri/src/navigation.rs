@@ -35,7 +35,7 @@ pub struct Options {
     pub use_sell: bool,
     pub(crate) reset_wait: f64,
     wa: f64,
-    vip: bool,
+    pub(crate) vip: bool,
     wa_vip: f64,
     a: f64,
     aw: f64,
@@ -103,10 +103,10 @@ pub struct Navigation {
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
 pub struct Stride {
-    x: i8,
-    y: i8,
-    ms: u32,
-    jump: bool,
+    pub(crate) x: i8,
+    pub(crate) y: i8,
+    pub(crate) ms: u32,
+    pub(crate) jump: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -192,6 +192,10 @@ impl Navigation {
             Place::Sell => (&self.sell_trace, &self.sell),
         };
         if trace.is_empty() {
+            #[cfg(target_os = "android")]
+            if route.is_empty() && matches!(place, Place::Sell) {
+                return 6;
+            }
             route.len()
         } else {
             trace
@@ -401,6 +405,14 @@ impl Navigation {
             Place::Fish => &self.fish_trace,
             Place::Sell => &self.sell_trace,
         };
+        #[cfg(target_os = "android")]
+        if matches!(place, Place::Sell) && trace.is_empty() && self.sell.is_empty() {
+            queue.push_back(Step::Input(
+                self.trace_motion(crate::mobile_routes::default_sale())?,
+                self.options.margin,
+            ));
+            return Ok(());
+        }
         if !trace.is_empty() {
             queue.push_back(Step::Input(
                 self.trace_motion(normalize_trace(trace.clone())?)?,

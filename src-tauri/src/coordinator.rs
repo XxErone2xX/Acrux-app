@@ -110,6 +110,7 @@ pub(crate) struct Coordinator {
     mobile_pending: std::collections::BTreeSet<String>,
     item_last: BTreeMap<String, f64>,
     item_used: BTreeMap<String, u64>,
+    stats_changed: bool,
     last_biome: Option<(i64, String)>,
     blood_seen: Option<(i64, String)>,
     urgent: Option<Urgent>,
@@ -140,6 +141,7 @@ impl Default for Coordinator {
             mobile_pending: Default::default(),
             item_last: BTreeMap::new(),
             item_used: BTreeMap::new(),
+            stats_changed: false,
             last_biome: None,
             blood_seen: None,
             urgent: None,
@@ -972,11 +974,25 @@ impl Coordinator {
             self.log(error);
         }
         self.states.insert(active.feature.into(), status);
+        self.stats_changed = true;
         self.released = Some(active.hold == Hold::Replace && !active.calibration);
         self.request = None;
         self.awaiting_input = false;
         self.awaiting_cleanup = false;
         self.traveling = false;
+    }
+    pub fn session_stats(&self) -> Value {
+        let v = |group: &str, key: &str| {
+            self.states
+                .get(group)
+                .and_then(|s| s[key].as_u64())
+                .unwrap_or(0)
+        };
+        json!({"item_strange":self.item_used.get("strange").copied().unwrap_or(0),"item_randomizer":self.item_used.get("randomizer").copied().unwrap_or(0),
+          "blood_used":self.item_used.get("blood").copied().unwrap_or(0),"merch_bought":v("mmerch","bought"),"crafted":v("mcraft","crafted"),"match_played":v("mmatch","played"),"match_ads":v("mmatch","ads")})
+    }
+    pub fn take_stats_change(&mut self) -> bool {
+        std::mem::take(&mut self.stats_changed)
     }
     pub fn statuses(&self, config: &Value, at: f64) -> Value {
         let mut result = json!({});

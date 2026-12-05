@@ -13,6 +13,7 @@ mod linux;
 mod macos;
 mod macro_step;
 mod mobile_items;
+mod mobile_routes;
 mod mods;
 mod navigation;
 mod ocr;
@@ -66,6 +67,9 @@ struct Runtime {
     log: VecDeque<(f64, String)>,
     log_seq: u64,
     routes_version: u64,
+    crash_until: Option<f64>,
+    cancel_recovery: bool,
+    counted: serde_json::Value,
     discord: discord::Account,
     macro_since: Option<f64>,
     returning_until: f64,
@@ -123,6 +127,8 @@ struct Status {
     recording: Option<RecordingStatus>,
     routes_version: u64,
     log_seq: u64,
+    recovery_left: Option<f64>,
+    feature_stats: serde_json::Value,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     logs: Vec<serde_json::Value>,
     capture_ready: bool,
@@ -302,6 +308,8 @@ impl Runtime {
             generation: self.generation,
             routes_version: self.routes_version,
             log_seq: self.log_seq,
+            feature_stats: serde_json::json!({"session":self.coordinator.session_stats(), "all":self.macro_settings["stats"],"since":self.macro_settings["stats_since"]}),
+            recovery_left: self.crash_until.map(|until| (until - now()).max(0.)),
             logs: Vec::new(),
             recording: self
                 .job
@@ -481,6 +489,9 @@ impl Runtime {
         let changed = before != self.fishing.stats;
         if changed {
             self.totals.record_delta(before, self.fishing.stats);
+            if self.macro_settings["stats_since"].is_null() {
+                self.macro_settings["stats_since"] = chrono::Utc::now().timestamp().into();
+            }
             if !self.fishing.stats.inventory_increased(before) {
                 self.fish_backoff = 0.;
                 self.fish_retry_at = 0.;
@@ -743,6 +754,35 @@ impl Runtime {
     }
 
     fn macro_updates(&mut self) {
+        if self.coordinator.take_stats_change() {
+            let session = self.coordinator.session_stats();
+            let mut totals = self.macro_settings["stats"]
+                .as_object()
+                .cloned()
+                .unwrap_or_default();
+            let mut changed = false;
+            for (key, value) in session.as_object().into_iter().flatten() {
+                let delta = value
+                    .as_u64()
+                    .unwrap_or(0)
+                    .saturating_sub(self.counted[key].as_u64().unwrap_or(0));
+                if delta > 0 {
+                    let total = totals.get(key).and_then(|v| v.as_u64()).unwrap_or(0);
+                    totals.insert(key.clone(), total.saturating_add(delta).into());
+                    changed = true;
+                }
+            }
+            self.counted = session;
+            if changed {
+                self.macro_settings["stats"] = totals.into();
+                if self.macro_settings["stats_since"].is_null() {
+                    self.macro_settings["stats_since"] = chrono::Utc::now().timestamp().into();
+                }
+                if let Err(error) = self.save(self.fishing.tuning) {
+                    self.settings_error = Some(error);
+                }
+            }
+        }
         for line in self.coordinator.take_logs() {
             self.push_log(line);
         }
@@ -938,6 +978,7 @@ impl Runtime {
         self.generation = self.generation.wrapping_add(1);
         self.job = None;
         self.coordinator.stop_all(now());
+        self.macro_updates();
         self.returning_until = 0.;
         #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
         {
@@ -1552,6 +1593,8 @@ fn save_macro_settings(
     } else {
         config["move"]["places"] = current["move"]["places"].clone();
     }
+    config["stats"] = current["stats"].clone();
+    config["stats_since"] = current["stats_since"].clone();
     let places_changed = config["move"]["places"] != current["move"]["places"];
     config["macro_on"] = false.into();
     let mut tuning = serde_json::to_value(state.fishing.tuning).map_err(|e| e.to_string())?;
@@ -1934,6 +1977,39 @@ fn fishing_log() -> Vec<String> {
 }
 
 #[tauri::command]
+fn mobile_report_options(
+    _app: tauri::AppHandle,
+    options: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    #[cfg(target_os = "android")]
+    {
+        android::report_options(&_app, options)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = options;
+        Err("Android에서 사용할 수 있습니다.".into())
+    }
+}
+#[tauri::command]
+fn mobile_clipboard(
+    _app: tauri::AppHandle,
+    action: String,
+    text: Option<String>,
+) -> Result<String, String> {
+    if !matches!(action.as_str(), "copy" | "paste")
+        || text.as_ref().is_some_and(|t| t.len() > 2 * 1024 * 1024)
+    {
+        return Err("길 공유 요청을 확인하세요.".into());
+    }
+    #[cfg(target_os = "android")]
+    {
+        android::clipboard(&_app, &action, text)
+    }
+    #[cfg(not(target_os = "android"))]
+    Err("Android에서 사용할 수 있습니다.".into())
+}
+#[tauri::command]
 fn android_setup(
     _app: tauri::AppHandle,
     action: String,
@@ -2030,7 +2106,10 @@ pub fn run() {
             #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
             biome::watch_desktop();
             #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
-            desktop::start()?;
+            {
+                desktop::start()?;
+                desktop_ui::watch_disconnect();
+            }
             #[cfg(target_os = "android")]
             android::remember_app(app.handle().clone());
             discord::start();
@@ -2050,8 +2129,13 @@ pub fn run() {
             discord::discord_cancel,
             discord::discord_logout,
             desktop_ui::desktop_diagnostic,
+            desktop_ui::cancel_recovery,
+            desktop_ui::clear_desktop_install,
             desktop_ui::desktop_release_notes,
             desktop_ui::desktop_link,
+            mobile_routes::mobile_routes,
+            mobile_clipboard,
+            mobile_report_options,
             mobile_items::mobile_item_settings,
             mobile_items::save_mobile_items,
             mobile_items::mobile_item_action,

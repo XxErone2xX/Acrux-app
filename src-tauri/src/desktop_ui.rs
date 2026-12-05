@@ -337,3 +337,120 @@ fn diagnostic_frame(
     }
     Ok(out)
 }
+
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
+pub fn watch_disconnect() {
+    std::thread::spawn(|| {
+        let mut seen = false;
+        let mut missing = None;
+        loop {
+            std::thread::sleep(Duration::from_millis(500));
+            let present = crate::game_available();
+            let mut state = runtime();
+            if std::mem::take(&mut state.cancel_recovery) {
+                seen = false;
+                missing = None;
+                state.crash_until = None;
+            }
+            if present || !state.coordinator.running || state.returning_until > now() {
+                seen = present;
+                missing = None;
+                state.crash_until = None;
+                continue;
+            }
+            if !seen {
+                continue;
+            }
+            let at = now();
+            if at - *missing.get_or_insert(at) < 1.5 {
+                continue;
+            }
+            if let Some(until) = state.crash_until {
+                if at >= until {
+                    seen = false;
+                    missing = None;
+                    state.crash_until = None;
+                    drop(state);
+                    let result = crate::return_private_server();
+                    if result["ok"] != true {
+                        runtime()
+                            .push_log("게임 종료 후 비공개 서버로 복귀하지 못했습니다.".into());
+                    }
+                }
+            } else {
+                let cfg = state.macro_config();
+                if crate::private_link(&state).is_none()
+                    || ["pos", "skip_pos"]
+                        .iter()
+                        .any(|k| crate::items::read_point(&cfg["play"][*k]).is_none())
+                {
+                    seen = false;
+                    state.push_log(
+                        "자동 복구에는 비공개 서버 링크와 Play · Click to skip 위치가 필요합니다."
+                            .into(),
+                    );
+                } else {
+                    state.crash_until = Some(at + 10.);
+                    state.push_log("로블록스가 꺼졌습니다. 10초 뒤 자동 복구합니다.".into());
+                }
+            }
+        }
+    });
+}
+
+#[tauri::command]
+pub(crate) fn cancel_recovery() {
+    let mut state = runtime();
+    state.cancel_recovery = true;
+    state.crash_until = None;
+    state.push_log("복귀 취소 · 대기".into());
+}
+
+#[tauri::command]
+pub(crate) fn clear_desktop_install(app: tauri::AppHandle) -> Result<(), String> {
+    // The dev executable is portable. Only erase data owned by this installation.
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let mods = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("mods");
+    if dir.file_name().and_then(|s| s.to_str()) != Some("com.acrux.next")
+        || mods
+            .parent()
+            .and_then(|p| p.file_name())
+            .and_then(|s| s.to_str())
+            != Some("com.acrux.next")
+    {
+        return Err("앱 데이터 폴더를 확인할 수 없습니다.".into());
+    }
+    let mut state = runtime();
+    state.stop("앱 데이터 삭제");
+    if let Some(window) = app.get_webview_window("main") {
+        window
+            .clear_all_browsing_data()
+            .map_err(|e| e.to_string())?;
+    }
+    for path in [
+        dir.join("main-port-profile.json"),
+        dir.join("main-port-profile.tmp"),
+    ] {
+        if let Err(e) = std::fs::remove_file(path) {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                return Err(e.to_string());
+            }
+        }
+    }
+    match std::fs::symlink_metadata(&mods) {
+        Ok(m) if m.is_dir() && !m.is_symlink() => {
+            std::fs::remove_dir_all(mods).map_err(|e| e.to_string())?
+        }
+        Ok(_) => return Err("모드 폴더 경로를 확인하세요.".into()),
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.to_string()),
+        _ => {}
+    }
+    state.settings = None;
+    drop(state);
+    app.exit(0);
+    Ok(())
+}

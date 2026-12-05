@@ -35,6 +35,8 @@ export interface Status {
   generation: number;
   routesVersion: number;
   logSeq: number;
+  recoveryLeft: number | null;
+  featureStats: {session:Record<string,number>;all:Record<string,number>|null;since:number|null};
   logs?: { seq: number; time: number; msg: string; color: string }[];
   version: string;
   captureReady: boolean;
