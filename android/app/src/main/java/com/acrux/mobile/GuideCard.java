@@ -168,7 +168,7 @@ final class GuideCard {
             boolean ok = s.check.getAsBoolean();
             boolean showAct = app != null && s.action != null && !ok;
             act.setVisibility(showAct ? View.VISIBLE : View.GONE);
-            if (showAct) Ui.set(act, s.action.equals("acc") ? "접근성 설정 열기" : "화면 캡처 시작");
+            if (showAct) Ui.set(act, s.action.equals("acc") ? "접근성 설정 열기" : s.action.equals("dnd") ? "방해 금지 접근 허용" : "화면 캡처 시작");
             Ui.set(state, ok ? "✓ 완료" : "· 이 단계를 완료해야 다음으로 넘어갈 수 있습니다.");
             state.setTextColor(ok ? Ui.GREEN : Ui.YELLOW);
         }
@@ -190,5 +190,6 @@ final class GuideCard {
         if (s == null || app == null || s.action == null) return;
         if (s.action.equals("acc")) app.openAccessibility();
         else if (s.action.equals("cap") && CaptureService.active == null) app.toggleCapture();
+        else if (s.action.equals("dnd")) Quiet.openSettings(app);
     }
 }

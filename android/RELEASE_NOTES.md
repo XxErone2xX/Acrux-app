@@ -1,3 +1,9 @@
+## Acrux Mobile V1.10.4 업데이트
+1. 매크로 중 알림 끄기(방해 금지)가 필수로 바뀌었습니다. 방해 금지 접근 권한을 허용해야 매크로를 시작할 수 있습니다.
+
+## Acrux Mobile V1.10.4 Update
+1. Muting notifications while the macro runs (Do Not Disturb) is now required. Allow Do Not Disturb access to start the macro.
+
 ## Acrux Mobile V1.10.3 업데이트
 1. 낚시 릴링 바 인식을 1.10 이전 방식으로 되돌렸습니다.
 2. 릴링 중 바 위치를 화면에서 다시 잡을 때, 보정한 위치와 거의 같을 때만 쓰도록 했습니다.

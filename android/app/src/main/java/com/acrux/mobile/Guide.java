@@ -106,15 +106,18 @@ final class Guide {
 
     static List<Tut> all() {
         List<Tut> l = new ArrayList<>();
-        l.add(new Tut("ready", "시작 준비", () -> TapService.instance == null || CaptureService.active == null)
+        l.add(new Tut("ready", "시작 준비", () -> TapService.instance == null || CaptureService.active == null || !Quiet.granted(Hub.app))
                 .add(new Step("Acrux Mobile 에 오신 걸 환영합니다.",
-                        "이 매크로는 Sol's RNG 전용 매크로이며, 다양한 모바일 기능을 지원합니다.\n\n시작하기 전에, 매크로가 작동할 때 필요한 필수 권한 두 개를 켜야 합니다.").later())
+                        "이 매크로는 Sol's RNG 전용 매크로이며, 다양한 모바일 기능을 지원합니다.\n\n시작하기 전에, 매크로가 작동할 때 필요한 필수 권한 세 개를 켜야 합니다.").later())
                 .add(new Step("접근성 권한 켜기",
                         "매크로가 로블록스 화면을 터치하는 데 필요한 권한입니다.\n\n설정 → 접근성 → 설치된 앱 → Acrux Mobile → 켜기\n\n'제한된 설정' 으로 켜지지 않는다면, 설정 → 앱 → Acrux Mobile → 오른쪽 위 ⋮ → '제한된 설정 허용' 후 다시 켜 주세요.")
                         .act("acc").need(() -> TapService.instance != null))
                 .add(new Step("화면 캡처 시작",
                         "매크로가 화면을 보고 낚시 상태와 버튼을 찾는 데 필요합니다. 화면은 녹화되거나 저장되지 않습니다.\n\n공유 창이 뜨면 '전체 화면' 을 선택해 주세요.")
                         .act("cap").need(() -> CaptureService.active != null))
+                .add(new Step("방해 금지 접근 허용",
+                        "매크로가 도는 동안 알림 배너가 뜨지 않게 방해 금지 모드를 켭니다. 배너가 떠 있을 때 매크로가 그 자리를 누르면 다른 앱이 열려서 매크로가 멈춥니다.\n\n목록에서 Acrux Mobile 을 허용해 주세요. 매크로가 끝나면 방해 금지는 원래대로 돌아갑니다.")
+                        .act("dnd").need(() -> Quiet.granted(Hub.app)))
                 .add(new Step("로블록스 준비",
                         "· 로블록스 (Sol's RNG) 를 가로 전체 화면으로 실행합니다.\n· 로블록스 설정 → 이동 방식을 '조이스틱' (클래식) 으로 바꿉니다.\n· 같은 설정에서 카메라 모드를 '클래식'으로 바꿉니다.\n\n로블록스 화면 오른쪽 가운데에 Acrux 손잡이가 표시됩니다. 누르거나 왼쪽으로 밀면 오른쪽에서 Acrux 창이 나오고, 이 안내도 그 옆에 이어서 표시됩니다."))
                 .add(new Step("준비 완료", "이제 로블록스를 열고 Acrux 창의 [시작] 을 눌러 주세요.\n\n기능마다 처음 쓸 때 필요한 설정 안내가 그때 표시됩니다.")));

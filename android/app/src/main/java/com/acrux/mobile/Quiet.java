@@ -11,10 +11,13 @@ import android.os.Build;
  *  · 켜는 것: 방해 금지 = 알람만 (전화 · 메시지 · 앱 알림 모두 조용히) + 배너 · 전체 화면 알림 숨기기
  *  · 끝나면 켜기 전 방해 금지 상태 · 설정으로 되돌림 · 앱이 강제로 꺼졌으면 다음에 켤 때 되돌림
  *  · 처음 한 번 '방해 금지 접근 권한' 이 필요 (설정 화면에서 Acrux 허용)
+ *  · 1.10.4 부터 필수 — 켜고 끄는 설정은 없앰 · 권한이 없으면 매크로를 시작하지 않음 (알림 배너를 눌러 다른 앱이 열리는 버그가 너무 많았음)
  */
 final class Quiet {
     static final String PREF = "quiet";                 // 켜기 · 끄기 (설정)
     static final String ACTIVE = "quiet_active";        // 지금 Acrux 가 방해 금지를 켜 둔 상태 (되돌릴 것이 있음)
+    /** 권한이 없어서 시작 못 할 때 이유 (버그 보고 안 함 · NOT_BUG) */
+    static final String NEED = "방해 금지 접근 권한을 먼저 허용해 주세요 (설정 → 매크로 중 알림 끄기)";
 
     private Quiet() {
     }
@@ -23,8 +26,9 @@ final class Quiet {
         return c.getSharedPreferences("acrux", Context.MODE_PRIVATE);
     }
 
+    /** 늘 켬 (필수) */
     static boolean wanted(Context c) {
-        return prefs(c).getBoolean(PREF, false);
+        return true;
     }
 
     static void setWanted(Context c, boolean on) {
@@ -32,8 +36,21 @@ final class Quiet {
     }
 
     static boolean granted(Context c) {
+        if (c == null) return false;
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         return nm != null && nm.isNotificationPolicyAccessGranted();
+    }
+
+    /** 방해 금지 접근 권한 설정 화면 열기 (목록에서 Acrux 허용) */
+    static void openSettings(Context c) {
+        if (c == null) return;
+        try {
+            c.startActivity(new android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            android.widget.Toast.makeText(c, Ui.tr("목록에서 Acrux 를 허용한 뒤 돌아오세요"), android.widget.Toast.LENGTH_LONG).show();
+        } catch (RuntimeException e) {
+            android.widget.Toast.makeText(c, Ui.tr("휴대폰 설정 → 알림 → 방해 금지 접근에서 Acrux 를 허용하세요"), android.widget.Toast.LENGTH_LONG).show();
+        }
     }
 
     /** 매크로 시작: 켜져 있고 권한이 있으면 방해 금지를 켬 (전 상태 저장) */
