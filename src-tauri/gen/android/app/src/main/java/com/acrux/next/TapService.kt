@@ -18,6 +18,15 @@ class TapService : AccessibilityService() {
     private lateinit var overlay: Overlay
     lateinit var routes: RouteDriver
         private set
+    private var serverMenuUntil = 0L
+
+    private var requestedMenu = ""
+    fun requestMenu(menu: String) {
+        requestedMenu = menu
+        getSharedPreferences("overlay", MODE_PRIVATE).edit().putBoolean("visible", true).apply()
+        serverMenuUntil = android.os.SystemClock.elapsedRealtime() + 15000L
+        updateWindow()
+    }
     private var generation = 0
     private val update = object : Runnable {
         override fun run() {
@@ -55,6 +64,10 @@ class TapService : AccessibilityService() {
         Native.gameVisible(gameVisible)
         if (!gameVisible) Native.noTarget()
         overlay.update(gameVisible, foreground == packageName, reset)
+        if (gameVisible && serverMenuUntil > android.os.SystemClock.elapsedRealtime()) {
+            serverMenuUntil = 0L
+            overlay.showRequestedMenu(requestedMenu)
+        }
     }
 
     fun input(packet: IntArray) {
@@ -69,6 +82,11 @@ class TapService : AccessibilityService() {
             if (!gameVisible || current !== this) {
                 gesturePending = false
                 Native.noTarget()
+                return@post
+            }
+            if (packet[0] == 5) {
+                val value = String(CharArray(packet.size - 3) { packet[it + 2].toChar() })
+                if (writeGameField(value, packet[1] != 0)) finished() else rejected()
                 return@post
             }
             val coordinatesEnd = if (packet[0] == 4) 8 else packet.lastIndex
@@ -91,6 +109,20 @@ class TapService : AccessibilityService() {
                 else -> rejected()
             }
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun writeGameField(value: String, submit: Boolean): Boolean {
+        val node = findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        try {
+            if (!node.isEditable || node.packageName?.toString() != GAME_PACKAGE || !gameVisible) return false
+            val args = android.os.Bundle().apply {
+                putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+            }
+            if (!node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return false
+            return !submit || android.os.Build.VERSION.SDK_INT >= 30
+                && node.performAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+        } finally { node.recycle() }
     }
 
     fun debugVisible() = ::overlay.isInitialized && overlay.debugVisible()

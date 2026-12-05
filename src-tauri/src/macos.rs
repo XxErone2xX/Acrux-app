@@ -1,0 +1,463 @@
+use crate::{
+    runtime,
+    vision::{Frame, Point},
+    GameInput, Motion,
+};
+use std::{
+    collections::BTreeSet,
+    io,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Mutex,
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct Window {
+    pid: i32,
+    id: u32,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+extern "C" {
+    fn acrux_window(out: *mut Window, front: bool) -> bool;
+    fn acrux_focus(pid: i32) -> bool;
+    fn acrux_ready(prompt: bool) -> bool;
+    fn acrux_snapshot(target: Window, rgba: *mut u8, w: usize, h: usize) -> bool;
+    fn acrux_cursor(x: *mut f64, y: *mut f64);
+    fn acrux_pressed(key: u16) -> bool;
+    fn acrux_left() -> bool;
+    fn acrux_key(pid: i32, key: u16, down: bool);
+    fn acrux_mouse(pid: i32, kind: i32, x: f64, y: f64);
+    fn acrux_text(pid: i32, text: *const u16, n: usize);
+}
+fn window(front: bool) -> Option<Window> {
+    let mut w = Window::default();
+    (unsafe { acrux_window(&mut w, front) }
+        && w.w >= 1.
+        && w.h >= 1.
+        && w.w <= 16384.
+        && w.h <= 16384.)
+        .then_some(w)
+}
+pub fn game_available() -> bool {
+    window(false).is_some()
+}
+pub fn geometry() -> Option<(usize, usize)> {
+    window(false).map(|w| (w.w as usize, w.h as usize))
+}
+pub fn focus_game() -> Result<(), String> {
+    let w = window(false).ok_or("Roblox 창을 열어 주세요.")?;
+    if !unsafe { acrux_ready(true) } {
+        return Err("시스템 설정에서 Acrux의 화면 기록과 손쉬운 사용을 허용하세요.".into());
+    }
+    if window(true).is_none() {
+        unsafe {
+            acrux_focus(w.pid);
+        }
+    }
+    for _ in 0..20 {
+        if window(true).is_some_and(|target| target.id == w.id) {
+            return Ok(());
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+    Err("Roblox 창을 활성화하지 못했습니다.".into())
+}
+static CAPTURE: Mutex<()> = Mutex::new(());
+fn capture(w: Window) -> Result<Vec<u8>, String> {
+    let _guard = CAPTURE
+        .lock()
+        .map_err(|_| "화면 캡처 중 오류가 발생했습니다.")?;
+    let (width, height) = (w.w as usize, w.h as usize);
+    let len = width * height * 4;
+    if len > 256 * 1024 * 1024 {
+        return Err("게임 화면이 너무 큽니다.".into());
+    }
+    let mut pixels = vec![0; 8 + len];
+    pixels[..4].copy_from_slice(&(width as u32).to_le_bytes());
+    pixels[4..8].copy_from_slice(&(height as u32).to_le_bytes());
+    if !unsafe { acrux_snapshot(w, pixels[8..].as_mut_ptr(), width, height) } {
+        return Err("Roblox 화면을 읽지 못했습니다. 화면 기록 권한을 확인하세요.".into());
+    }
+    Ok(pixels)
+}
+pub fn snapshot() -> Result<Vec<u8>, String> {
+    capture(window(true).ok_or("Roblox 창을 활성화하세요.")?)
+}
+pub fn open_game() -> Result<(), String> {
+    if game_available() {
+        return focus_game();
+    }
+    open("roblox://placeId=15532962292")
+}
+fn open(url: &str) -> Result<(), String> {
+    let result = std::process::Command::new("/usr/bin/open")
+        .arg(url)
+        .status()
+        .map_err(|e| e.to_string())?;
+    if result.success() {
+        Ok(())
+    } else {
+        Err("Roblox를 열 수 없습니다.".into())
+    }
+}
+pub fn rejoin(url: &str, generation: i32) -> Result<(), String> {
+    if runtime().generation != generation {
+        return Err("서버 복귀가 취소됐습니다.".into());
+    }
+    open(url)
+}
+
+fn code(v: u16) -> Option<u16> {
+    Some(match v {
+        0x41 => 0,
+        0x53 => 1,
+        0x44 => 2,
+        0x46 => 3,
+        0x48 => 4,
+        0x47 => 5,
+        0x5a => 6,
+        0x58 => 7,
+        0x43 => 8,
+        0x56 => 9,
+        0x42 => 11,
+        0x51 => 12,
+        0x57 => 13,
+        0x45 => 14,
+        0x52 => 15,
+        0x59 => 16,
+        0x54 => 17,
+        0x31 => 18,
+        0x32 => 19,
+        0x33 => 20,
+        0x34 => 21,
+        0x36 => 22,
+        0x35 => 23,
+        0x39 => 25,
+        0x37 => 26,
+        0x38 => 28,
+        0x30 => 29,
+        0x4f => 31,
+        0x55 => 32,
+        0x49 => 34,
+        0x50 => 35,
+        0x0d => 36,
+        0x4c => 37,
+        0x4a => 38,
+        0x4b => 40,
+        0x4e => 45,
+        0x4d => 46,
+        0x09 => 48,
+        0x20 => 49,
+        0x08 => 51,
+        0x1b => 53,
+        0x10 => 56,
+        0x11 => 59,
+        0x25 => 123,
+        0x27 => 124,
+        0x28 => 125,
+        0x26 => 126,
+        _ => return None,
+    })
+}
+struct Input {
+    window: Window,
+    generation: i32,
+    held: BTreeSet<u16>,
+}
+impl Input {
+    fn valid(&self) -> bool {
+        runtime().input_current(self.generation)
+            && window(true).is_some_and(|w| {
+                w.id == self.window.id && w.w == self.window.w && w.h == self.window.h
+            })
+    }
+    fn wait(&self, ms: u32) -> bool {
+        let end = Instant::now() + Duration::from_millis(ms.into());
+        while Instant::now() < end {
+            if !self.valid() {
+                return false;
+            }
+            thread::sleep(
+                end.saturating_duration_since(Instant::now())
+                    .min(Duration::from_millis(15)),
+            );
+        }
+        self.valid()
+    }
+    fn key(&mut self, v: u16, down: bool) -> bool {
+        let Some(k) = code(v) else {
+            return false;
+        };
+        if down {
+            if !self.valid() {
+                return false;
+            }
+            self.held.insert(k);
+        } else {
+            self.held.remove(&k);
+        }
+        unsafe {
+            acrux_key(self.window.pid, k, down);
+        }
+        true
+    }
+    fn release(&mut self) {
+        for k in std::mem::take(&mut self.held) {
+            unsafe {
+                acrux_key(self.window.pid, k, false);
+            }
+        }
+    }
+    fn click(&self, point: Point, right: bool, ms: u32) -> bool {
+        if !self.valid() || !(0. ..1.).contains(&point.0) || !(0. ..1.).contains(&point.1) {
+            return false;
+        }
+        let (x, y) = (
+            self.window.x + point.0 * self.window.w,
+            self.window.y + point.1 * self.window.h,
+        );
+        let kind = if right { 2 } else { 0 };
+        unsafe {
+            acrux_mouse(self.window.pid, kind, x, y);
+        }
+        let ok = self.wait(ms);
+        unsafe {
+            acrux_mouse(self.window.pid, kind + 1, x, y);
+        }
+        ok
+    }
+    fn send(&mut self, input: GameInput) -> bool {
+        if !self.valid() {
+            return false;
+        }
+        match input {
+            GameInput::Tap(tap) => self.click(
+                Point(tap.x as f64 / self.window.w, tap.y as f64 / self.window.h),
+                false,
+                tap.duration.as_millis() as u32,
+            ),
+            GameInput::Text { text, submit } => {
+                let v: Vec<_> = text.encode_utf16().collect();
+                // Replace the selected game's focused text field.
+                unsafe {
+                    acrux_key(self.window.pid, 55, true);
+                    acrux_key(self.window.pid, 0, true);
+                    acrux_key(self.window.pid, 0, false);
+                    acrux_key(self.window.pid, 55, false);
+                }
+                if !self.valid() {
+                    return false;
+                }
+                unsafe {
+                    acrux_text(self.window.pid, v.as_ptr(), v.len());
+                }
+                !submit || (self.key(0x0d, true) && self.key(0x0d, false))
+            }
+            GameInput::Motion(motion) => match motion {
+                Motion::Tap(p, ms) => self.click(p, false, ms),
+                Motion::Click { point, right } => self.click(point, right, 30),
+                Motion::KeyEvent { vk, down } => self.key(vk, down),
+                Motion::Keys(keys, ms) => {
+                    let ok = keys.iter().all(|k| self.key(*k, true)) && self.wait(ms);
+                    for k in keys.iter().rev() {
+                        self.key(*k, false);
+                    }
+                    ok
+                }
+                Motion::KeysOverlap {
+                    main,
+                    extra,
+                    ms,
+                    extra_at,
+                } => {
+                    let ok = self.key(main, true)
+                        && self.wait(extra_at.min(ms))
+                        && self.key(extra, true)
+                        && self.wait(ms.saturating_sub(extra_at));
+                    self.key(extra, false);
+                    self.key(main, false);
+                    ok
+                }
+                Motion::Tilt { pixels, ms } => {
+                    let w = self.window;
+                    let (x, y) = (w.x + w.w / 2., w.y + w.h / 2.);
+                    if pixels > 0 {
+                        unsafe {
+                            acrux_mouse(w.pid, 2, x, y);
+                            acrux_mouse(w.pid, 4, x, y + (pixels as f64).min(w.h / 2. - 1.));
+                            acrux_mouse(w.pid, 3, x, y);
+                        }
+                    }
+                    if ms == 0 {
+                        return true;
+                    }
+                    let ok = self.key(0x4f, true) && self.wait(ms);
+                    self.key(0x4f, false);
+                    ok
+                }
+                _ => false,
+            },
+        }
+    }
+}
+fn cursor(w: Window) -> Point {
+    let (mut x, mut y) = (0., 0.);
+    unsafe {
+        acrux_cursor(&mut x, &mut y);
+    }
+    Point((x - w.x) / w.w, (y - w.y) / w.h)
+}
+pub fn start() -> io::Result<()> {
+    {
+        let mut state = runtime();
+        state.capture = true;
+        state.input = true;
+    }
+    thread::Builder::new()
+        .name("acrux-macos".into())
+        .spawn(|| {
+            let mut stateful: Option<Input> = None;
+            let mut arrive = false;
+            let mut skip = false;
+            loop {
+                let (phase, generation) = {
+                    let s = runtime();
+                    (s.phase(), s.generation)
+                };
+                let w = window(true);
+                if stateful.as_ref().is_some_and(|s| {
+                    s.generation != generation
+                        || !phase.active()
+                        || w.is_none_or(|w| w.id != s.window.id)
+                }) {
+                    if let Some(mut last) = stateful.take() {
+                        last.release();
+                    }
+                }
+                let k = unsafe { acrux_pressed(40) } && w.is_some();
+                if k && !skip {
+                    crate::biome::skip_safe();
+                }
+                skip = k;
+                if !phase.active() {
+                    thread::sleep(Duration::from_millis(120));
+                    continue;
+                }
+                if unsafe { acrux_pressed(99) || acrux_pressed(98) } {
+                    runtime().stop("단축키로 중지됨");
+                    continue;
+                }
+                let Some(w) = w else {
+                    runtime().no_target();
+                    thread::sleep(Duration::from_millis(100));
+                    continue;
+                };
+                let pressed = unsafe { acrux_pressed(97) };
+                if pressed && !arrive {
+                    runtime().arrive_desktop();
+                }
+                arrive = pressed;
+                let (mut command, needs, generation) = {
+                    let mut s = runtime();
+                    if s.job.as_ref().is_some_and(|j| j.desktop_recording()) {
+                        let keys: Vec<_> = [0x57, 0x41, 0x53, 0x44, 0x20]
+                            .into_iter()
+                            .filter(|v| unsafe { acrux_pressed(code(*v).unwrap()) })
+                            .collect();
+                        s.record_desktop_sample(
+                            &keys,
+                            unsafe { acrux_left() },
+                            cursor(w),
+                            crate::now(),
+                        );
+                    }
+                    let cmd = s.headless_navigation((w.w as usize, w.h as usize));
+                    (cmd, s.needs_frame(), s.generation)
+                };
+                if command.is_none() && needs {
+                    if let Ok(bytes) = capture(w) {
+                        if let Some(frame) = Frame::from_snapshot(&bytes) {
+                            command = crate::desktop_frame(&frame);
+                        }
+                    } else {
+                        runtime().no_target();
+                    }
+                }
+                if let Some(cmd) = command {
+                    let state = stateful.get_or_insert_with(|| Input {
+                        window: w,
+                        generation,
+                        held: BTreeSet::new(),
+                    });
+                    if state.generation != generation {
+                        state.release();
+                        state.generation = generation;
+                    }
+                    state.window = w;
+                    let ok = state.send(cmd);
+                    crate::desktop_input_ack(generation, ok);
+                }
+                thread::sleep(Duration::from_millis(8));
+            }
+        })?;
+    Ok(())
+}
+static PICK: AtomicU64 = AtomicU64::new(0);
+pub fn cancel_pick() {
+    PICK.fetch_add(1, Ordering::AcqRel);
+}
+fn select(region: bool) -> Result<(Point, Point), String> {
+    let id = PICK.fetch_add(1, Ordering::AcqRel) + 1;
+    focus_game()?;
+    let w = window(true).ok_or("게임 창이 없습니다.")?;
+    let mut down = unsafe { acrux_left() };
+    let mut start = None;
+    let end = Instant::now() + Duration::from_secs(120);
+    while PICK.load(Ordering::Acquire) == id
+        && Instant::now() < end
+        && !unsafe { acrux_pressed(53) }
+    {
+        if window(true)
+            .is_none_or(|current| current.id != w.id || current.w != w.w || current.h != w.h)
+        {
+            break;
+        }
+        let pressed = unsafe { acrux_left() };
+        let p = cursor(w);
+        if (0. ..1.).contains(&p.0) && (0. ..1.).contains(&p.1) {
+            if pressed && !down {
+                if !region {
+                    return Ok((p, p));
+                }
+                start = Some(p);
+            }
+            if !pressed && down {
+                if let Some(first) = start.take() {
+                    return Ok((first, p));
+                }
+            }
+        } else if !pressed {
+            start = None;
+        }
+        down = pressed;
+        thread::sleep(Duration::from_millis(10));
+    }
+    Err("위치 지정이 취소됐습니다.".into())
+}
+pub fn pick() -> Result<Point, String> {
+    select(false).map(|p| p.0)
+}
+pub fn pick_region() -> Result<Vec<f64>, String> {
+    let (a, b) = select(true)?;
+    if a.0 == b.0 || a.1 == b.1 {
+        return Err("넓이가 있는 영역을 드래그하세요.".into());
+    }
+    Ok(vec![a.0.min(b.0), a.1.min(b.1), a.0.max(b.0), a.1.max(b.1)])
+}

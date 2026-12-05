@@ -7,9 +7,9 @@ import desktopDictionary from "../android/app/src/main/assets/i18n/pc.tsv?raw";
 import { biomeStatus, saveBiome, defaultBiome, type BiomeStatus } from "./biome";
 
 type Language = "ko" | "en" | "ja";
-type Page = "home" | "fish" | "biome" | "log" | "settings";
+type Page = "home" | "move" | "bot" | "items" | "fish" | "biome" | "log" | "settings";
 type Overlay = { visible: boolean; hideOnApp: boolean; alpha: number; debug: boolean; lang: Language };
-type Setup = "biome" | "accessibility" | "capture" | "stopCapture" | "appInfo" | "donate" | "overlay";
+type Setup = "itemMenu" | "serverMenu" | "biome" | "accessibility" | "capture" | "stopCapture" | "appInfo" | "donate" | "overlay";
 type Reset = "calibration" | "session" | "total" | "log";
 type GuideId = "ready" | "fish" | "move" | "sell";
 
@@ -45,10 +45,9 @@ function escape(text: string) {
 
 const tr = (text: string) => escape(t(text));
 const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const tabs: readonly [Page, string][] = [["home", "홈"], ["fish", "낚시"], ["biome", "바이옴"], ["log", "기록"], ["settings", "설정"]];
-const unsupported = "이 기능의 실행은 아직 Tauri 미리보기에 연결되지 않았습니다.";
+const tabs: readonly [Page, string][] = [["home", "홈"], ["move", "이동"], ["bot", "봇 명령어"], ["fish", "낚시"], ["items", "아이템 사용"], ["biome", "바이옴"], ["log", "로그"], ["settings", "설정"]];
 interface NavigationOptions {
-  useMove: boolean; useSell: boolean; resetWait: number; wa: number; a: number; aw: number;
+  useMove: boolean; useSell: boolean; resetWait: number; wa: number; waVip: number; vip: boolean; a: number; aw: number;
   pause: number; d: number; tilt: number; zoom: number; margin: number; sellMax: number; sellDelay: number;
 }
 interface NavigationState {
@@ -58,7 +57,7 @@ interface NavigationState {
   sell: number;
 }
 const navigationDefaults: NavigationOptions = {
-  useMove: false, useSell: false, resetWait: 3.5, wa: 3.5, a: 3, aw: 2, pause: .5,
+  useMove: false, useSell: false, resetWait: 3.5, wa: 3.5, waVip: 2.5, vip: false, a: 3, aw: 2, pause: .5,
   d: 1, tilt: 3, zoom: 4, margin: .3, sellMax: 100, sellDelay: 0,
 };
 let nav: NavigationState = { options: navigationDefaults, positions: {}, fish: 0, sell: 0 };
@@ -66,7 +65,7 @@ const zero: Stats = { success: 0, junk: 0, fail: 0, full: 0 };
 const pageMemory = new Map<Page, number>();
 const tabKey = "acrux.mobile.tab";
 const savedPage = restore<string>(tabKey, "home");
-const lastPage = savedPage === "move" ? "fish" : savedPage as Page;
+const lastPage = savedPage as Page;
 let page: Page = tabs.some(([id]) => id === lastPage) ? lastPage : "home";
 let current: Status | undefined;
 let biome: BiomeStatus = { settings: defaultBiome, current: null, watching: false, message: "꺼짐", logs: [], history: [], owner: "", job: null, safe: true, safeLeft: 60, held: null };
@@ -163,7 +162,7 @@ function fishing() {
 
 const baseFields: [keyof NavigationOptions, string, string, number, number, number][] = [
   ["resetWait", "리셋 후 대기", "기본 3.5", .5, 30, .1],
-  ["wa", "W + A", "기본 3.5", 0, 30, .1], ["a", "A", "기본 3", 0, 30, .1],
+  ["waVip", "W + A (VIP 있음)", "VIP 는 걸음이 빨라서 짧게 · 기본 2.5", 0, 30, .1], ["wa", "W + A (VIP 없음)", "기본 3.5", 0, 30, .1], ["a", "A", "기본 3", 0, 30, .1],
   ["aw", "A + W", "기본 2", 0, 30, .1], ["pause", "쉼", "D 누르기 전에 기다림 · 기본 0.5", 0, 10, .1],
   ["d", "D", "기본 1", 0, 30, .1], ["tilt", "내려다보기 (번)", "화면을 아래로 끄는 횟수 · 기본 3", 0, 10, 1],
   ["zoom", "줌 아웃 (번)", "두 손가락 오므리는 횟수 · 기본 4", 0, 10, 1],
@@ -180,12 +179,58 @@ const savedPlaces = [
 function navigationField(key: keyof NavigationOptions, name: string, desc: string, min: number, max: number, step: number) {
   return row(name, desc, `<input type="number" data-navigation="${key}" aria-label="${tr(name)}" value="${nav.options[key]}" min="${min}" max="${max}" step="${step}">`);
 }
+type ItemRule = { id:string; name:string; on:boolean; amount:number; trigger:string; min:number; biomes:string[]; only:string[]; not:string[] };
+type ItemSettings = { enabled:boolean; closeInventory:boolean; matchThreshold:number; items:ItemRule[] };
+let itemSettings: ItemSettings | undefined;
+function itemPage() {
+  if (!itemSettings) return card("item-state", "아이템 사용", text("불러오는 중…"));
+  const cfg=itemSettings;
+  const triggers=[["every","몇 분마다"],["biome","이 바이옴이 되면"],["biomeChange","바이옴이 바뀌면"],["start","시작할 때 한 번"]];
+  const rows=cfg.items.map((it,i) => {
+    const tag=(key:string) => `data-rule="${i}" data-field="${key}"`;
+    const name=row("이름", "", `<input ${tag("name")} maxlength="80" value="${escape(it.name)}">`);
+    const amount=row("개수", "", `<input type="number" ${tag("amount")} min="1" max="99999" value="${it.amount}">`);
+    const when=row("언제", "", `<select ${tag("trigger")}>${triggers.map(([value,label])=>`<option value="${value}" ${value===it.trigger?"selected":""}>${tr(label)}</option>`).join("")}</select>`);
+    const lists:[string,string,string[]][]=[["only","이 바이옴일 때만",it.only],["not","이 바이옴이 아닐 때만",it.not]];
+    if(it.trigger==="biome") lists.unshift(["biomes","바이옴",it.biomes]);
+    return '<div class="item-rule">'+toggle(it.name || "아이템",tag("on"),it.on)+name+amount+when
+      +(it.trigger==="every"?row("간격 (분)", "", `<input type="number" step="0.1" min="0.1" max="10080" ${tag("min")} value="${it.min}">`):"")
+      +lists.map(([key,label,values])=>row(label,"쉼표로 구분",`<input ${tag(key)} value="${escape(values.join(", "))}">`)).join("")
+      +button("삭제","item-remove:"+i,"danger")+"</div>";
+  }).join("");
+  return card("item-state","아이템 사용",text("정한 때가 되면 인벤토리에서 아이템을 사용 · 혼자서 돌리거나, 켜 두면 자동 낚시 중에도 던지기 전에 같이 씀",12)
+    +toggle("아이템 사용",'data-item-option="enabled"',cfg.enabled)+'<p id="item-result"></p>'
+    +button("아이템 사용만 시작","item-run:start","accent")+button("지금 사용 테스트","item-run:test"))
+    +card("item-list","아이템",rows+button("아이템 추가","item-add","accent"))
+    +card("item-options","설정",toggle("다 쓰고 인벤토리 닫기",'data-item-option="closeInventory"',cfg.closeInventory)
+      +row("이름 일치율 (%)","글자 읽기로 확인하는 기준 · 기본 70",`<input type="number" min="1" max="100" data-item-option="matchThreshold" value="${cfg.matchThreshold}">`))
+    +card("item-pos","위치",'<pre id="item-positions"></pre>'+text("인벤토리 → Items 를 연 채로 게임에서 버튼 위치를 지정하세요.",12)+button("게임에서 위치 지정","itemMenu","accent"));
+}
+async function changeItems(edit:(cfg:ItemSettings)=>void) {
+  if (!itemSettings) return;
+  const cfg=structuredClone(itemSettings);
+  edit(cfg);
+  await invoke("save_mobile_items",{settings:cfg});
+  itemSettings=cfg;
+  renderPage();
+}
+function movementPage() {
+  return card("movement-info", "이동", text("조이스틱 · 기준 장소 위치는 Acrux 창 → [이동] 에서 지정 · 낚시 말고 다른 기능도 같이 씀", 12))
+    + card("base", "기준 장소 (초)", navigationField(...baseFields[0])
+      + toggle("VIP 있음", 'data-navigation="vip"', nav.options.vip)
+      + baseFields.slice(1).map(args => navigationField(...args)).join(""));
+}
+const serverButtons = [["game_menu", "게임 메뉴 버튼"],["private_server_commands", "Private Server Commands"],["ps_menu_close", "게임 메뉴 X"],["ps_panel_close", "내 서버 관리창 X"]];
+function botPage() {
+  return card("server-check", "서버 체크", '<pre id="server-positions"></pre>'
+    + text("게임에서 버튼 위치를 지정하세요.", 12)
+    + button("게임에서 보정", "serverMenu", "accent"));
+}
 function move() {
   return card("movement", "이동 · 판매",
     text("시작하면 재설정 → 기준 장소 → 기록한 길로 낚시 장소 · 인벤토리가 가득 차면 판매 장소에서 팔고 돌아옴 · 전부 화면 터치 (조이스틱 · 탭) · 위치 · 길은 Acrux 창 ⚙ 에서", 12)
     + toggle("시작할 때 낚시 장소로 이동", 'data-navigation="useMove"', nav.options.useMove)
     + toggle("가득 차면 판매하러 가기", 'data-navigation="useSell"', nav.options.useSell))
-  + card("base", "기준 장소 (초)", baseFields.map(args => navigationField(...args)).join(""))
   + card("sell", "판매", navigationField("sellMax", "판매 최대 종류", "한 번에 파는 최대 종류 수 · 기본 100", 1, 500, 1)
     + navigationField("sellDelay", "판매 클릭 추가 대기 (초)", "렉이 있으면 늘림 · 기본 0", 0, 5, .1))
   + card("places", "저장된 위치 · 길", '<pre id="saved-places"></pre>'
@@ -226,7 +271,7 @@ function applyDiscord() {
 function settings() {
   const version = current?.version || "0.1.0";
   return card("update", "업데이트",
-    row("Acrux Mobile V" + version, `지금 V${version} · 새 버전이 나오면 받아서 바로 설치 (설정은 그대로)`, button("확인", "unsupported", "accent"))
+    row("Acrux Mobile V" + version, `지금 V${version} · 새 버전이 나오면 받아서 바로 설치 (설정은 그대로)`, button("확인", "mobile-update", "accent"))
     + toggle("앱을 켤 때 자동으로 업데이트", "", false, true))
   + card("overlay-settings", "조작 창",
     text("떠 있는 Acrux 창 · 어디든 잡고 끌면 움직임", 12)
@@ -270,7 +315,7 @@ function biomePage() {
     + '<pre id="biome-test-output"></pre>');
 }
 
-const renderers = { home, fish: fishing, biome: biomePage, log: logs, settings };
+const renderers = { home, move: movementPage, bot: botPage, items:itemPage, fish: fishing, biome: biomePage, log: logs, settings };
 function renderPage(restoreScroll = true) {
   const main = element("pages");
   main.innerHTML = '<nav id="jumps"></nav><div id="scroll"><div class="cards" data-page="' + page + '">' + renderers[page]() + "</div></div>";
@@ -340,7 +385,13 @@ function applyStatus() {
     + (s?.calibrated ? "" : "\n→ " + t("로블록스에서 ⚙ → [낚시] → 낚시 자동 보정을 해야 함")));
   statsText("run", session);
   statsText("total", s?.totals ?? zero);
-  if (page === "fish") applyNavigation();
+  if (page === "fish" || page === "move") applyNavigation();
+  if (page === "items") {
+    setText("item-result", current?.featureStatuses?.mitem?.msg ?? "");
+    const points=[["inventory_pos","Inventory"],["items_pos","Items"],["search_pos","Search"],["item_pos","아이템 칸"],["amount_pos","수량 입력칸"],["use_pos","Use"],["item_ocr_a","이름 읽는 칸 왼쪽 위"],["item_ocr_b","이름 읽는 칸 오른쪽 아래"]];
+    setText("item-positions",points.map(([key,label])=>(nav.positions[key]?"✓ ":"· ")+t(label)).join("\n"));
+  }
+  if (page === "bot") setText("server-positions", serverButtons.map(([key,label]) => (nav.positions[key] ? "✓ " : "· ") + t(label)).join("\n"));
   setText("online-count", online.online === null ? "--" : String(online.online));
   setText("adb-state", t(transport.connection === "ok" ? "✓ 무선 디버깅 연결됨" : transport.connection === "pair" ? "무선 디버깅 페어링 필요" : "무선 디버깅 연결 안 됨"));
   setText("biome-state", t("지금 바이옴: ") + (biome.current ?? "-") + " · " + t(biome.message));
@@ -373,12 +424,14 @@ async function refresh() {
     biome = await biomeStatus();
     transport = await invoke<typeof transport>("biome_transport");
     online = await invoke<typeof online>("online_status");
-    const nextNavigation = page === "fish" || guide?.id === "move" || guide?.id === "sell"
+    const nextItems = page === "items" && !itemSettings ? await invoke<ItemSettings>("mobile_item_settings") : undefined;
+    const nextNavigation = page === "fish" || page === "move" || page === "bot" || page === "items" || guide?.id === "move" || guide?.id === "sell"
       ? await invoke<NavigationState>("navigation_status") : undefined;
     if (ticket !== request) return;
     const initial = !current;
     current = next;
     if (nextNavigation) nav = nextNavigation;
+    if(nextItems) { itemSettings=nextItems; renderPage(); }
     if (initial) {
       render();
       if (next.platform === "android") {
@@ -527,7 +580,6 @@ async function perform(action: string) {
   if (name === "guide-prev") return moveGuide(-1);
   if (name === "guide-skip") return moveGuide(1, true);
   if (name === "guide-close") return closeGuide();
-  if (name === "unsupported") return message(unsupported);
 
   if (busy) return;
   busy = true;
@@ -563,6 +615,15 @@ async function perform(action: string) {
     } else if (name === "reset") {
       current = await invoke<Status>("reset", { kind: arg as Reset });
       applyStatus();
+    } else if(name==="item-add" || name==="item-remove") {
+      await changeItems(cfg=>{
+        if(name==="item-add") cfg.items.push({id:crypto.randomUUID(),name:"",on:true,amount:1,trigger:"every",min:10,only:[],not:[],biomes:[]});
+        else cfg.items.splice(Number(arg),1);
+      });
+    } else if(name==="item-run") {
+      await invoke("mobile_item_action",{action:arg});
+    } else if (name === "mobile-update") {
+      await invoke("desktop_link", { site: "mobile_update" });
     } else if (name === "capture") {
       await setup(current?.captureReady && !guide ? "stopCapture" : "capture");
     } else {
@@ -599,6 +660,24 @@ document.addEventListener("change", async event => {
   const key = input.dataset.tuning as keyof Tuning | undefined;
   const movement = input.dataset.navigation as keyof NavigationOptions | undefined;
   if (busy) return;
+  if (input.dataset.itemOption || input.dataset.rule !== undefined) {
+    if(input.type==="number" && (!input.validity.valid || !Number.isFinite(input.valueAsNumber))) return;
+    busy=true; ++request;
+    try { await changeItems(cfg=>{
+      const option=input.dataset.itemOption;
+      if(option==="enabled" || option==="closeInventory") cfg[option]=input.checked;
+      else if(option==="matchThreshold") cfg.matchThreshold=input.valueAsNumber;
+      else {
+        const rule=cfg.items[Number(input.dataset.rule)], field=input.dataset.field;
+        if(!rule) return;
+        if(field==="on") rule.on=input.checked;
+        if(field==="name" || field==="trigger") rule[field]=input.value;
+        if(field==="min" || field==="amount") rule[field]=input.valueAsNumber;
+        if(field==="only" || field==="not" || field==="biomes") rule[field]=input.value.split(",").map(v=>v.trim().toUpperCase()).filter(Boolean);
+      }
+    }); } catch(error) { message(String(error));renderPage(); } finally{busy=false;void refresh();}
+    return;
+  }
   if (input.dataset.biome) {
     busy = true;
     ++request;

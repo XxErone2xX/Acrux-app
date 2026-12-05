@@ -491,7 +491,7 @@ pub(crate) fn roblox_deep_link(value: &str) -> Option<String> {
         .map(|code| format!("roblox://navigation/share_links?code={code}&type=Server"))
 }
 
-#[cfg(any(target_os = "windows", target_os = "linux"))]
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 pub(crate) struct Play {
     points: Vec<Point>,
     index: usize,
@@ -500,7 +500,7 @@ pub(crate) struct Play {
     load_wait: f64,
 }
 
-#[cfg(any(target_os = "windows", target_os = "linux"))]
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 impl Play {
     pub(crate) fn new(config: &Value) -> Self {
         let point = |key| {
@@ -544,15 +544,23 @@ impl Play {
     }
 }
 
-#[cfg(any(target_os = "windows", target_os = "linux"))]
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 pub(crate) fn wait_for_join(generation: i32, original: Option<std::path::PathBuf>) {
+    watch_join(generation, original, None)
+}
+
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
+pub(crate) fn watch_join(
+    generation: i32,
+    original: Option<std::path::PathBuf>,
+    mut cursor: Option<(std::path::PathBuf, u64)>,
+) {
     use std::{
         fs::File,
         io::{Read, Seek, SeekFrom},
         thread,
         time::Duration,
     };
-    let mut cursor = None;
     loop {
         thread::sleep(Duration::from_millis(250));
         {

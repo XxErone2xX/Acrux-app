@@ -34,6 +34,18 @@ pub struct Frame<'a> {
 }
 
 impl<'a> Frame<'a> {
+    pub(crate) fn from_snapshot(bytes: &[u8]) -> Option<Frame<'_>> {
+        let width = u32::from_le_bytes(bytes.get(..4)?.try_into().ok()?) as usize;
+        let height = u32::from_le_bytes(bytes.get(4..8)?.try_into().ok()?) as usize;
+        Frame::new(
+            bytes.get(8..)?,
+            width,
+            height,
+            width.checked_mul(4)?,
+            4,
+            false,
+        )
+    }
     pub fn new(
         bytes: &'a [u8],
         width: usize,

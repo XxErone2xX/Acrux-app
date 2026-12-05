@@ -1,0 +1,339 @@
+use crate::{now, runtime};
+use serde_json::{json, Value};
+use std::time::Duration;
+use tauri::Manager;
+
+#[tauri::command]
+pub(crate) fn desktop_places() -> Value {
+    let state = runtime();
+    json!({"move":state.macro_config()["move"], "routes_version":state.routes_version})
+}
+
+#[tauri::command]
+pub(crate) fn desktop_edit_place(
+    action: String,
+    feat: String,
+    place: Option<usize>,
+    name: Option<String>,
+    version: i64,
+) -> Result<Value, String> {
+    let mut state = runtime();
+    let mut config = state.macro_config();
+    if feat != "mpop" {
+        return Err("정해진 장소는 변경할 수 없습니다.".into());
+    }
+    if state.phase().active() || version != state.routes_version as i64 {
+        return Ok(
+            json!({"error":"이동 중이거나 장소가 변경됐습니다. 다시 시도하세요.", "move":config["move"], "routes_version":state.routes_version}),
+        );
+    }
+    let places = config["move"]["places"]
+        .as_array_mut()
+        .ok_or("장소 목록을 읽을 수 없습니다.")?;
+    if action == "add" {
+        if places.len() >= 30 {
+            return Err("장소는 30개까지 저장할 수 있습니다.".into());
+        }
+        places.push(json!({"name":"","feat":feat,"key":"","route":null,"points":[]}));
+    } else {
+        let i = place
+            .filter(|&i| {
+                places.get(i).is_some_and(|p| {
+                    p["feat"] == feat && p["key"].as_str().unwrap_or("").is_empty()
+                })
+            })
+            .ok_or("장소를 찾을 수 없습니다.")?;
+        match action.as_str() {
+            "rename" => {
+                places[i]["name"] = name
+                    .unwrap_or_default()
+                    .chars()
+                    .take(40)
+                    .collect::<String>()
+                    .into()
+            }
+            "delete" => {
+                places.remove(i);
+            }
+            _ => return Err("알 수 없는 장소 변경입니다.".into()),
+        }
+    }
+    let previous = std::mem::replace(&mut state.macro_settings, config);
+    if let Err(error) = state.save(state.fishing.tuning) {
+        state.macro_settings = previous;
+        return Err(error);
+    }
+    state.routes_version += 1;
+    Ok(json!({"move":state.macro_settings["move"], "routes_version":state.routes_version}))
+}
+
+#[tauri::command]
+pub(crate) fn desktop_link(
+    app: tauri::AppHandle,
+    site: String,
+    id: Option<u64>,
+) -> Result<(), String> {
+    let url = match site.as_str() {
+        "discord" => "https://discord.gg/cyK26gsjCC".into(),
+        "roblox" => "https://www.roblox.com/ko/users/11743130211/profile".into(),
+        "donate" => "https://ko-fi.com/acrux_".into(),
+        "web" => "https://acruxmacro.com".into(),
+        "post" => format!(
+            "https://acruxmacro.com/mods/#post/{}",
+            id.filter(|id| *id > 0).ok_or("잘못된 글 번호입니다.")?
+        ),
+        "folder" | "mods" => {
+            let mut path = if site == "mods" {
+                app.path().app_data_dir()
+            } else {
+                app.path().app_config_dir()
+            }
+            .map_err(|e| e.to_string())?;
+            if site == "mods" {
+                path.push("mods");
+            }
+            std::fs::create_dir_all(&path).map_err(|e| e.to_string())?;
+            path.to_str()
+                .ok_or("폴더 경로를 열 수 없습니다.")?
+                .to_owned()
+        }
+        "join" => {
+            let config = runtime().macro_config();
+            config["ret"]["ps_link"]
+                .as_str()
+                .and_then(crate::server_check::roblox_deep_link)
+                .ok_or("복귀 설정에 내 브섭 링크를 입력하세요.")?
+        }
+        "restart" => {
+            app.request_restart();
+            return Ok(());
+        }
+        #[cfg(target_os = "android")]
+        "mobile_update" => "https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha".into(),
+        _ => return Err("열 수 없는 항목입니다.".into()),
+    };
+    crate::open_url(&app, &url)
+}
+
+#[tauri::command]
+pub(crate) async fn desktop_release_notes() -> Result<Value, String> {
+    let response = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .user_agent("AcruxMacro")
+        .build()
+        .map_err(|e| e.to_string())?
+        .get("https://api.github.com/repos/XxErone2xX/Acrux-app/releases?per_page=100")
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| e.to_string())?;
+    let releases: Vec<Value> = response.json().await.map_err(|e| e.to_string())?;
+    let mut entries = Vec::new();
+    for release in releases {
+        let Some(version) = release["tag_name"]
+            .as_str()
+            .and_then(|t| t.strip_prefix('v'))
+        else {
+            continue;
+        };
+        if release["draft"] == true {
+            continue;
+        }
+        let (mut ko, mut en) = (Vec::new(), Vec::new());
+        let mut section = "";
+        for line in release["body"].as_str().unwrap_or("").lines() {
+            if line.trim().starts_with("## ") && line.trim_end().ends_with("업데이트") {
+                section = "ko";
+            } else if line.trim().starts_with("## ") && line.trim_end().ends_with("Update") {
+                section = "en";
+            } else if section == "ko" {
+                ko.push(line);
+            } else if section == "en" {
+                en.push(line);
+            }
+        }
+        let (ko, en) = (ko.join("\n"), en.join("\n"));
+        if !ko.trim().is_empty() || !en.trim().is_empty() {
+            entries.push(json!({"version":version, "date":release["published_at"].as_str().unwrap_or("").get(..10).unwrap_or(""), "ko":ko.trim(),"en":en.trim()}));
+        }
+    }
+    entries.sort_by_cached_key(|e| {
+        std::cmp::Reverse(
+            e["version"]
+                .as_str()
+                .unwrap_or("")
+                .split('.')
+                .map(|x| x.parse::<u32>().unwrap_or(0))
+                .collect::<Vec<_>>(),
+        )
+    });
+    Ok(json!({"entries":entries,"current":env!("CARGO_PKG_VERSION")}))
+}
+
+#[tauri::command]
+pub(crate) fn desktop_play_test() -> Result<(), String> {
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
+    {
+        let mut config = runtime().macro_config();
+        for (key, label) in [("pos", "Play"), ("skip_pos", "Click to skip")] {
+            if crate::items::read_point(&config["play"][key]).is_none() {
+                return Err(format!("{label} 버튼 위치를 먼저 지정하세요."));
+            }
+        }
+        crate::desktop::focus_game()?;
+        let mut state = runtime();
+        if state.phase().active() || state.coordinator.running {
+            return Err("실행 중인 작업을 먼저 중지하세요.".into());
+        }
+        config["ret"]["start_wait"] = 1.into();
+        state.return_play = Some(crate::server_check::Play::new(&config));
+        state.returning_until = now()
+            + config["play"]["max_time"]
+                .as_f64()
+                .unwrap_or(300.)
+                .clamp(10., 600.);
+        state.generation = state.generation.wrapping_add(1);
+        let generation = state.generation;
+        let cursor = crate::biome::latest_desktop_log()
+            .and_then(|path| Some((path.clone(), std::fs::metadata(path).ok()?.len())));
+        std::thread::spawn(move || crate::server_check::watch_join(generation, None, cursor));
+        Ok(())
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    Err("게임 창 입력을 사용할 수 없습니다.".into())
+}
+
+fn ocr_engine() -> &'static str {
+    if cfg!(target_os = "linux") {
+        "Tesseract"
+    } else if cfg!(target_os = "windows") {
+        "Windows OCR"
+    } else if cfg!(target_os = "macos") {
+        "Apple Vision"
+    } else {
+        "시스템 OCR"
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn desktop_diagnostic(
+    app: tauri::AppHandle,
+    kind: String,
+) -> Result<Value, String> {
+    if kind == "ocr_info" {
+        return Ok(json!({"engine":ocr_engine(),"rapid":false}));
+    }
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
+    {
+        let result = tauri::async_runtime::spawn_blocking(move || {
+            let config = runtime().macro_config();
+            if kind != "mpop_ocr_test" && kind != "mfish_check" {
+                return Err("알 수 없는 진단입니다.".into());
+            }
+            crate::desktop::focus_game()?;
+            let pixels = crate::desktop::snapshot()?;
+            let frame = crate::vision::Frame::from_snapshot(&pixels)
+                .ok_or("캡처한 화면을 읽을 수 없습니다.")?;
+            diagnostic_frame(&kind, &config, &frame)
+        })
+        .await
+        .map_err(|e| e.to_string());
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.set_focus();
+        }
+        result?
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    {
+        let _ = app;
+        Err("게임 화면 캡처를 사용할 수 없습니다.".into())
+    }
+}
+
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
+fn diagnostic_frame(
+    kind: &str,
+    config: &Value,
+    frame: &crate::vision::Frame<'_>,
+) -> Result<Value, String> {
+    use crate::{
+        items::{read_point, read_rect},
+        vision::{Bar, Button, Catch},
+    };
+    let ocr = |rect| {
+        crate::ocr::read(frame, rect).map(|words| {
+            words
+                .into_iter()
+                .map(|w| w.text)
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+    };
+    if kind == "mpop_ocr_test" {
+        let text =
+            ocr(read_rect(&config["base"]["ocr_region"]).ok_or("OCR 영역을 먼저 지정하세요.")?)?;
+        let (name, count) = crate::items::parse_ocr(&text);
+        runtime().push_log(format!("OCR 테스트 · {text}"));
+        return Ok(json!({"text":text,"name":name,"count":count,"engine":ocr_engine()}));
+    }
+    let fish = &config["mfish"];
+    let mut out = json!({});
+    if let Some(point) = read_point(&fish["fish_btn"]) {
+        out["button"] = match frame.button(point) {
+            Some(Button::Fish) => "Fish (파랑)",
+            Some(Button::Exit) => "Exit (빨강)",
+            None => "안 보임",
+        }
+        .into();
+    }
+    if let Some(rect) = read_rect(&fish["bar_region"]) {
+        let mut bar = Bar::default();
+        out["bar"] = if bar.read(frame, rect) {
+            let (marker, zones, _) = bar.track(frame, rect);
+            marker.map_or_else(
+                || "보임".to_string(),
+                |x| format!("보임 · 내 위치 {x:.0} · 구간 {zones:?}"),
+            )
+        } else {
+            "안 보임".to_string()
+        }
+        .into();
+    }
+    if let Some(rect) = read_rect(&fish["panel_region"]) {
+        out["diamond"] = if frame.idle_panel_diamond(rect) {
+            "대기 자리"
+        } else {
+            "대기 다이아몬드 안 보임"
+        }
+        .into();
+    }
+    if let Some(point) = read_point(&fish["title_pos"]) {
+        out["title"] = match frame.title(point) {
+            Some(Catch::Success) => "성공",
+            Some(Catch::Junk) => "쓰레기",
+            Some(Catch::Fail) => "실패",
+            None => "안 보임",
+        }
+        .into();
+    }
+    if let Some(rect) =
+        read_rect(&config["base"]["notice_region"]).or_else(|| read_rect(&fish["notice_region"]))
+    {
+        let text = ocr(rect)?.to_lowercase();
+        out["notice"] = if [
+            "cannot fish",
+            "inventory space",
+            "not have enough",
+            "inventory",
+        ]
+        .iter()
+        .any(|word| text.contains(word))
+        {
+            "인벤토리 가득 알림 있음"
+        } else {
+            "없음"
+        }
+        .into();
+    }
+    Ok(out)
+}

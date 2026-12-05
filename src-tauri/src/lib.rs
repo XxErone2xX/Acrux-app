@@ -3,12 +3,17 @@ mod activities;
 mod android;
 mod biome;
 mod coordinator;
+mod desktop_ui;
 mod discord;
 mod fishing;
 mod items;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
 mod macro_step;
+mod mobile_items;
+mod mods;
 mod navigation;
 mod ocr;
 mod online;
@@ -20,6 +25,8 @@ mod vision;
 mod windows;
 #[cfg(target_os = "linux")]
 use linux as desktop;
+#[cfg(target_os = "macos")]
+use macos as desktop;
 #[cfg(target_os = "windows")]
 use windows as desktop;
 
@@ -56,14 +63,18 @@ struct Runtime {
     capture: bool,
     input: bool,
     totals: Stats,
-    log: VecDeque<(String, String)>,
+    log: VecDeque<(f64, String)>,
+    log_seq: u64,
+    routes_version: u64,
     discord: discord::Account,
     macro_since: Option<f64>,
     returning_until: f64,
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     return_play: Option<server_check::Play>,
     #[cfg(target_os = "android")]
     resume_after_return: bool,
+    #[cfg(target_os = "android")]
+    mobile_fishing: bool,
     #[cfg(target_os = "android")]
     resume_after_check: bool,
     #[cfg(target_os = "android")]
@@ -110,6 +121,10 @@ struct Status {
     version: &'static str,
     generation: i32,
     recording: Option<RecordingStatus>,
+    routes_version: u64,
+    log_seq: u64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    logs: Vec<serde_json::Value>,
     capture_ready: bool,
     input_ready: bool,
     game_available: bool,
@@ -144,7 +159,7 @@ enum GameInput {
     Text { text: String, submit: bool },
 }
 
-#[cfg(any(target_os = "windows", target_os = "linux"))]
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 struct BackgroundOcr {
     request: coordinator::Observation,
     generation: i32,
@@ -153,13 +168,13 @@ struct BackgroundOcr {
     pixels: Vec<u8>,
     words: Result<Vec<ocr::Word>, String>,
 }
-#[cfg(any(target_os = "windows", target_os = "linux"))]
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 static OCR_INBOX: LazyLock<Mutex<Option<BackgroundOcr>>> = LazyLock::new(|| Mutex::new(None));
-#[cfg(any(target_os = "windows", target_os = "linux"))]
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 static OCR_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The platform worker holds no Runtime lock while doing native OCR.
-#[cfg(any(target_os = "windows", target_os = "linux"))]
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 fn desktop_frame(frame: &vision::Frame<'_>) -> Option<GameInput> {
     let request = {
         let state = runtime();
@@ -244,7 +259,7 @@ fn desktop_frame(frame: &vision::Frame<'_>) -> Option<GameInput> {
     }
 }
 
-#[cfg(any(target_os = "windows", target_os = "linux"))]
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 fn desktop_input_ack(generation: i32, completed: bool) {
     let mut state = runtime();
     if state.generation == generation {
@@ -253,7 +268,7 @@ fn desktop_input_ack(generation: i32, completed: bool) {
 }
 
 impl Runtime {
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     fn deliver_background_ocr(&mut self) -> Option<GameInput> {
         let Some(result) = OCR_INBOX.lock().unwrap_or_else(|e| e.into_inner()).take() else {
             return None;
@@ -285,6 +300,9 @@ impl Runtime {
             platform: std::env::consts::OS,
             version: env!("CARGO_PKG_VERSION"),
             generation: self.generation,
+            routes_version: self.routes_version,
+            log_seq: self.log_seq,
+            logs: Vec::new(),
             recording: self
                 .job
                 .as_ref()
@@ -383,7 +401,11 @@ impl Runtime {
             tuning,
             totals: self.totals,
             macro_settings: self.macro_settings.clone(),
-            navigation: if cfg!(any(target_os = "windows", target_os = "linux")) {
+            navigation: if cfg!(any(
+                target_os = "windows",
+                target_os = "linux",
+                target_os = "macos"
+            )) {
                 Navigation::default()
             } else {
                 self.navigation.clone()
@@ -415,7 +437,12 @@ impl Runtime {
         write().map_err(|error| format!("설정을 저장하지 못했습니다. {error}"))
     }
 
-    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "android"))]
+    #[cfg(any(
+        target_os = "windows",
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "android"
+    ))]
     fn frame(&mut self, frame: &vision::Frame<'_>) -> Option<GameInput> {
         if now() < self.returning_until {
             return None;
@@ -588,18 +615,18 @@ impl Runtime {
     }
 
     fn headless_navigation(&mut self, geometry: (usize, usize)) -> Option<GameInput> {
-        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
         if let Some(input) = self.deliver_background_ocr() {
             return Some(input);
         }
         if now() < self.returning_until {
-            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
             return self
                 .return_play
                 .as_mut()
                 .and_then(|play| play.tap(now()))
                 .map(GameInput::Motion);
-            #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+            #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
             return None;
         }
         let config = self.macro_config();
@@ -838,6 +865,32 @@ impl Runtime {
                 }
             }
         }
+        #[cfg(target_os = "android")]
+        {
+            config["mfish"]["enabled"] = self.mobile_fishing.into();
+            if !config["mitem"]["mobileItems"].is_array() {
+                config["mitem"]["mobileItems"]=items::TIMED_ITEMS.iter().map(|(id,name,min)|serde_json::json!({"id":id,"name":name,"on":true,"trigger":"every","min":min,"amount":1,"biomes":[],"only":[],"not":[]})).collect();
+            }
+            for key in [
+                "inventory_pos",
+                "items_pos",
+                "search_pos",
+                "item_pos",
+                "amount_pos",
+                "use_pos",
+            ] {
+                if let Some(p) = self.navigation.positions.get(key) {
+                    config["base"][key] = serde_json::json!(p);
+                }
+            }
+            if let (Some(a), Some(b)) = (
+                self.navigation.positions.get("item_ocr_a"),
+                self.navigation.positions.get("item_ocr_b"),
+            ) {
+                config["base"]["ocr_region"] =
+                    serde_json::json!([a.0.min(b.0), a.1.min(b.1), a.0.max(b.0), a.1.max(b.1)]);
+            }
+        }
         let biome = biome::settings().normalized();
         if !config["biome"].is_object() {
             config["biome"] = serde_json::json!({});
@@ -886,7 +939,7 @@ impl Runtime {
         self.job = None;
         self.coordinator.stop_all(now());
         self.returning_until = 0.;
-        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
         {
             self.return_play = None;
         }
@@ -952,8 +1005,11 @@ impl Runtime {
             self.log.pop_front();
         }
         eprintln!("[acrux] {message}");
-        self.log
-            .push_back((chrono::Local::now().format("%H:%M:%S").to_string(), message));
+        self.log_seq += 1;
+        self.log.push_back((
+            chrono::Utc::now().timestamp_millis() as f64 / 1000.,
+            message,
+        ));
     }
 
     fn control(&mut self, action: Action) -> Result<(), String> {
@@ -974,7 +1030,7 @@ impl Runtime {
             self.fishing.reset_failures();
             self.macro_since = Some(now());
         }
-        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
         if action == Action::Start {
             self.fish_retry_at = 0.;
             self.fish_backoff = 0.;
@@ -992,14 +1048,30 @@ impl Runtime {
                 return Err("낚시 자동 보정을 먼저 실행하세요.".into());
             }
             self.job = Some(self.navigation.job(Task::Fish, now(), true)?);
+            #[cfg(target_os = "android")]
+            self.start_mobile_items_with_fishing();
             return Ok(());
         }
-        match action {
+        let result = match action {
             Action::Calibrate => self.fishing.calibrate(now()),
             Action::Start => self.fishing.start(now()),
             Action::Stop | Action::TestFish => unreachable!(),
         }
-        .map_err(str::to_owned)
+        .map_err(str::to_owned);
+        #[cfg(target_os = "android")]
+        if result.is_ok() && action == Action::Start {
+            self.start_mobile_items_with_fishing();
+        }
+        result
+    }
+
+    #[cfg(target_os = "android")]
+    fn start_mobile_items_with_fishing(&mut self) {
+        self.mobile_fishing = true;
+        let cfg = self.macro_config();
+        if cfg["mitem"]["enabled"] == true {
+            let _ = self.coordinator.start(&cfg, now());
+        }
     }
 
     fn measuring_since(&self) -> Option<f64> {
@@ -1028,6 +1100,7 @@ impl Runtime {
                         self.settings_error = Some(error);
                         self.stop("길 기록을 저장하지 못했습니다.");
                     } else {
+                        self.routes_version += 1;
                         self.stop("길 기록을 저장했습니다.");
                     }
                     self.record();
@@ -1075,11 +1148,16 @@ impl Runtime {
 }
 
 fn game_available() -> bool {
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     return desktop::game_available();
     #[cfg(target_os = "android")]
     return android::game_available();
-    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "android")))]
+    #[cfg(not(any(
+        target_os = "windows",
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "android"
+    )))]
     false
 }
 
@@ -1118,9 +1196,19 @@ fn check_private_server(progress: impl Fn(&str)) -> serde_json::Value {
     let Ok(_screen) = PRIVATE_SCREEN.try_lock() else {
         return unavailable("busy");
     };
-    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "android")))]
+    #[cfg(not(any(
+        target_os = "windows",
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "android"
+    )))]
     return unavailable("error");
-    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "android"))]
+    #[cfg(any(
+        target_os = "windows",
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "android"
+    ))]
     {
         let mobile = cfg!(target_os = "android");
         let (job, generation, fishing) = {
@@ -1158,7 +1246,7 @@ fn check_private_server(progress: impl Fn(&str)) -> serde_json::Value {
             };
             (job, state.generation, state.fishing.phase.active())
         };
-        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
         {
             if !desktop::game_available() {
                 return unavailable("no_roblox");
@@ -1234,9 +1322,19 @@ fn return_private_server() -> serde_json::Value {
     let Ok(_screen) = PRIVATE_SCREEN.try_lock() else {
         return error("busy");
     };
-    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "android")))]
+    #[cfg(not(any(
+        target_os = "windows",
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "android"
+    )))]
     return error("error");
-    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "android"))]
+    #[cfg(any(
+        target_os = "windows",
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "android"
+    ))]
     {
         let (link, generation) = {
             let mut state = runtime();
@@ -1263,9 +1361,9 @@ fn return_private_server() -> serde_json::Value {
             state.record();
             (link, state.generation)
         };
-        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
         let original_log = biome::latest_desktop_log();
-        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
         let launched = desktop::rejoin(&link, generation);
         #[cfg(target_os = "android")]
         let launched = android::rejoin(&link);
@@ -1281,7 +1379,7 @@ fn return_private_server() -> serde_json::Value {
             }
             return error("error");
         }
-        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
         {
             {
                 let mut state = runtime();
@@ -1319,10 +1417,18 @@ enum Action {
 }
 
 #[tauri::command]
-fn status() -> Status {
+fn status(since: Option<u64>) -> Status {
     let mut state = runtime();
     state.record();
-    state.status()
+    let mut result = state.status();
+    if let Some(since) = since {
+        let first = state.log_seq - state.log.len() as u64 + 1;
+        result.logs = state.log.iter().zip(first..)
+            .filter(|(_, id)| *id > since)
+            .map(|((time, msg), seq)| serde_json::json!({"seq":seq, "time":time, "msg":msg, "color":"d"}))
+            .collect();
+    }
+    result
 }
 
 #[tauri::command]
@@ -1334,20 +1440,20 @@ fn control(action: Action, generation: Option<i32>) -> Result<Status, String> {
                 return Err("이전 실행 요청이 취소됐습니다.".into());
             }
         }
-        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
         if let Err(error) = desktop::focus_game() {
             if action != Action::Start || !desktop::game_available() {
                 return Err(error);
             }
         }
     }
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     let geometry = desktop::geometry();
     let mut state = runtime();
     if action != Action::Stop && generation.is_some_and(|g| g != state.generation) {
         return Err("이전 실행 요청이 취소됐습니다.".into());
     }
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     if action != Action::Stop {
         if let Some(geometry) = geometry {
             let config = state.macro_config();
@@ -1386,11 +1492,11 @@ fn macro_action(
             return Err("게임 캡처와 입력을 먼저 연결하세요.".into());
         }
     }
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     if !stopping {
         desktop::focus_game()?;
     }
-    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
     if !stopping {
         return Err("이 매크로 동작은 아직 데스크톱에만 연결돼 있습니다.".into());
     }
@@ -1427,7 +1533,10 @@ fn macro_settings() -> serde_json::Value {
 }
 
 #[tauri::command]
-fn save_macro_settings(mut config: serde_json::Value) -> Result<serde_json::Value, String> {
+fn save_macro_settings(
+    mut config: serde_json::Value,
+    edit_places: Option<u64>,
+) -> Result<serde_json::Value, String> {
     if !config.is_object() {
         return Err("설정 형식을 확인하세요.".into());
     }
@@ -1435,6 +1544,15 @@ fn save_macro_settings(mut config: serde_json::Value) -> Result<serde_json::Valu
     if state.phase().active() && !state.coordinator.running {
         return Err("실행 중인 작업을 먼저 중지하세요.".into());
     }
+    let current = state.macro_config();
+    if let Some(version) = edit_places {
+        if version != state.routes_version {
+            return Err("장소가 변경됐습니다. 다시 시도하세요.".into());
+        }
+    } else {
+        config["move"]["places"] = current["move"]["places"].clone();
+    }
+    let places_changed = config["move"]["places"] != current["move"]["places"];
     config["macro_on"] = false.into();
     let mut tuning = serde_json::to_value(state.fishing.tuning).map_err(|e| e.to_string())?;
     for (ui, key) in [
@@ -1483,13 +1601,20 @@ fn save_macro_settings(mut config: serde_json::Value) -> Result<serde_json::Valu
         fish_anchors: state.fishing.anchors.clone(),
         tuning,
         totals: state.totals,
-        navigation: if cfg!(any(target_os = "windows", target_os = "linux")) {
+        navigation: if cfg!(any(
+            target_os = "windows",
+            target_os = "linux",
+            target_os = "macos"
+        )) {
             Navigation::default()
         } else {
             state.navigation.clone()
         },
         macro_settings: config.clone(),
     })?;
+    if places_changed {
+        state.routes_version += 1;
+    }
     state.macro_settings = config;
     state.fishing.tuning = tuning;
     if !state.coordinator.running && !state.coordinator.screen_job() {
@@ -1508,7 +1633,7 @@ fn desktop_record(place: usize) -> Result<(), String> {
     }
     state.job = Some(state.navigation.desktop_record(place, now())?);
     drop(state);
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     if let Err(error) = desktop::focus_game() {
         runtime().stop("게임 창에 연결하지 못했습니다.");
         return Err(error);
@@ -1523,7 +1648,7 @@ fn desktop_move_place(place: usize) -> Result<(), String> {
     }
     state.job = Some(state.navigation.desktop_move_place(place, now())?);
     drop(state);
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     if let Err(error) = desktop::focus_game() {
         runtime().stop("게임 창에 연결하지 못했습니다.");
         return Err(error);
@@ -1547,20 +1672,21 @@ fn desktop_route_clear(place: usize) -> Result<(), String> {
         state.macro_settings = old;
         return Err(error);
     }
+    state.routes_version += 1;
     Ok(())
 }
 #[tauri::command]
 async fn desktop_pick_region() -> Result<Vec<f64>, String> {
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     return tauri::async_runtime::spawn_blocking(desktop::pick_region)
         .await
         .map_err(|e| e.to_string())?;
-    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
     Err("이 환경에서는 화면 영역 지정을 지원하지 않습니다.".into())
 }
 #[tauri::command]
 async fn desktop_snapshot(app: tauri::AppHandle) -> Result<tauri::ipc::Response, String> {
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     {
         let result = tauri::async_runtime::spawn_blocking(|| {
             desktop::focus_game()?;
@@ -1573,7 +1699,7 @@ async fn desktop_snapshot(app: tauri::AppHandle) -> Result<tauri::ipc::Response,
         }
         result?.map(tauri::ipc::Response::new)
     }
-    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
     {
         let _ = app;
         Err("이 환경에서는 게임 화면 연결을 지원하지 않습니다.".into())
@@ -1581,7 +1707,7 @@ async fn desktop_snapshot(app: tauri::AppHandle) -> Result<tauri::ipc::Response,
 }
 #[tauri::command]
 async fn desktop_open_game() -> Result<Status, String> {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     tauri::async_runtime::spawn_blocking(desktop::open_game)
         .await
         .map_err(|e| e.to_string())??;
@@ -1600,7 +1726,7 @@ async fn desktop_open_game() -> Result<Status, String> {
         .await
         .map_err(|e| e.to_string())??;
     }
-    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
     return Err("이 환경에서는 게임 실행을 지원하지 않습니다.".into());
     Ok(runtime().status())
 }
@@ -1645,7 +1771,11 @@ fn save_navigation(options: Options) -> Result<(), String> {
 
 #[tauri::command]
 fn desktop_navigation(setup: navigation::DesktopSetup) -> Result<(), String> {
-    if !cfg!(any(target_os = "windows", target_os = "linux")) {
+    if !cfg!(any(
+        target_os = "windows",
+        target_os = "linux",
+        target_os = "macos"
+    )) {
         return Err("Windows에서만 게임 입력을 사용할 수 있습니다.".into());
     }
     let mut state = runtime();
@@ -1661,11 +1791,15 @@ fn desktop_navigation(setup: navigation::DesktopSetup) -> Result<(), String> {
 
 #[tauri::command]
 fn desktop_task(task: Task) -> Result<(), String> {
-    if !cfg!(any(target_os = "windows", target_os = "linux")) {
+    if !cfg!(any(
+        target_os = "windows",
+        target_os = "linux",
+        target_os = "macos"
+    )) {
         return Err("Windows에서만 게임 입력을 사용할 수 있습니다.".into());
     }
     runtime().task(task).map_err(str::to_owned)?;
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     if let Err(error) = desktop::focus_game() {
         runtime().stop("게임 창에 연결하지 못했습니다.");
         return Err(error);
@@ -1680,7 +1814,11 @@ fn desktop_waypoint(
     measure: bool,
     from_base: bool,
 ) -> Result<(), String> {
-    if !cfg!(any(target_os = "windows", target_os = "linux")) {
+    if !cfg!(any(
+        target_os = "windows",
+        target_os = "linux",
+        target_os = "macos"
+    )) {
         return Err("Windows에서만 게임 입력을 사용할 수 있습니다.".into());
     }
     let mut state = runtime();
@@ -1707,17 +1845,17 @@ fn desktop_arrive() -> Result<(), String> {
 
 #[tauri::command]
 async fn desktop_pick() -> Result<vision::Point, String> {
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     return tauri::async_runtime::spawn_blocking(desktop::pick)
         .await
         .map_err(|e| e.to_string())?;
-    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
     Err("이 환경에서는 화면 위치 지정을 지원하지 않습니다.".into())
 }
 
 #[tauri::command]
 fn desktop_cancel_pick() {
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     desktop::cancel_pick();
 }
 
@@ -1840,7 +1978,12 @@ fn biome_transport(_app: tauri::AppHandle) -> Result<serde_json::Value, String> 
 
 #[tauri::command]
 fn online_status() -> serde_json::Value {
-    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "android"))]
+    #[cfg(any(
+        target_os = "windows",
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "android"
+    ))]
     online::start();
     serde_json::json!({"online": online::count(), "share": online::settings().share})
 }
@@ -1884,9 +2027,9 @@ pub fn run() {
                     state.settings_error = state.save(state.fishing.tuning).err();
                 }
             }
-            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
             biome::watch_desktop();
-            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
             desktop::start()?;
             #[cfg(target_os = "android")]
             android::remember_app(app.handle().clone());
@@ -1906,6 +2049,20 @@ pub fn run() {
             discord::discord_open_page,
             discord::discord_cancel,
             discord::discord_logout,
+            desktop_ui::desktop_diagnostic,
+            desktop_ui::desktop_release_notes,
+            desktop_ui::desktop_link,
+            mobile_items::mobile_item_settings,
+            mobile_items::save_mobile_items,
+            mobile_items::mobile_item_action,
+            mods::mods_list,
+            mods::mods_install,
+            mods::mods_remove,
+            mods::mods_store,
+            mods::mods_get,
+            desktop_ui::desktop_edit_place,
+            desktop_ui::desktop_places,
+            desktop_ui::desktop_play_test,
             desktop_return_private,
             control,
             macro_action,

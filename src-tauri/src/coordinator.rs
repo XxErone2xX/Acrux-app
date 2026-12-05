@@ -107,6 +107,7 @@ pub(crate) struct Coordinator {
     craft_at: f64,
     memory_at: f64,
     item_retry: f64,
+    mobile_pending: std::collections::BTreeSet<String>,
     item_last: BTreeMap<String, f64>,
     item_used: BTreeMap<String, u64>,
     last_biome: Option<(i64, String)>,
@@ -136,6 +137,7 @@ impl Default for Coordinator {
             craft_at: f64::NEG_INFINITY,
             memory_at: 0.,
             item_retry: 0.,
+            mobile_pending: Default::default(),
             item_last: BTreeMap::new(),
             item_used: BTreeMap::new(),
             last_biome: None,
@@ -209,6 +211,15 @@ impl Coordinator {
             return Err("실행할 기능을 켜 주세요.".into());
         }
         self.running = true;
+        self.mobile_pending.clear();
+        if let Some(list) = items::mobile_items(config) {
+            self.item_retry = 0.;
+            self.mobile_pending.extend(
+                list.into_iter()
+                    .filter(|it| it.trigger == "start")
+                    .map(|it| it.id),
+            );
+        }
         self.last_biome = biome::status().history.last().cloned();
         self.merchant_at = at - 15.;
         self.craft_at = at - 2.;
@@ -354,11 +365,18 @@ impl Coordinator {
         }
         let (feature, runner, hold, calibration) = match action {
             "mitem_test" => {
-                let keys = items::TIMED_ITEMS
-                    .iter()
-                    .filter(|(key, _, _)| config["mitem"][*key].as_bool().unwrap_or(true))
-                    .map(|(key, _, _)| (*key).to_owned())
-                    .collect::<Vec<_>>();
+                let keys = if let Some(list) = items::mobile_items(config) {
+                    list.into_iter()
+                        .filter(|it| it.on && !it.name.trim().is_empty())
+                        .map(|it| it.id)
+                        .collect()
+                } else {
+                    items::TIMED_ITEMS
+                        .iter()
+                        .filter(|(key, _, _)| config["mitem"][*key].as_bool().unwrap_or(true))
+                        .map(|(key, _, _)| (*key).to_owned())
+                        .collect::<Vec<_>>()
+                };
                 if keys.is_empty() {
                     return Err("사용할 아이템이 꺼져 있습니다.".into());
                 }
@@ -504,6 +522,23 @@ impl Coordinator {
         let occurrence = biome.history.last().cloned();
         let own = biome.watching && biome.owner == "ok";
         if occurrence != self.last_biome {
+            if let Some(list) = items::mobile_items(config) {
+                let name = biome.current.as_deref().unwrap_or("");
+                for it in list {
+                    if it.trigger == "biome" {
+                        self.mobile_pending.remove(&it.id);
+                        if biome.watching && it.biomes.iter().any(|n| n.eq_ignore_ascii_case(name))
+                        {
+                            self.mobile_pending.insert(it.id);
+                        }
+                    } else if it.trigger == "biomeChange"
+                        && self.last_biome.is_some()
+                        && biome.watching
+                    {
+                        self.mobile_pending.insert(it.id);
+                    }
+                }
+            }
             self.last_biome = occurrence.clone();
             if own && enabled(config, "mpop") {
                 if let Some((_, name)) = &occurrence {
@@ -610,20 +645,36 @@ impl Coordinator {
             return;
         }
         if enabled(config, "mitem") && at >= self.item_retry {
-            let keys = items::TIMED_ITEMS
-                .iter()
-                .filter(|(key, _, minutes)| {
-                    config["mitem"][*key].as_bool().unwrap_or(true)
-                        && self.item_last.get(*key).is_none_or(|last| {
-                            at - last
-                                >= finite(&config["mitem"][format!("{key}_min")])
-                                    .unwrap_or(*minutes)
-                                    .clamp(1., 240.)
-                                    * 60.
-                        })
-                })
-                .map(|(key, _, _)| (*key).to_owned())
-                .collect::<Vec<_>>();
+            let keys = if let Some(list) = items::mobile_items(config) {
+                list.into_iter()
+                    .filter(|it| {
+                        it.allowed(biome.current.as_deref())
+                            && if it.trigger == "every" {
+                                self.item_last
+                                    .get(&it.id)
+                                    .is_none_or(|last| at - last >= it.min * 60.)
+                            } else {
+                                self.mobile_pending.contains(&it.id)
+                            }
+                    })
+                    .map(|it| it.id)
+                    .collect()
+            } else {
+                items::TIMED_ITEMS
+                    .iter()
+                    .filter(|(key, _, minutes)| {
+                        config["mitem"][*key].as_bool().unwrap_or(true)
+                            && self.item_last.get(*key).is_none_or(|last| {
+                                at - last
+                                    >= finite(&config["mitem"][format!("{key}_min")])
+                                        .unwrap_or(*minutes)
+                                        .clamp(1., 240.)
+                                        * 60.
+                            })
+                    })
+                    .map(|(key, _, _)| (*key).to_owned())
+                    .collect::<Vec<_>>()
+            };
             if !keys.is_empty() {
                 match ItemUse::new(config, "mitem", None, &keys, false, at) {
                     Ok(job) => {
@@ -890,6 +941,7 @@ impl Coordinator {
         match &mut active.runner {
             Runner::Items(job) => {
                 for record in job.completed() {
+                    self.mobile_pending.remove(&record.key);
                     self.item_last.insert(record.key.clone(), record.at);
                     *self.item_used.entry(record.key.clone()).or_default() += 1;
                 }

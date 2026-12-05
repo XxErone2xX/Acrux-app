@@ -30,6 +30,7 @@ function desktop(options = {}) {
   }
   const invoke = async (name, payload) => {
     calls.push([name, structuredClone(payload)]);
+    if (name === 'mods_list') return { mods: [] };
     if (name === 'macro_settings') { if (options.configError) throw new Error(options.configError); return structuredClone(config); }
     if (name === 'save_macro_settings') {
       if (options.saveWait) await options.saveWait;
@@ -144,7 +145,7 @@ test('readonly snapshot uses actual RGBA and cannot send game input', async () =
 
 test('native save rejection restores failed form values while preserving a newer unrelated edit', async () => {
   const app = fs.readFileSync(path.join(__dirname, '../src/web/app.js'), 'utf8');
-  const fragment = app.slice(app.indexOf('async function sendSave()'), app.indexOf('// ---------------------------------------------------------------- 로그'));
+  const fragment = app.slice(app.indexOf('let saving = Promise.resolve()'), app.indexOf('// ---------------------------------------------------------------- 로그'));
   const renders = [], context = {
     window: { acruxDesktopApi() {} }, config: { mfish: { bite_max: 9999 }, mitem: { enabled: true } },
     pending: { mfish: { bite_max: 9999 } }, saveTimer: null, LOCAL_KEYS: ['mfish','mitem'],

@@ -875,18 +875,6 @@ fn click(
     let up = input.key(button, false);
     down && held && up
 }
-fn snapshot_frame(bytes: &[u8]) -> Option<Frame<'_>> {
-    let width = u32::from_le_bytes(bytes.get(..4)?.try_into().ok()?) as usize;
-    let height = u32::from_le_bytes(bytes.get(4..8)?.try_into().ok()?) as usize;
-    Frame::new(
-        bytes.get(8..)?,
-        width,
-        height,
-        width.checked_mul(4)?,
-        4,
-        false,
-    )
-}
 
 fn worker() {
     let desktop = match Desktop::new() {
@@ -1005,7 +993,7 @@ fn worker() {
                 if capture {
                     match desktop.capture(target) {
                         Ok(bytes) => {
-                            if let Some(frame) = snapshot_frame(&bytes) {
+                            if let Some(frame) = Frame::from_snapshot(&bytes) {
                                 let (command, command_generation) = {
                                     let command = crate::desktop_frame(&frame);
                                     (command, runtime().generation)

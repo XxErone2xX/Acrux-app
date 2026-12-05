@@ -12,6 +12,34 @@ use std::{collections::HashMap, sync::OnceLock};
 use unicode_normalization::UnicodeNormalization;
 
 pub(crate) const POP_BIOMES: &[&str] = &["CYBERSPACE", "GLITCHED", "DREAMSPACE"];
+#[derive(serde::Deserialize, serde::Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MobileItem {
+    pub id: String,
+    pub name: String,
+    pub on: bool,
+    pub amount: u64,
+    pub trigger: String,
+    pub min: f64,
+    pub biomes: Vec<String>,
+    pub only: Vec<String>,
+    pub not: Vec<String>,
+}
+impl MobileItem {
+    pub fn allowed(&self, biome: Option<&str>) -> bool {
+        let matches = |names: &[String]| {
+            biome.is_some_and(|b| names.iter().any(|n| n.eq_ignore_ascii_case(b)))
+        };
+        self.on
+            && !self.name.trim().is_empty()
+            && (self.only.is_empty() || matches(&self.only))
+            && !matches(&self.not)
+    }
+}
+pub(crate) fn mobile_items(config: &Value) -> Option<Vec<MobileItem>> {
+    serde_json::from_value(config["mitem"]["mobileItems"].clone()).ok()
+}
+
 pub(crate) const BLOOD_BIOMES: &[&str] = &["PUMPKINMOON", "GRAVEYARD"];
 pub(crate) const TIMED_ITEMS: &[(&str, &str, f64)] = &[
     ("strange", "Strange Controller", 10.5),
@@ -154,9 +182,22 @@ impl ItemUse {
         let cfg = &config[feature];
         let (items, one, dry) = match feature {
             "mitem" => {
+                let mobile = mobile_items(config);
                 let items: Vec<_> = keys
                     .iter()
                     .map(|key| {
+                        if let Some(list) = &mobile {
+                            let item = list
+                                .iter()
+                                .find(|it| it.id == *key)
+                                .ok_or("사용할 아이템을 확인하세요.")?;
+                            return Ok(Item {
+                                key: key.clone(),
+                                name: item.name.clone(),
+                                amount: Some(item.amount),
+                                min_have: 1,
+                            });
+                        }
                         let (_, name, _) = TIMED_ITEMS
                             .iter()
                             .find(|(k, _, _)| k == key)
@@ -630,7 +671,7 @@ fn item_amount(value: &Value) -> Option<u64> {
     }
 }
 
-fn read_point(value: &Value) -> Option<Point> {
+pub(crate) fn read_point(value: &Value) -> Option<Point> {
     let a = value.as_array()?;
     if a.len() != 2 {
         return None;
@@ -640,7 +681,7 @@ fn read_point(value: &Value) -> Option<Point> {
     ((0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y)).then_some(Point(x, y))
 }
 
-fn read_rect(value: &Value) -> Option<Rect> {
+pub(crate) fn read_rect(value: &Value) -> Option<Rect> {
     let a = value.as_array()?;
     if a.len() != 4 {
         return None;
@@ -700,7 +741,7 @@ fn clean_name(name: &str) -> String {
         .join(" ")
 }
 
-fn parse_ocr(text: &str) -> (String, Option<u64>) {
+pub(crate) fn parse_ocr(text: &str) -> (String, Option<u64>) {
     static COUNT: OnceLock<Regex> = OnceLock::new();
     static LOOSE: OnceLock<Regex> = OnceLock::new();
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");

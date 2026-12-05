@@ -178,7 +178,7 @@ mod tests {
             1, 2, 3, 0, 4, 5, 6, 0, 0, 0, 0, 0, 7, 8, 9, 0, 10, 11, 12, 0, 0, 0, 0, 0,
         ];
         let data = rgba(&bytes, wl_shm::Format::Xrgb8888, (2, 2, 12), true).unwrap();
-        let frame = super::super::snapshot_frame(&data).unwrap();
+        let frame = crate::vision::Frame::from_snapshot(&data).unwrap();
         assert_eq!((frame.width, frame.height), (2, 2));
         assert_eq!(frame.pixel(0, 0), [9, 8, 7]);
         assert_eq!(frame.pixel(1, 1), [6, 5, 4]);

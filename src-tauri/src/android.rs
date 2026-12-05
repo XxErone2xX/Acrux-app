@@ -31,6 +31,8 @@ pub fn setup(
         "accessibility" => "accessibility",
         "capture" => "capture",
         "stopCapture" => "stopCapture",
+        "serverMenu" => "serverMenu",
+        "itemMenu" => "itemMenu",
         "overlay" => "overlay",
         "appInfo" => "appInfo",
         "donate" => "donate",
@@ -60,6 +62,11 @@ pub fn remember_app(app: tauri::AppHandle) {
 }
 
 pub struct Foreground(Option<String>);
+impl Foreground {
+    pub fn stay_in_game(&mut self) {
+        self.0 = None;
+    }
+}
 impl Drop for Foreground {
     fn drop(&mut self) {
         let Some(package) = self.0.take() else { return };
@@ -132,7 +139,7 @@ extern "system" fn Java_com_acrux_next_Native_gestureAck(
     ok: jboolean,
 ) {
     let mut state = runtime();
-    if state.generation == generation && state.coordinator.screen_job() {
+    if state.generation == generation && state.coordinator.has_job() {
         state.input_ack(ok != 0, crate::now());
     }
 }
@@ -365,9 +372,7 @@ extern "system" fn Java_com_acrux_next_Native_frame(
     frame.set_debug_mask(debug_mask != 0);
     let (screen, check, sale_region, generation) = {
         let mut state = runtime();
-        let command = state
-            .coordinator
-            .screen_job()
+        let command = (state.coordinator.has_job() || state.coordinator.running)
             .then(|| state.headless_navigation((frame.width, frame.height)))
             .flatten();
         if let Some(input) = command {
@@ -453,9 +458,10 @@ extern "system" fn Java_com_acrux_next_Native_frame(
     };
     let [w, h] = [frame.width as f64, frame.height as f64];
     let mut values = match input {
-        GameInput::Text { .. } => {
-            runtime().stop("안드로이드 텍스트 입력은 아직 지원하지 않습니다.");
-            return std::ptr::null_mut();
+        GameInput::Text { text, submit } => {
+            let mut packet = vec![5, i32::from(submit)];
+            packet.extend(text.encode_utf16().map(i32::from));
+            packet
         }
         GameInput::Tap(tap) => vec![
             0,

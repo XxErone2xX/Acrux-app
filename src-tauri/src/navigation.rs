@@ -35,6 +35,8 @@ pub struct Options {
     pub use_sell: bool,
     pub(crate) reset_wait: f64,
     wa: f64,
+    vip: bool,
+    wa_vip: f64,
     a: f64,
     aw: f64,
     pause: f64,
@@ -53,6 +55,8 @@ impl Default for Options {
             use_sell: false,
             reset_wait: 3.5,
             wa: 3.5,
+            vip: false,
+            wa_vip: 2.5,
             a: 3.0,
             aw: 2.0,
             pause: 0.5,
@@ -68,7 +72,7 @@ impl Default for Options {
 
 impl Options {
     pub fn validate(self) -> Result<Self, &'static str> {
-        let walks = [self.wa, self.a, self.aw, self.d];
+        let walks = [self.wa, self.wa_vip, self.a, self.aw, self.d];
         if !(0.5..=30.0).contains(&self.reset_wait)
             || walks.iter().any(|time| !(0.0..=30.0).contains(time))
             || !(0.0..=10.0).contains(&self.pause)
@@ -231,6 +235,14 @@ impl Navigation {
                 "talk_btn",
                 "game_menu",
                 "private_server_commands",
+                "inventory_pos",
+                "items_pos",
+                "search_pos",
+                "item_pos",
+                "amount_pos",
+                "use_pos",
+                "item_ocr_a",
+                "item_ocr_b",
                 "ps_menu_close",
                 "ps_panel_close",
             ]
@@ -316,7 +328,15 @@ impl Navigation {
         let mut time = 0.0;
         let mut held = false;
         for (x, y, seconds) in [
-            (-1.0, -1.0, self.options.wa),
+            (
+                -1.0,
+                -1.0,
+                if self.options.vip {
+                    self.options.wa_vip
+                } else {
+                    self.options.wa
+                },
+            ),
             (-1.0, 0.0, self.options.a),
             (-1.0, -1.0, self.options.aw),
             (0.0, 0.0, self.options.pause),

@@ -60,6 +60,7 @@ const tuningKeys = {
 function applyStatus(s: Status) {
   config.macro_on = s.macroRunning === true;
   if (!pendingConfigSaves) desiredMacro = config.macro_on;
+  routeVersion = s.routesVersion ?? routeVersion;
   const positions = s.positions;
   if (positions) Object.assign(config.mfish, {
     panel_region: positions.panel,
@@ -165,7 +166,7 @@ async function waypoint(payload: Bag, measure: boolean) {
     if (current !== point) return { error: "지점 목록이 바뀌었습니다. 다시 지정하세요." };
     const move = structuredClone(config.move);
     move.places[i].points[j] = { ...point, pos, time: null };
-    const applied = await setConfig({ move });
+    const applied = await setConfig({ move }, routeVersion);
     if ("error" in applied) return applied;
     return { move: structuredClone(config.move) };
   } finally {
@@ -173,7 +174,7 @@ async function waypoint(payload: Bag, measure: boolean) {
   }
 }
 
-async function setConfig(patch: Bag) {
+async function setConfig(patch: Bag, editPlaces?: number) {
   if (!patch || typeof patch !== "object" || Array.isArray(patch)) return { ...saved(), error: "저장할 설정을 확인하세요." };
   if ("macro_on" in patch) desiredMacro = patch.macro_on === true;
   const revision = ++macroRevision;
@@ -187,11 +188,12 @@ async function setConfig(patch: Bag) {
   pendingConfigSaves++;
   const save = configSaves.then(async () => {
     await loadNativeConfig();
-    const next = normalize({ ...structuredClone(config), ...structuredClone(patch) });
+    const next = normalize({ ...structuredClone(config), ...structuredClone(patch),
+      move: { ...config.move, ...(patch.move as Partial<Movement> | undefined) } });
     const current = await status();
     if (current.phase !== "idle" || current.macroRunning) await macroAction("stop");
     // Native validation, profile persistence and engine tuning form one transaction.
-    const native = await invoke<Config>("save_macro_settings", { config: next });
+    const native = await invoke<Config>("save_macro_settings", { config: next, editPlaces });
     Object.assign(config, normalize(native));
     if (revision === macroRevision && desiredMacro) {
       await syncMacro(revision);
@@ -325,13 +327,34 @@ function addConnectionRow() {
   section.insertBefore(card, section.querySelector(".mpos-cards"));
 }
 
-const lastMessages = new Map<string, string>();
-let seq = 0;
+let routeVersion = 0;
+let notes: { at: number; value: Bag } | undefined;
+async function readPlaces() {
+  const r = await invoke<{ move: Movement; routes_version: number }>("desktop_places");
+  if (r.routes_version >= routeVersion) { routeVersion = r.routes_version; config.move = r.move; }
+  return r;
+}
 const openedAt = Date.now() / 1000;
 function statusLabel(s: Status) {
   if (s.settingsError) return ["error", s.settingsError];
   return s.macroRunning || s.phase !== "idle" ? ["flux", s.message || "실행 중"] : stopped;
 }
+async function installSelectedMod(): Promise<Bag> {
+  const input = document.createElement("input");
+  input.type = "file"; input.accept = ".acxm,.zip"; input.hidden = true;
+  document.body.append(input);
+  try {
+    const file = await new Promise<File | undefined>((resolve, reject) => {
+      input.addEventListener("change", () => resolve(input.files?.[0]), { once: true });
+      input.addEventListener("cancel", () => resolve(undefined), { once: true });
+      try { input.click(); } catch (error) { reject(error); }
+    });
+    if (!file) return { cancel: true };
+    if (file.size > 6 * 1024 * 1024) throw new Error("모드 파일이 너무 큽니다.");
+    return await invoke<Bag>("mods_install", new Uint8Array(await file.arrayBuffer()));
+  } finally { input.remove(); }
+}
+
 async function desktopApi(name: string, payload: Bag) {
   try { return await request(name, payload); }
   catch (error) { return { error: error instanceof Error ? error.message : String(error) }; }
@@ -342,39 +365,33 @@ async function request(name: string, payload: Bag) {
     case "state": {
       const failures: string[] = [];
       try { await loadNativeConfig(); } catch (error) { failures.push(String(error)); }
-      const [current, biome, online] = await Promise.allSettled([status(), biomeStatus(), invoke<{ share: boolean }>("online_status")]);
+      const [current, biome, online, mods] = await Promise.allSettled([status(), biomeStatus(), invoke<{ share: boolean }>("online_status"), invoke<{ mods: Bag[] }>("mods_list")]);
+      if (mods.status === "rejected") failures.push(String(mods.reason));
       if (current.status === "fulfilled") { applyStatus(current.value); updateConnection(current.value); }
       else failures.push(String(current.reason));
       if (biome.status === "rejected") failures.push(String(biome.reason));
       if (online.status === "fulfilled") config.online_share = online.value.share;
       else failures.push(String(online.reason));
       if (failures.length) reportError(failures.join(" · "));
-      return { ...saved(), version: current.status === "fulfilled" ? current.value.version : "개발 버전", status: current.status === "fulfilled" ? statusLabel(current.value) : stopped, armed: false, mods: [] };
+      return { ...saved(), version: current.status === "fulfilled" ? current.value.version : "개발 버전", status: current.status === "fulfilled" ? statusLabel(current.value) : stopped, armed: false, mods: mods.status === "fulfilled" ? mods.value.mods : [] };
     }
     case "poll": {
-      const s = await status();
+      const s = await status(Math.max(0, Math.trunc(Number(payload.since) || 0)));
       const [biome, online] = await Promise.allSettled([biomeStatus(), invoke<{ online: number | null }>("online_status")]);
       updateConnection(s);
       applyStatus(s);
       if (measuring && s.measuredSeconds !== null) {
         const move = structuredClone(config.move), point = move.places[measuring.place]?.points[measuring.point];
-        if (point) { point.time = Math.round(s.measuredSeconds * 100) / 100; await setConfig({ move }); }
+        if (point) { point.time = Math.round(s.measuredSeconds * 100) / 100; await setConfig({ move }, routeVersion); }
         measuring = undefined;
       }
       if (s.phase === "idle") measuring = undefined;
       const move = {
         running: s.phase === "moving" || s.phase === "selling",
-        msg: s.message,
+        msg: s.message, routes_version: s.routesVersion,
         measuring: measuring && s.measuringElapsed !== null ? { ...measuring, since: Date.now() / 1000 - s.measuringElapsed } : null,
         recording: s.recording ? { place: s.recording.place, since: Date.now() / 1000 - s.recording.elapsed } : null,
       };
-      const logs: { seq: number; time: number; msg: string; color: string }[] = [];
-      const messages = { engine: { msg: s.message, error: s.settingsError }, ...s.featureStatuses };
-      for (const [channel, value] of Object.entries(messages)) {
-        const message = value.error || value.msg;
-        if (message && lastMessages.get(channel) !== message) logs.push({ seq: ++seq, time: Date.now() / 1000, msg: message, color: value.error ? "r" : "d" });
-        lastMessages.set(channel, message || "");
-      }
       const stats = (value: Status["stats"]) => ({ fish_success: value.success, fish_junk: value.junk, fish_fail: value.fail, fish_full: value.full });
       const bio = biome.status === "fulfilled" ? biome.value : undefined;
       return {
@@ -383,8 +400,9 @@ async function request(name: string, payload: Bag) {
           job: bio.job, safe: bio.safe, safe_left: bio.safeLeft, held: bio.held,
         } : null,
         online: online.status === "fulfilled" ? online.value.online : null, online_on: online.status === "fulfilled",
-        seq, logs, status: statusLabel(s),
+        seq: s.logSeq, logs: s.logs ?? [], status: statusLabel(s),
         roblox: s.gameAvailable, macro_on: s.macroRunning, move,
+        play: { running: s.returning, msg: s.message },
         ret: { running: s.returning, msg: s.message },
         ...s.featureStatuses,
         mfish: { ...s.featureStatuses?.mfish, stats: s.stats },
@@ -472,9 +490,15 @@ async function request(name: string, payload: Bag) {
     case "move_test":
       return waypoint(payload, true);
     case "move_get":
-      await configSaves; await loadNativeConfig();
-      Object.assign(config, normalize(await invoke("macro_settings"))); persist();
-      return { move: structuredClone(config.move) };
+      await configSaves; return readPlaces();
+    case "move_edit_place": {
+      await configSaves;
+      const r = await invoke<{ move: Movement; routes_version: number; error?: string }>("desktop_edit_place", {
+        action: payload.action, feat: payload.feat, place: payload.place, name: payload.name, version: payload.routes_version,
+      });
+      if (r.routes_version >= routeVersion) { routeVersion = r.routes_version; config.move = r.move; }
+      return r;
+    }
     case "move_arrive":
       await invoke("desktop_arrive");
       return { ok: true };
@@ -514,8 +538,43 @@ async function request(name: string, payload: Bag) {
       if ("error" in applied) return applied;
       return { [feat]: structuredClone(config[feat]), pos };
     }
-    case "mfish_check":
-      return (await status()).calibrated ? { bar: "보정됨" } : { error: "자동 보정을 먼저 실행하세요." };
+    case "mods_list": return invoke<Bag>("mods_list");
+    case "mods_store": return invoke<Bag>("mods_store", { page: Number(payload.page) || 1, q: String(payload.q ?? "") });
+    case "mods_install": return installSelectedMod();
+    case "mods_remove": return invoke<Bag>("mods_remove", { id: payload.id });
+    case "mods_get": return invoke<Bag>("mods_get", { id: payload.id, modId: payload.mod_id });
+    case "mods_toggle": {
+      const id = String(payload.id);
+      if (!/^[a-z][a-z0-9_]{1,30}$/.test(id)) return { error: "모드 ID를 확인하세요." };
+      await configSaves; await loadNativeConfig();
+      const flags = (config.mods ?? {}) as Bag;
+      const result = await setConfig({ mods: { ...flags, [id]: { enabled: payload.on === true } } });
+      return "error" in result ? result : invoke<Bag>("mods_list");
+    }
+    case "mfish_check": case "mpop_ocr_test": case "ocr_info":
+      return invoke<Bag>("desktop_diagnostic", { kind: name });
+    case "mpop_default": {
+      const biome = String(payload.biome).toUpperCase();
+      const templates: Bag = defaults.mpop.templates;
+      if (!Object.hasOwn(templates, biome)) return { error: "알 수 없는 바이옴입니다." };
+      const template = structuredClone(templates[biome]);
+      const group = config.mpop as Bag;
+      const applied = await setConfig({ mpop: { ...group, templates: { ...(group.templates as Bag), [biome]: template } } });
+      return "error" in applied ? applied : { template };
+    }
+    case "open_web": case "open_mod_post": case "open_folder": case "mods_folder": case "restart": case "ret_join":
+      await invoke("desktop_link", {
+        site: name === "open_web" ? payload.site : ({open_mod_post:"post",open_folder:"folder",mods_folder:"mods",restart:"restart",ret_join:"join"} as Record<string,string>)[name], id: payload.id,
+      });
+      return { ok: true };
+    case "changelog":
+      if (!notes || payload.refresh || Date.now() - notes.at >= 600_000)
+        notes = { value: await invoke<Bag>("desktop_release_notes"), at: Date.now() };
+      return notes.value;
+    case "play_test":
+      await configSaves; await invoke("desktop_play_test"); return { ok: true };
+    case "play_stop":
+      applyStatus(await control("stop")); return { ok: true };
     default: {
       const error = "아직 이식되지 않은 기능입니다.";
       reportError(error);

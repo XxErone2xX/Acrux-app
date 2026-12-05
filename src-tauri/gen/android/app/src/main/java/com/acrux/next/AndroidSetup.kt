@@ -94,6 +94,25 @@ class AndroidSetup(private val activity: Activity) : Plugin(activity) {
     }
 
     @Command
+    fun serverMenu(invoke: Invoke) = openGameMenu(invoke, "서버 체크")
+
+    @Command
+    fun itemMenu(invoke: Invoke) = openGameMenu(invoke, "아이템 사용")
+
+    private fun openGameMenu(invoke: Invoke, menu: String) {
+        val service = TapService.current ?: return invoke.reject("접근성 권한을 켜 주세요.")
+        val game = activity.packageManager.getLaunchIntentForPackage("com.roblox.client")
+            ?: return invoke.reject("Roblox를 찾지 못했습니다.")
+        activity.runOnUiThread {
+            try {
+                service.startActivity(game.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                service.requestMenu(menu)
+                invoke.resolve()
+            } catch (error: RuntimeException) { invoke.reject(error.toString()) }
+        }
+    }
+
+    @Command
     fun bringGameForward(invoke: Invoke) {
         val tapper = TapService.current ?: return invoke.reject("접근성 권한이 필요합니다.")
         val previous = tapper.foregroundPackage

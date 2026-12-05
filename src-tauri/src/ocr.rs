@@ -182,7 +182,34 @@ fn read_crop(frame: &Frame<'_>, crop: Crop) -> Result<Vec<Word>, String> {
     {
         windows_ocr::read(frame, crop)
     }
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    #[cfg(target_os = "macos")]
+    {
+        use std::ffi::{c_char, CStr};
+        extern "C" {
+            fn acrux_read_text(rgba: *const u8, w: usize, h: usize) -> *mut c_char;
+            fn acrux_free(text: *mut c_char);
+        }
+        let rgba: Vec<_> = crop
+            .pixels(frame)
+            .flat_map(|[r, g, b]| [r, g, b, 255])
+            .collect();
+        let text = unsafe { acrux_read_text(rgba.as_ptr(), crop.output_width, crop.output_height) };
+        if text.is_null() {
+            return Err("Apple Vision이 화면 글자를 읽지 못했습니다.".into());
+        }
+        let lines = serde_json::from_slice::<Vec<(String, f64, f64, f64, f64)>>(
+            unsafe { CStr::from_ptr(text) }.to_bytes(),
+        );
+        unsafe {
+            acrux_free(text);
+        }
+        return Ok(lines
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .filter_map(|(text, x, y, w, h)| crop.word(&text, [x, y, w, h]))
+            .collect());
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         let _ = crop;
         Err("이 환경에는 OCR 엔진이 연결되지 않았습니다.".into())

@@ -120,7 +120,103 @@
     "enabled": false,
     "start_delay": 1.0,
     "close_inventory": true,
-    "templates": {},
+    "templates": {
+      "GLITCHED": {
+        "mode": "all",
+        "items": [
+          {
+            "name": "Warp Potion",
+            "amount": 1,
+            "min_have": 1
+          },
+          {
+            "name": "Oblivion Potion",
+            "amount": "ALL",
+            "min_have": 1
+          },
+          {
+            "name": "Godlike Potion",
+            "amount": "ALL",
+            "min_have": 1
+          },
+          {
+            "name": "Heavenly Potion",
+            "amount": "ALL",
+            "min_have": 1
+          },
+          {
+            "name": "Potion of Bound",
+            "amount": "ALL",
+            "min_have": 1
+          },
+          {
+            "name": "Popping Potion",
+            "amount": "ALL",
+            "min_have": 1
+          }
+        ]
+      },
+      "DREAMSPACE": {
+        "mode": "all",
+        "items": [
+          {
+            "name": "Warp Potion",
+            "amount": 1,
+            "min_have": 1
+          },
+          {
+            "name": "Oblivion Potion",
+            "amount": "ALL",
+            "min_have": 1
+          },
+          {
+            "name": "Godlike Potion",
+            "amount": "ALL",
+            "min_have": 1
+          },
+          {
+            "name": "Heavenly Potion",
+            "amount": "ALL",
+            "min_have": 1
+          },
+          {
+            "name": "Potion of Bound",
+            "amount": "ALL",
+            "min_have": 1
+          },
+          {
+            "name": "Popping Potion",
+            "amount": "ALL",
+            "min_have": 1
+          }
+        ]
+      },
+      "CYBERSPACE": {
+        "mode": "one",
+        "items": [
+          {
+            "name": "Warp Potion",
+            "amount": 5,
+            "min_have": 5
+          },
+          {
+            "name": "Transcendent Potion",
+            "amount": 1,
+            "min_have": 1
+          },
+          {
+            "name": "Tidal Shifter Potion",
+            "amount": 1,
+            "min_have": 2
+          },
+          {
+            "name": "Warp Potion",
+            "amount": "ALL",
+            "min_have": 1
+          }
+        ]
+      }
+    },
     "biomes_on": {}
   },
   "mblood": {

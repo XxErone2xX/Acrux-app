@@ -36,7 +36,7 @@ class Overlay(private val service: TapService) {
     private var run: TextView? = null
     private var lang = ""
     private val dictionary = mutableMapOf<String, String>()
-    private val categories = listOf("낚시", "조이스틱", "기준 장소", "길", "판매", "서버 체크")
+    private val categories = listOf("낚시", "조이스틱", "기준 장소", "길", "판매", "서버 체크", "아이템 사용")
     private val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -201,6 +201,8 @@ class Overlay(private val service: TapService) {
         showMenu(prefs.getInt("category", 0).coerceIn(categories.indices))
     }
 
+    fun showRequestedMenu(name: String) = showMenu(categories.indexOf(name).coerceAtLeast(0))
+
     private fun showMenu(category: Int) {
         val view = panel ?: return
         menu?.let { view.removeView(it) }
@@ -287,6 +289,13 @@ class Overlay(private val service: TapService) {
                 SELL.drop(2).forEach { (key, label) -> position(key, label) }
                 heading("테스트")
                 item("판매 한 번 해 보기") { task("sell") }
+            }
+            6 -> {
+                heading("아이템 사용")
+                listOf("inventory_pos" to "Inventory 버튼", "items_pos" to "Items 버튼",
+                    "search_pos" to "Search 버튼", "item_pos" to "아이템 칸", "amount_pos" to "수량 입력칸",
+                    "use_pos" to "Use 버튼", "item_ocr_a" to "이름 읽는 칸 왼쪽 위", "item_ocr_b" to "이름 읽는 칸 오른쪽 아래")
+                    .forEach { (key, label) -> position(key, label) }
             }
             5 -> {
                 heading("재설정 버튼")

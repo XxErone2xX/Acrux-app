@@ -612,7 +612,7 @@ pub fn test() -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(any(target_os = "windows", target_os = "linux"))]
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 fn log_directories() -> Vec<std::path::PathBuf> {
     use std::path::PathBuf;
     #[cfg(target_os = "windows")]
@@ -620,6 +620,14 @@ fn log_directories() -> Vec<std::path::PathBuf> {
         std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .map(|path| path.join("Roblox/logs"))
+            .into_iter()
+            .collect()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .map(|p| p.join("Library/Logs/Roblox"))
             .into_iter()
             .collect()
     }
@@ -640,7 +648,7 @@ fn log_directories() -> Vec<std::path::PathBuf> {
     }
 }
 
-#[cfg(any(target_os = "windows", target_os = "linux"))]
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 pub(crate) fn latest_desktop_log() -> Option<std::path::PathBuf> {
     use std::fs;
     log_directories()
@@ -659,7 +667,7 @@ pub(crate) fn latest_desktop_log() -> Option<std::path::PathBuf> {
         .map(|entry| entry.path())
 }
 
-#[cfg(any(target_os = "windows", target_os = "linux"))]
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 pub fn watch_desktop() {
     std::thread::spawn(|| {
         use std::{

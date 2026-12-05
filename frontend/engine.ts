@@ -33,6 +33,9 @@ export interface FeatureStatus {
 export interface Status {
   platform: string;
   generation: number;
+  routesVersion: number;
+  logSeq: number;
+  logs?: { seq: number; time: number; msg: string; color: string }[];
   version: string;
   captureReady: boolean;
   inputReady: boolean;
@@ -54,7 +57,7 @@ export interface Status {
   measuredSeconds: number | null;
 }
 
-export const status = () => invoke<Status>("status");
+export const status = (since?: number) => invoke<Status>("status", { since });
 export const control = (action: Action, generation?: number) => invoke<Status>("control", { action, generation });
 export const macroAction = (action: string, payload: Record<string, unknown> = {}, generation?: number) => invoke<Status>("macro_action", { action, payload, generation });
 export const saveTuning = (tuning: Tuning) => invoke<Status>("save_tuning", { tuning });
