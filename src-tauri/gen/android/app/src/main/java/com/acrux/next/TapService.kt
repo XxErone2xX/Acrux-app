@@ -91,7 +91,7 @@ class TapService : AccessibilityService() {
         serverMenuUntil = android.os.SystemClock.elapsedRealtime() + 15000L
         updateWindow()
     }
-    private var generation = 0
+    @Volatile private var generation = 0
     private val update = object : Runnable {
         override fun run() {
             if (!Native.active()) { routes.stop(); Quiet.off(this@TapService) }
@@ -188,7 +188,7 @@ class TapService : AccessibilityService() {
             }
             if (packet[0] == 5) {
                 val value = String(CharArray(packet.size - 3) { packet[it + 2].toChar() })
-                if (writeGameField(value, packet[1] != 0)) finished() else rejected()
+                writeGameField(value, packet[1] != 0, generation, android.os.SystemClock.uptimeMillis() + 1200)
                 return@post
             }
             val coordinatesEnd = if (packet[0] == 4) 8 else packet.lastIndex
@@ -213,18 +213,60 @@ class TapService : AccessibilityService() {
         }
     }
 
+    private fun currentInput(token: Int) =
+        current === this && gameVisible && token == generation && Native.inputCurrent(token)
+
     @Suppress("DEPRECATION")
-    private fun writeGameField(value: String, submit: Boolean): Boolean {
-        val node = findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
-        try {
-            if (!node.isEditable || node.packageName?.toString() != GAME_PACKAGE || !gameVisible) return false
-            val args = android.os.Bundle().apply {
-                putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+    private fun writeGameField(value: String, submit: Boolean, token: Int, deadline: Long) {
+        if (token != generation || !gesturePending) return
+        if (!currentInput(token)) { rejected(); return }
+        val node = findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT)
+        var changed = false
+        var entered = false
+        if (node != null) try {
+            if (node.packageName?.toString() == GAME_PACKAGE && node.isEditable) {
+                val args = android.os.Bundle().apply {
+                    putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+                }
+                changed = node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                if (changed && submit && android.os.Build.VERSION.SDK_INT >= 30) {
+                    entered = node.performAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+                }
             }
-            if (!node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return false
-            return !submit || android.os.Build.VERSION.SDK_INT >= 30
-                && node.performAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
         } finally { node.recycle() }
+        if (changed && (!submit || entered)) { finished(); return }
+        if (!changed && android.os.SystemClock.uptimeMillis() < deadline) {
+            main.postDelayed({ writeGameField(value, submit, token, deadline) }, 100)
+            return
+        }
+        if (!Adb.connected) {
+            // Android 8–10 can fill the field but has no accessibility IME Enter action.
+            if (changed) { Native.platformLog("입력값을 설정했습니다. 다음 화면에서 확인합니다.", 'd'); finished() }
+            else rejected()
+            return
+        }
+        // Roblox item names and quantities. Only form fixed input commands for this foreground game.
+        if (!changed && !value.matches(Regex("[A-Za-z0-9 ._-]{1,80}"))) { rejected(); return }
+        Thread({
+            val ok = try {
+                fun input(command: String) {
+                    check(currentInput(token))
+                    Adb.shell(this, command, 2500) {}
+                }
+                if (!changed) {
+                    input("input keyevent 123")
+                    input("input keyevent " + List(80) { "67" }.joinToString(" "))
+                    input("input text '" + value.replace(" ", "%s") + "'")
+                }
+                if (submit) input("input keyevent 66")
+                true
+            } catch (error: Exception) { false }
+            main.post {
+                if (token == generation && gesturePending) {
+                    if (ok && currentInput(token)) finished() else rejected()
+                }
+            }
+        }, "acrux-item-input").start()
     }
 
     fun debugVisible() = ::overlay.isInitialized && overlay.debugVisible()

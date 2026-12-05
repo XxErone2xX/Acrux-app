@@ -21,6 +21,7 @@ class MainActivity : TauriActivity() {
     }
 
     override fun onWebViewCreate(webView: WebView) {
+        guideView = java.lang.ref.WeakReference(webView)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 webView.evaluateJavascript("window.acruxMobileBack?.() === true") { handled ->
@@ -52,7 +53,12 @@ class MainActivity : TauriActivity() {
         }
     }
 
-    private companion object {
-        const val CAPTURE_REQUEST = 417
+    companion object {
+        private var guideView: java.lang.ref.WeakReference<WebView>? = null
+        fun guideIndex(id: String, index: Int) {
+            val detail = org.json.JSONObject().put("id", id).put("index", index)
+            guideView?.get()?.evaluateJavascript("window.dispatchEvent(new CustomEvent('acrux-guide-index',{detail:$detail}))", null)
+        }
+        private const val CAPTURE_REQUEST = 417
     }
 }

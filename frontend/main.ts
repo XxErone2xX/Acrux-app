@@ -9,8 +9,8 @@ import { biomeStatus, saveBiome, defaultBiome, type BiomeStatus } from "./biome"
 type Language = "ko" | "en" | "ja";
 type Page = "home" | "move" | "bot" | "items" | "fish" | "biome" | "log" | "settings";
 type Overlay = { visible: boolean; hideOnApp: boolean; alpha: number; debug: boolean; lang: Language };
-type Setup = "updateApp" | "itemMenu" | "serverMenu" | "biome" | "accessibility" | "capture" | "stopCapture" | "appInfo" | "donate" | "overlay";
-type Reset = "calibration" | "session" | "total" | "log";
+type Setup = "guide" | "updateApp" | "itemMenu" | "serverMenu" | "biome" | "accessibility" | "capture" | "stopCapture" | "appInfo" | "donate" | "overlay";
+type Reset = "reel" | "calibration" | "session" | "total" | "log";
 type GuideId = "ready" | "fish" | "move" | "sell";
 
 const translations = new Map<string, string[]>();
@@ -153,7 +153,8 @@ function fishing() {
     numberInput("입질 최대 대기 (초)", "넘으면 Exit 후 다시 던짐 · 기본 60", "biteSeconds", cfg?.biteSeconds ?? 60, 5, 600)
     + numberInput("누르는 시간 (ms)", "릴링 때 한 번 누르는 시간 · 기본 30", "clickMs", cfg?.clickMs ?? 30, 5, 200)
     + toggle("릴링 때 미니게임 창 위쪽을 누름", 'data-tuning="tapAbove"', cfg?.tapAbove ?? true)
-    + text("모바일은 미니게임 창 바로 아래가 Roll 버튼이라 위쪽 빈 화면 (캐릭터 쪽) 을 누름 · 끄면 창 아래를 누름", 12)) + move();
+    + text("모바일은 미니게임 창 바로 아래가 Roll 버튼이라 위쪽 빈 화면 (캐릭터 쪽) 을 누름 · 끄면 창 아래를 누름", 12)
+    + row("릴링 측정값", "터치가 화면에 보이기까지 걸리는 시간 · 미니게임 속도를 낚시할 때마다 자동으로 재서 맞춤", button("초기화", "reset:reel"), "reel-measurement")) + move();
 }
 
 const baseFields: [keyof NavigationOptions, string, string, number, number, number][] = [
@@ -225,8 +226,7 @@ function botPage() {
 function move() {
   return card("movement", "이동 · 판매",
     text("시작하면 재설정 → 기준 장소 → 기록한 길로 낚시 장소 · 인벤토리가 가득 차면 판매 장소에서 팔고 돌아옴 · 전부 화면 터치 (조이스틱 · 탭) · 위치 · 길은 Acrux 창 ⚙ 에서", 12)
-    + toggle("시작할 때 낚시 장소로 이동", 'data-navigation="useMove"', nav.options.useMove)
-    + toggle("가득 차면 판매하러 가기", 'data-navigation="useSell"', nav.options.useSell))
+    + text("자동 낚시는 이동 · 판매 설정을 모두 마쳐야 시작됩니다 · 덜 된 설정은 [시작] 을 누르면 차례로 안내", 13))
   + card("sell", "판매", navigationField("sellMax", "판매 최대 종류", "한 번에 파는 최대 종류 수 · 기본 100", 1, 500, 1)
     + navigationField("sellDelay", "판매 클릭 추가 대기 (초)", "렉이 있으면 늘림 · 기본 0", 0, 5, .1))
   + card("places", "저장된 위치 · 길", '<pre id="saved-places"></pre>'
@@ -271,10 +271,11 @@ const reportAction=(action:string, options:Partial<Reports>={})=>invoke<Reports>
 function reportCard(){
   if(!reports) return card("bug-report","버그 보고",text("불러오는 중…"));
   const select=(key:"quality"|"fps",options:[number,string][])=>`<select data-report="${key}">${options.map(([v,label])=>`<option value="${v}" ${reports![key]===v?"selected":""}>${tr(label)}</option>`).join("")}</select>`;
-  return card("bug-report","버그 보고",text("오류가 나면 이 설정을 켠 뒤의 실행 기록과 기기 모델, 앱 버전을 Acrux에 보냅니다.",12)
+  return card("bug-report","버그 보고",text("오류가 나면 이 설정을 켠 뒤의 매크로 기록, 기기 모델, Android·앱 버전과 무작위 설치 번호를 Acrux에 보냅니다.",12)
     +toggle("버그가 나면 자동으로 보고",'data-report="enabled"',reports.enabled)
     +text(reports.windowCapture ? "클립을 켜면 Roblox 창의 스크린샷과 최근 1분 클립도 포함합니다." : "이 Android 버전에서는 실행 기록만 보냅니다.",12)
     +toggle("최근 1분 클립도 같이 보내기",'data-report="clip"',reports.clip,!reports.windowCapture)
+    +text("게임 화면을 포함하면 개발진이 보고와 미리보기 클립을 Discord에서도 볼 수 있습니다. 고화질 클립은 Acrux 웹사이트에 저장됩니다.",12)
     +row("클립 화질","",select("quality",[[0,"자동"],[1,"낮음 (가로 800)"],[2,"보통 (가로 1280)"],[3,"높음 (가로 1600)"],[4,"최고 (원본 · 최대 2560)"]]))
     +row("클립 FPS","",select("fps",[0,4,10,15,20,30].map(n=>[n,n ? n+"fps" : "자동"])))
     +toggle("고화질 클립은 와이파이에서만 보내기",'data-report="wifiOnly"',reports.wifiOnly)
@@ -287,19 +288,20 @@ function settings() {
     + toggle("앱을 켤 때 자동으로 업데이트", 'id="auto-update"', reports?.autoUpdate ?? true)
     + '<p id="update-result" class="readout"></p>')
   + reportCard()
+  + card("discord-link", "디스코드 연결",
+    text("연결하면 디스코드 봇 (/상태 · /통계 · /로그) 으로 이 매크로를 볼 수 있음", 12) + '<p id="discord-status" class="readout"></p>'
+    + `<div class="buttons">${button("디스코드 로그인", "discord", "accent")}</div>`)
   + card("overlay-settings", "조작 창",
     text("떠 있는 Acrux 창 · 어디든 잡고 끌면 움직임", 12)
     + `<div class="buttons">${button(overlay.visible ? "UI 끄기" : "UI 켜기", "toggle-ui", overlay.visible ? "muted" : "accent")}</div>`
     + text("매크로를 안 돌릴 때 떠 있는 창을 통째로 끔 · 앱 맨 위 버튼과 같음 · 끄면 돌던 매크로도 멈춤", 12)
     + toggle("Acrux 앱을 볼 때는 숨기기", 'id="hide-on-app"', overlay.hideOnApp)
     + `<label class="opacity">${tr("조작 창 투명도")}<input id="opacity" type="range" min="40" max="100" value="${overlay.alpha}"></label>`
-    + `<div class="buttons">${button("조작 창 위치 되돌리기", "reset-overlay")}</div>`
-    + `<label class="opacity">${tr("디버깅 모드")} · ${tr(overlay.debug ? "켜짐" : "꺼짐")}<input id="debug-mode" type="range" min="0" max="100" value="100"></label>`
-    + text("슬라이더를 왼쪽 끝까지 밀면 디버깅 모드를 전환합니다.", 12))
-  + card("discord-link", "디스코드 연결",
-    '<p id="discord-status" class="readout"></p>'
-    + `<div class="buttons">${button("디스코드 로그인", "discord", "accent")}</div>`)
+    + `<div class="buttons">${button("조작 창 위치 되돌리기", "reset-overlay")}</div>`)
   + card("quiet", "매크로 중 알림 끄기", text("매크로를 시작할 때 방해 금지를 켜고 종료하면 원래 상태로 되돌립니다.",12)+button(reports?.quiet?"방해 금지 접근 허용됨":"방해 금지 접근 허용","report:quiet"))
+  + card("debug-settings", "디버깅 모드",
+    `<label class="opacity">${tr("디버깅 모드")} · ${tr(overlay.debug ? "켜짐" : "꺼짐")}<input id="debug-mode" type="range" min="0" max="100" value="100"></label>`
+    + text("슬라이더를 왼쪽 끝까지 밀면 디버깅 모드를 전환합니다.", 12))
   + card("info", "정보",
     text("사용자 수 집계: 켜져 있다는 신호만 보냄 (무작위 번호 · 개인 정보 없음)", 12)
     + text("Acrux Mobile V" + version, 13, "fg") + text("Made by 얼로니", 12));
@@ -307,7 +309,9 @@ function settings() {
 
 function biomePage() {
   const cfg = biome.settings;
-  return card("wireless", "무선 디버깅 연결",
+  return card("biome-status", "바이옴 매크로", '<p id="biome-state" class="readout"></p>'
+    + toggle("바이옴 매크로 켜기", 'data-biome="enabled"', cfg.enabled))
+  + card("wireless", "무선 디버깅 연결",
     text("로블록스 로그로 바이옴을 읽으려면 로그를 읽을 권한이 필요해요. 안드로이드의 무선 디버깅 기능으로 Acrux 가 이 폰에 직접 연결해요 [ 안드로이드 11 이상, 와이파이 필요 ]")
     + '<p id="adb-state" class="readout"></p>'
     + ["1. 설정 → 휴대전화 정보 → 소프트웨어 정보 → '빌드 번호' 7번 눌러서 개발자 옵션 켜기",
@@ -315,13 +319,13 @@ function biomePage() {
       "3. 코드 창을 띄운 채로 화면 위를 내려서 Acrux 알림의 [코드 입력] 에 6자리 코드",
       "4. 한 번 페어링하면 다음부터는 무선 디버깅만 켜져 있으면 [연결] (재부팅 · 와이파이가 바뀌면 다시 켜기)"].map(step => text(step, 13, "fg")).join("")
     + `<div class="buttons">${button("페어링 시작", "biome:pair", "accent")}${button("연결", "biome:connect")}${button("개발자 옵션", "biome:developer")}</div>`)
-  + card("biome-macro", "바이옴 매크로", '<p id="biome-state" class="readout"></p>'
-    + toggle("바이옴 매크로 켜기", 'data-biome="enabled"', cfg.enabled)
-    + text("디스코드 웹후크 (여러 개면 줄바꿈)", 13, "fg")
+  + card("biome-macro", "바이옴 알림", text("디스코드 웹후크 (여러 개면 줄바꿈)", 13, "fg")
     + `<textarea data-biome="webhooks" rows="2" spellcheck="false" aria-label="${tr("디스코드 웹후크")}" placeholder="https://discord.com/api/webhooks/…">${escape(cfg.webhooks.join("\n"))}</textarea>`
     + text("비공개 서버 링크", 13, "fg")
     + `<input class="wide" data-biome="psLink" type="url" aria-label="${tr("비공개 서버 링크")}" placeholder="https://www.roblox.com/share?code=…" value="${escape(cfg.psLink)}">`
     + toggle("레어 바이옴 @everyone [ GLITCHED, DREAMSPACE, CYBERSPACE ]", 'data-biome="everyone"', cfg.everyone)
+    + toggle("안전 모드", 'data-biome="safeMode"', cfg.safeMode)
+    + text("서버 ID 가 1분 이상 그대로일 때만 바이옴 알림을 보내요 · 다른 사람 서버에 잠깐 들어갔을 때 알림이 안 가게 · 미니 UI 의 안내를 누르면 타이머 건너뛰기", 12)
     + `<div class="buttons">${button("웹후크 테스트", "webhook-test")}</div>`)
   + card("biome-log-test", "바이옴 로그 테스트", text("모바일 로블록스가 바이옴 정보를 로그에 남기는지 확인해요.")
     + text("무선 디버깅을 연결한 뒤 [테스트 시작] → 로블록스로 Sol's RNG 에 들어가서 90초 동안 두기 (바이옴이 바뀌는 때면 더 좋아요). 결과는 기록 칸에 떠요.", 13, "fg")
@@ -396,7 +400,12 @@ function applyStatus() {
   setText("run-state", t(s?.message === "대기 중" || !s ? "대기" : s.message) + "\n"
     + t("성공 {0} · 쓰레기 {1} · 실패 {2}").replace("{0}", String(session.success)).replace("{1}", String(session.junk)).replace("{2}", String(session.fail))
     + "  (" + t("이번 실행") + ")");
-  setText("cal-state", `${t("대기 창")}: ${t(s?.calibrated ? "있음" : "없음")}  ·  ${t("미니게임 창")}: ${t(s?.calibrated ? "대기 창으로 계산" : "없음")}  ·  ${t("결과창")}: ${t("없음")}`
+  const positions = s?.positions;
+  const measured = s?.reelMeasurement;
+  setText("reel-measurement", measured ? t("터치 지연 {0}초").replace("{0}", measured[0].toFixed(2))
+    + (measured[1] ? " · " + t("누르는 자리 {0}번").replace("{0}", String(measured[1] + 1)) : "") : t("아직 없음 — 첫 릴링 때 잼"));
+  setText("cal-state", [[t("대기 창"), positions?.panel], [t("미니게임 창"), positions?.reel], [t("결과창"), positions?.result]]
+    .map(([name, pos]) => name + ": " + t(pos ? "있음" : "없음")).join("  ·  ")
     + (s?.calibrated ? "" : "\n→ " + t("로블록스에서 ⚙ → [낚시] → 낚시 자동 보정을 해야 함")));
   statsText("run", session);
   statsText("total", s?.totals ?? zero);
@@ -415,13 +424,13 @@ function applyStatus() {
   const testButton = document.getElementById("biome-test-button") as HTMLButtonElement | null;
   if (testButton) testButton.disabled = transport.testUntil > Date.now();
   for (const field of document.querySelectorAll<HTMLInputElement>("input[data-biome]")) {
-    if (field.type === "checkbox") field.checked = !!biome.settings[field.dataset.biome as "enabled" | "everyone"];
+    if (field.type === "checkbox") field.checked = !!biome.settings[field.dataset.biome as "enabled" | "everyone" | "safeMode"];
   }
   if (page === "log") void invoke<string[]>("fishing_log").then(lines =>
     setText("records", lines.length ? lines.map(t).join("\n") : t("아직 기록 없음"))).catch(() => {});
 }
 
-async function setup(action: Setup, options?: (Overlay & { reset?: boolean }) | { action: string }) {
+async function setup(action: Setup, options?: (Overlay & { reset?: boolean }) | { action: string } | { guideId: string; index: number; steps: string }) {
   return invoke<void>("android_setup", { action, options });
 }
 
@@ -485,7 +494,7 @@ const guideSteps: Record<GuideId, Step[]> = {
   ready: [
     { title: "Acrux Mobile 에 오신 걸 환영합니다.", body: "이 매크로는 Sol's RNG 전용 매크로이며, 다양한 모바일 기능을 지원합니다.\n\n시작하기 전에, 매크로가 작동할 때 필요한 필수 권한 두 개를 켜야 합니다." },
     { title: "접근성 권한 켜기", body: "매크로가 로블록스 화면을 터치하는 데 필요한 권한입니다.\n\n설정 → 접근성 → 설치된 앱 → Acrux Mobile → 켜기\n\n'제한된 설정' 으로 켜지지 않는다면, 설정 → 앱 → Acrux Mobile → 오른쪽 위 ⋮ → '제한된 설정 허용' 후 다시 켜 주세요.", check: "inputReady", action: "accessibility" },
-    { title: "화면 캡처 시작", body: "매크로가 화면을 보고 낚시 상태와 버튼을 찾는 데 필요합니다. 화면은 녹화되거나 저장되지 않습니다.\n\n공유 창이 뜨면 '전체 화면' 을 선택해 주세요.", check: "captureReady", action: "capture" },
+    { title: "화면 캡처 시작", body: "매크로가 화면을 보고 낚시 상태와 버튼을 찾는 데 필요합니다. 오류 보고를 켜면 설정에 따라 Roblox 창의 최근 화면이 보고에 포함됩니다.\n\n공유 창이 뜨면 '전체 화면' 을 선택해 주세요.", check: "captureReady", action: "capture" },
     { title: "로블록스 준비", body: "· 로블록스 (Sol's RNG) 를 가로 전체 화면으로 실행합니다.\n· 로블록스 설정 → 이동 방식을 '조이스틱' (클래식) 으로 바꿉니다.\n\n로블록스 위에는 작은 Acrux 창이 표시되며, 끌어서 옮길 수 있습니다. 이 안내도 그 옆에 이어서 표시됩니다." },
     { title: "준비 완료", body: "이제 로블록스를 열어 주세요. 다음 안내 (낚시 보정) 가 이어서 표시됩니다." },
   ],
@@ -493,7 +502,7 @@ const guideSteps: Record<GuideId, Step[]> = {
     { title: "낚시 보정", body: "낚시 창 · 미니게임 창 · 결과창의 위치를 이 기기 화면에 맞춥니다. 처음 한 번만 하면 됩니다." },
     { title: "낚시 자리로 이동", body: "로블록스에서 낚시 자리로 이동해 Fish 버튼이 보이게 해 주세요.\n\nAcrux 창이 낚시 창을 가린다면 위쪽 구석으로 옮겨 주세요." },
     { title: "낚시 자동 보정", body: "Acrux 창 ⚙ → [낚시] → 강조된 '낚시 자동 보정' 을 누르고 끝날 때까지 기다려 주세요. Fish 를 한 번 던져 창 위치를 자동으로 맞춥니다.\n\n보정하는 동안에는 이 안내가 잠시 숨겨집니다.", check: "calibrated" },
-    { title: "낚시 보정 완료", body: "Acrux 창의 [시작] 을 누르면 자동 낚시가 시작되며, [정지] 로 멈출 수 있습니다.\n\n가득 찼을 때 판매까지 하려면 앱의 낚시 칸 → 이동 · 판매에서 켜 주세요." },
+    { title: "낚시 보정 완료", body: "Acrux 창의 [시작] 을 누르면 자동 낚시가 시작되며, [정지] 로 멈출 수 있습니다.\n\n자동 낚시를 시작하려면 이동 설정과 판매 보정을 마쳐 주세요." },
   ],
   move: [
     { title: "이동 설정", body: "스폰 위치가 무작위이기 때문에, 리셋 후 '기준 장소' 에서 기록한 길을 따라 이동합니다.\n\n조이스틱 → 기준 장소 위치 → 낚시 장소 길 순서로 설정합니다." },
@@ -537,7 +546,35 @@ function closeGuide() {
   renderGuide();
 }
 
+let lastGuidePayload = "";
+function syncGameGuide() {
+  if (current?.platform !== "android") return;
+  const id = guide?.id ?? "";
+  const index = guide?.index ?? -1;
+  const state = [id, index, overlay.lang].join("/");
+  if (state === lastGuidePayload) return;
+  lastGuidePayload = state;
+  const steps = guide ? guideSteps[guide.id].map(step => ({ ...step, title:t(step.title), body:t(step.body) })) : [];
+  void setup("guide", { guideId:id, index, steps:JSON.stringify(steps) }).catch(() => { lastGuidePayload = ""; });
+}
+window.addEventListener("acrux-guide-index", event => {
+  const update = (event as CustomEvent<{id:string;index:number}>).detail;
+  if (!guide || update?.id !== guide.id || !Number.isInteger(update.index)) return;
+  if (update.index < 0) { closeGuide(); return; }
+  const steps = guideSteps[guide.id];
+  if (update.index >= steps.length) {
+    const previous = guide.id;
+    closeGuide();
+    if (previous === "ready" && !current?.calibrated) startGuide("fish");
+    return;
+  }
+  guide.index = update.index;
+  guide.wasReady = ready(steps[guide.index]);
+  renderGuide();
+});
+
 function renderGuide() {
+  syncGameGuide();
   const dialog = element<HTMLDialogElement>("guide");
   if (!guide) {
     if (dialog.open) dialog.close();
@@ -754,8 +791,6 @@ document.addEventListener("change", async event => {
       const options = { ...nav.options, [movement]: value };
       await invoke("save_navigation", { options });
       nav = { ...nav, options };
-      if (value && movement === "useMove" && !nav.fish) startGuide("move");
-      if (value && movement === "useSell" && !nav.sell) startGuide(nav.fish ? "sell" : "move");
     } catch (error) {
       message(String(error));
     } finally {

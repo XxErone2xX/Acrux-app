@@ -34,6 +34,7 @@ pub fn setup(
         "serverMenu" => "serverMenu",
         "itemMenu" => "itemMenu",
         "updateApp" => "updateApp",
+        "guide" => "guide",
         "overlay" => "overlay",
         "appInfo" => "appInfo",
         "donate" => "donate",
@@ -246,6 +247,11 @@ extern "system" fn Java_com_acrux_next_Native_overlayPhase(_: JNIEnv, _: JClass)
         crate::Phase::Recording => 3,
         _ => 2,
     }
+}
+
+#[no_mangle]
+extern "system" fn Java_com_acrux_next_Native_calibrated(_: JNIEnv, _: JClass) -> jboolean {
+    runtime().fishing.calibration.is_some().into()
 }
 
 #[no_mangle]

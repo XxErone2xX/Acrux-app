@@ -31,6 +31,9 @@ class OpenUrlOptions { var url = "" }
 class ReportOptions { var action = ""; var enabled = false; var clip = true; var wifiOnly = true; var quality = 0; var fps = 0 }
 
 @InvokeArg
+class GuideOptions { var guideId = ""; var index = -1; var steps = "[]" }
+
+@InvokeArg
 class ClipboardOptions { var action = ""; var text = "" }
 
 @InvokeArg
@@ -97,6 +100,22 @@ class AndroidSetup(private val activity: Activity) : Plugin(activity) {
     fun openUrl(invoke: Invoke) {
         val args = invoke.parseArgs(OpenUrlOptions::class.java)
         open(invoke, Intent(Intent.ACTION_VIEW, Uri.parse(args.url)))
+    }
+
+    @Command
+    fun guide(invoke: Invoke) {
+        val args = invoke.parseArgs(GuideOptions::class.java)
+        activity.runOnUiThread {
+            try {
+                val steps = org.json.JSONArray(args.steps)
+                require(steps.length() <= 64 && (args.index == -1 || args.index in 0 until steps.length()))
+                Overlay.guideId = args.guideId
+                Overlay.guideSteps = steps
+                Overlay.guideIndex = args.index
+                TapService.refresh()
+                invoke.resolve()
+            } catch (error: Exception) { invoke.reject("안내 단계를 열지 못했습니다.") }
+        }
     }
 
     @Command
@@ -281,6 +300,7 @@ object Native {
     @JvmStatic external fun active(): Boolean
     @JvmStatic external fun inputCurrent(generation: Int): Boolean
     @JvmStatic external fun overlayPhase(): Int
+    @JvmStatic external fun calibrated(): Boolean
     @JvmStatic external fun captureReady(): Boolean
     @JvmStatic external fun debugGeometry(enabled: Boolean): String?
     @JvmStatic external fun gameVisible(visible: Boolean)

@@ -27,6 +27,8 @@ class Overlay(private val service: TapService) {
     private var panel: Panel? = null
     private var menu: LinearLayout? = null
     private var picker: PositionPicker? = null
+    private var guideBox: LinearLayout? = null
+    private var guideKey = ""
     private var recording: LinearLayout? = null
     private var inGame = false
     private val debug = DebugOverlay(service)
@@ -87,6 +89,7 @@ class Overlay(private val service: TapService) {
     fun refresh() {
         debug.update(if (inGame) Native.debugGeometry(prefs.getBoolean("debug", false)) else null)
         val phase = Native.overlayPhase()
+        updateGuide(phase)
         status?.setTextIfChanged(t(if (Native.captureReady()) Native.message().let { if (it == "대기 중") "대기" else it } else "화면 캡처 꺼짐 · 앱에서 시작"))
         biome?.apply {
             val state = JSONObject(Native.biomeStatus())
@@ -98,6 +101,58 @@ class Overlay(private val service: TapService) {
         run?.apply {
             setTextIfChanged(t(if (phase > 0) "정지" else "시작"))
         }
+    }
+
+    private fun updateGuide(phase: Int) {
+        val view = panel ?: return
+        val step = guideSteps.optJSONObject(guideIndex)
+        if (step == null || !inGame || phase != 0 || menu != null || picker != null) {
+            guideBox?.let { view.removeView(it) }
+            guideBox = null
+            guideKey = ""
+            return
+        }
+        val ready = when (step.optString("check")) {
+            "inputReady" -> true
+            "captureReady" -> Native.captureReady()
+            "calibrated" -> Native.calibrated()
+            "movement" -> {
+                val nav = JSONObject(Native.navigation())
+                val points = nav.getJSONObject("positions")
+                when {
+                    step.has("position") -> points.has(step.getString("position"))
+                    step.has("route") -> nav.optInt(step.getString("route")) > 0
+                    else -> listOf("dialog_pos","sell_fish_pos","first_fish_pos","sell_all_pos","confirm_sell_pos","shop_close_pos").all { points.has(it) }
+                }
+            }
+            else -> true
+        }
+        val key = "$guideId/$guideIndex/$ready/${step.optString("title")}"
+        if (key == guideKey) return
+        guideBox?.let { view.removeView(it) }
+        guideKey = key
+        val group = LinearLayout(service).apply { orientation = LinearLayout.VERTICAL }
+        val title = step.getString("title")
+        group.addView(text("${guideIndex + 1}/${guideSteps.length()}  $title", 12, FG, true))
+        group.addView(ScrollView(service).apply {
+            addView(text(step.getString("body"), 12, MUTED))
+        }, LinearLayout.LayoutParams(dp(230), dp(75)))
+        val buttons = LinearLayout(service)
+        fun move(next: Int) {
+            val id = guideId
+            guideIndex = next
+            MainActivity.guideIndex(id, next)
+            updateGuide(Native.overlayPhase())
+        }
+        buttons.addView(button(if (guideIndex == 0) "나중에" else "이전", MUTED) { move(guideIndex - 1) })
+        if (step.optBoolean("optional") && !ready) buttons.addView(button("건너뛰기", MUTED) { move(guideIndex + 1) })
+        buttons.addView(button(if (guideIndex == guideSteps.length() - 1) "완료" else "다음", ACCENT) { move(guideIndex + 1) }.apply {
+            isEnabled = ready
+            alpha = if (ready) 1f else .45f
+        })
+        group.addView(buttons)
+        guideBox = group
+        view.addView(group, rowParams(6))
     }
 
     private fun TextView.setTextIfChanged(value: String) {
@@ -145,6 +200,8 @@ class Overlay(private val service: TapService) {
 
     fun remove() {
         debug.update(null)
+        guideBox = null
+        guideKey = ""
         picker?.remove()
         picker = null
         recording = null
@@ -456,7 +513,11 @@ class Overlay(private val service: TapService) {
         override fun getOpacity() = PixelFormat.TRANSLUCENT
     }
 
-    private companion object {
+    companion object {
+        internal var guideId = ""
+        internal var guideIndex = -1
+        internal var guideSteps = org.json.JSONArray()
+
         const val PANEL = 0xff2b2d31.toInt()
         const val FIELD = 0xff383a40.toInt()
         const val LINE = 0xff3f4147.toInt()

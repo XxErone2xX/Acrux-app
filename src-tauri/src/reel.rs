@@ -9,6 +9,7 @@ pub(crate) struct Learning {
     jump: f64,
     delay: f64,
     tap_slot: u8,
+    measured: bool,
 }
 
 impl Default for Learning {
@@ -18,11 +19,16 @@ impl Default for Learning {
             jump: 0.087,
             delay: 0.15,
             tap_slot: 0,
+            measured: false,
         }
     }
 }
 
 impl Learning {
+    pub(crate) fn measurement(self) -> Option<(f64, u8)> {
+        (self.measured || self.delay != Self::default().delay || self.tap_slot != 0)
+            .then_some((self.delay, self.tap_slot))
+    }
     pub(crate) fn checked(self) -> Self {
         if (0.03..=1.5).contains(&self.fall)
             && (0.02..=0.3).contains(&self.jump)
@@ -132,6 +138,7 @@ impl Pilot {
                         break;
                     };
                     tap.1 = Feedback::Seen;
+                    self.learning.measured = true;
                     if self.slot_started.is_some_and(|start| tap.0 >= start) {
                         self.slot_seen = true;
                         self.learning.tap_slot = self.slot;

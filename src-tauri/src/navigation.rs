@@ -51,8 +51,8 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         Self {
-            use_move: false,
-            use_sell: false,
+            use_move: cfg!(target_os = "android"),
+            use_sell: cfg!(target_os = "android"),
             reset_wait: 3.5,
             wa: 3.5,
             vip: false,
@@ -84,7 +84,11 @@ impl Options {
         {
             return Err("이동 · 판매 설정의 범위를 확인하세요.");
         }
-        Ok(self)
+        Ok(Self {
+            use_move: cfg!(target_os = "android") || self.use_move,
+            use_sell: cfg!(target_os = "android") || self.use_sell,
+            ..self
+        })
     }
 }
 

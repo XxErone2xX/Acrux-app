@@ -136,6 +136,7 @@ struct Status {
     game_available: bool,
     connection_message: String,
     calibrated: bool,
+    reel_measurement: Option<(f64, u8)>,
     positions: Option<CalibrationPositions>,
     phase: Phase,
     message: String,
@@ -335,6 +336,7 @@ impl Runtime {
                 }
             },
             calibrated: self.fishing.calibration.is_some(),
+            reel_measurement: self.fishing.reel_learning.measurement(),
             positions: self.fishing.calibration.map(Calibration::positions),
             phase: self.phase(),
             message: self.message(),
@@ -373,9 +375,12 @@ impl Runtime {
                     self.totals = profile.totals;
                     self.navigation = profile.navigation;
                     self.macro_settings = profile.macro_settings;
-                    if let Err(error) = self.navigation.options.validate() {
-                        self.navigation.options = Options::default();
-                        self.settings_error = Some(error.into());
+                    match self.navigation.options.validate() {
+                        Ok(options) => self.navigation.options = options,
+                        Err(error) => {
+                            self.navigation.options = Options::default();
+                            self.settings_error = Some(error.into());
+                        }
                     }
                     match profile.tuning.validate() {
                         Ok(tuning) => self.fishing.tuning = tuning,
@@ -1100,6 +1105,12 @@ impl Runtime {
             if self.fishing.calibration.is_none() {
                 return Err("낚시 자동 보정을 먼저 실행하세요.".into());
             }
+            #[cfg(target_os = "android")]
+            self.navigation
+                .job(Task::Sell, now(), false)
+                .map_err(|error| {
+                    format!("자동 낚시를 시작하려면 이동과 판매 설정을 마쳐 주세요. {error}")
+                })?;
             self.job = Some(self.navigation.job(Task::Fish, now(), true)?);
             #[cfg(target_os = "android")]
             self.start_mobile_items_with_fishing();
@@ -1937,6 +1948,7 @@ fn clear_navigation() -> Result<(), String> {
 #[serde(rename_all = "camelCase")]
 enum Reset {
     Calibration,
+    Reel,
     Session,
     Total,
     Log,
@@ -1946,6 +1958,16 @@ enum Reset {
 fn reset(kind: Reset) -> Result<Status, String> {
     let mut state = runtime();
     match kind {
+        Reset::Reel => {
+            if state.phase().active() {
+                return Err("릴링 측정값을 초기화하려면 실행 중인 작업을 멈춰 주세요.".into());
+            }
+            let previous = std::mem::take(&mut state.fishing.reel_learning);
+            if let Err(error) = state.save(state.fishing.tuning) {
+                state.fishing.reel_learning = previous;
+                return Err(error);
+            }
+        }
         Reset::Session => state.fishing.stats = Stats::default(),
         Reset::Log => {
             state.log.clear();

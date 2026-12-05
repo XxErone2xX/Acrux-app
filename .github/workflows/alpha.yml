@@ -114,6 +114,7 @@ jobs:
             rustup target add aarch64-linux-android
             npm ci
             npm run tauri -- android build --apk --target aarch64 --ci        # 릴리스 (Rust 최적화 · 디버그 빌드는 화면 인식이 수십 배 느리고 190MB)
+            (cd src-tauri/gen/android && ./gradlew :app:testArm64ReleaseUnitTest -x rustBuildArm64Release)
           } 2>&1 | tee android-build.log
           apk=$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -n 1)
           test -n "$apk"

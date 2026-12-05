@@ -47,6 +47,7 @@ export interface Status {
   featureStatuses: Record<FeatureName, FeatureStatus>;
   connectionMessage?: string;
   calibrated: boolean;
+  reelMeasurement?: [number, number] | null;
   positions: { panel: number[] | null; reel: number[] | null; fish: number[]; bar: number[]; result?: number[] | null; close?: number[] | null; title?: number[] | null } | null;
   phase: Phase;
   message: string;
