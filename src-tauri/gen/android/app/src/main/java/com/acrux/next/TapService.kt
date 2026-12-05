@@ -141,7 +141,7 @@ class TapService : AccessibilityService() {
     fun sampleReportWindow(epoch: Long) {
         main.post {
             try {
-                if (!BugReport.on || !gameVisible || current !== this || !Native.active()) {
+                if (!BugReport.on || BugReport.epoch != epoch || !gameVisible || current !== this || (!Native.active() && !BugReport.stillRequested)) {
                     BugReport.receive(null, epoch)
                     return@post
                 }

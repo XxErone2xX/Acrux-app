@@ -138,8 +138,8 @@ class AndroidSetup(private val activity: Activity) : Plugin(activity) {
                     "set" -> {
                         if(args.quality !in HdClip.QUALITY_NAMES.indices || args.fps !in HdClip.FPS_CHOICES) return@runOnUiThread invoke.reject("클립 설정을 확인하세요.")
                         HdClip.quality=args.quality; HdClip.fps=args.fps; HdClip.wifiOnly=args.wifiOnly
-                        BugReport.clip=args.clip
-                        if (!args.clip) BugReport.clearFrames()
+                        if (BugReport.clip && !args.clip && BugReport.on) BugReport.enabled(false)
+                        BugReport.clip = args.clip
                         BugReport.prefs().edit().putInt("quality",args.quality).putInt("fps",args.fps).putBoolean("wifiOnly",args.wifiOnly).putBoolean("clip",args.clip).apply()
                         BugReport.enabled(args.enabled)
                     }

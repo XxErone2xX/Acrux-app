@@ -80,7 +80,7 @@ final class BugReport {
     static volatile long consentAt, epoch;
     static volatile String grant = "";
     static volatile java.net.HttpURLConnection sending;
-    static volatile boolean sampling;
+    static volatile boolean sampling, stillRequested;
     static volatile long lastLite, lastShot;
     static Bitmap latest;
     static long eventCursor;
@@ -124,6 +124,8 @@ final class BugReport {
         synchronized(ring){ring.clear();}
         HdClip.clearRecording();
         if(latest!=null){latest.recycle();latest=null;}
+        stillRequested = false;
+        BugReport.class.notifyAll();
     }
     static synchronized void start(){
         if(!on)return;
@@ -133,13 +135,7 @@ final class BugReport {
                     try{
                         if(on){
                             pollEvents();
-                            if(Native.active() && clip && android.os.Build.VERSION.SDK_INT>=34){
-                                TapService service=TapService.Companion.getCurrent();
-                                if(service!=null && !sampling && service.getGameVisible()){
-                                    sampling=true;
-                                    service.sampleReportWindow(epoch);
-                                }
-                            }
+                            if (Native.active() && clip) requestWindow(epoch);
                             long at=SystemClock.elapsedRealtime();
                             if(at-lastRetry>60000){lastRetry=at;SEND.execute(BugReport::flush);}
                         }
@@ -159,23 +155,46 @@ final class BugReport {
         for (int i = 0; i < lines.length(); i++) onLog(lines.getString(i));
     }
 
-    static synchronized void receive(Bitmap frame,long generation){
-        try{
-            if(frame==null || !on || !clip || generation!=epoch)return;
-            int w=frame.getWidth(),h=frame.getHeight();
-            int[] hd = HdClip.target();
-            if (hd != null) HdClip.feed(frame, w, h, hd);
-            long at=SystemClock.uptimeMillis();
-            if(at-lastLite>=1000/FPS){
-                int nw=Math.min(w,FRAME_W),nh=Math.max(1,h*nw/w);
-                Bitmap small=Bitmap.createScaledBitmap(frame,nw,nh,true);addLite(small,nw,nh);
-                if(small!=frame)small.recycle();
-                synchronized(ring){while(!ring.isEmpty()&&(at-ring.peekFirst().t>60000 || ring.size()>FPS*60))ring.removeFirst();}
-                lastLite=at;
+    private static synchronized boolean requestWindow(long generation) {
+        if (!on || epoch != generation || Build.VERSION.SDK_INT < 34) return false;
+        TapService service = TapService.Companion.getCurrent();
+        if (service == null || !service.getGameVisible()) return false;
+        if (!sampling) {
+            sampling = true;
+            service.sampleReportWindow(generation);
+        }
+        return true;
+    }
+
+    static synchronized void receive(Bitmap frame, long generation) {
+        try {
+            if (frame == null || !on || generation != epoch || (!clip && !stillRequested)) return;
+            long at = SystemClock.uptimeMillis();
+            if (clip) {
+                int w = frame.getWidth(), h = frame.getHeight();
+                int[] hd = HdClip.target();
+                if (hd != null) HdClip.feed(frame, w, h, hd);
+                if (at - lastLite >= 1000 / FPS) {
+                    int nw = Math.min(w, FRAME_W), nh = Math.max(1, h * nw / w);
+                    Bitmap small = Bitmap.createScaledBitmap(frame, nw, nh, true);
+                    addLite(small, nw, nh);
+                    if (small != frame) small.recycle();
+                    synchronized (ring) {
+                        while (!ring.isEmpty() && (at - ring.peekFirst().t > 60000 || ring.size() > FPS * 60)) ring.removeFirst();
+                    }
+                    lastLite = at;
+                }
             }
-            if(latest!=null)latest.recycle();
-            latest=frame;frame=null;lastShot=at;
-        }finally{if(frame!=null)frame.recycle();sampling=false;}
+            if (latest != null) latest.recycle();
+            latest = frame;
+            frame = null;
+            lastShot = at;
+        } finally {
+            if (frame != null) frame.recycle();
+            sampling = false;
+            if (generation == epoch) stillRequested = false;
+            BugReport.class.notifyAll();
+        }
     }
     static File dir(){File dir=new File(app.getFilesDir(),"reports");dir.mkdirs();return dir;}
     /** 가벼운 클립 한 장 (JPEG) */
@@ -189,10 +208,25 @@ final class BugReport {
     }
 
     /** 기기 스크린샷처럼: 원본 크기 PNG (화면 그대로 · 손실 없음) */
-    static synchronized byte[] screenshot(){
-        if(!on || latest==null || SystemClock.uptimeMillis()-lastShot>2000)return null;
-        ByteArrayOutputStream out=new ByteArrayOutputStream();
-        latest.compress(Bitmap.CompressFormat.PNG,100,out);return out.toByteArray();
+    static synchronized byte[] screenshot(long generation) throws InterruptedException {
+        if (!on || generation != epoch || Build.VERSION.SDK_INT < 34) return null;
+        TapService service = TapService.Companion.getCurrent();
+        if (service == null || !service.getGameVisible()) return null;
+        if (latest == null || SystemClock.uptimeMillis() - lastShot > 2000) {
+            stillRequested = true;
+            if (requestWindow(generation)) {
+                long end = SystemClock.uptimeMillis() + 1500;
+                long left;
+                while (on && generation == epoch && stillRequested && (left = end - SystemClock.uptimeMillis()) > 0)
+                    BugReport.class.wait(left);
+            }
+            stillRequested = false;
+        }
+        if (!on || generation != epoch || latest == null || SystemClock.uptimeMillis() - lastShot > 2000) return null;
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        latest.compress(Bitmap.CompressFormat.PNG, 100, out);
+        if (!clip) { latest.recycle(); latest = null; }
+        return out.toByteArray();
     }
 
     static void onLog(String msg) {
@@ -265,7 +299,7 @@ final class BugReport {
             try {
                 if (!manual) Thread.sleep(3000);                  // 막힌 뒤 화면도 조금 담기
                 if(!on || epoch!=generation)return;
-                File d = make(reason, manual, state, mode, session);
+                File d = make(reason, manual, state, mode, session, generation);
                 if(d!=null){if(!on || epoch!=generation)delete(d);else flush();}
             } catch (Throwable e) {
                 Native.platformLog("버그 보고를 만들지 못함: " + e, 'd');
@@ -274,7 +308,7 @@ final class BugReport {
     }
 
     /** 보고 한 건을 파일로 (reports/<시각>/meta.json · log.txt · shot.jpg · clip.mp4) */
-    static File make(String reason, boolean manual, String state, String mode, String session) throws Exception {
+    static File make(String reason, boolean manual, String state, String mode, String session, long generation) throws Exception {
         List<Frame> frames;
         synchronized (ring) {
             frames = new ArrayList<>(ring);
@@ -299,7 +333,7 @@ final class BugReport {
         m.put("at", System.currentTimeMillis());
         // 스크린샷 (지금 화면 · 로블록스가 맨 앞일 때만 · 기기 스크린샷처럼 원본 PNG)
         if (on) {
-            byte[] png = screenshot();
+            byte[] png = screenshot(generation);
             if (png != null) write(new File(d, "shot.png"), png);
         }
         // 고화질 클립 (최근 1분 · 웹사이트용)
@@ -481,7 +515,7 @@ final class BugReport {
                 lastResult = "ok";
             }
             File hd = new File(d, "hd.mp4");
-            if (!hd.exists()) {
+            if (!clip || !hd.exists()) {
                 delete(d);
                 continue;
             }
@@ -527,7 +561,7 @@ final class BugReport {
                 if (png.exists()) part(o, b, "shot", "shot.png", "image/png", png);
                 else if (jpg.exists()) part(o, b, "shot", "shot.jpg", "image/jpeg", jpg);
                 File clipF = new File(d, "clip.mp4");
-                if (clipF.exists()) part(o, b, "clip", "clip.mp4", "video/mp4", clipF);
+                if (clip && clipF.exists()) part(o, b, "clip", "clip.mp4", "video/mp4", clipF);
                 o.writeBytes("--" + b + "--\r\n");
             }
             int code = c.getResponseCode();

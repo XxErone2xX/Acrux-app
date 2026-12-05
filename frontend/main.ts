@@ -120,7 +120,7 @@ function home() {
   + card("ready", "준비",
     row("① 접근성 권한", "Acrux가 로블록스 화면을 대신 터치함 · 설정 → 접근성 → 설치된 앱 → Acrux Mobile", button("켜기", "accessibility", "accent", "access-button"), "access-state")
     + `<button class="tip" data-action="appInfo">${tr("안드로이드 13 이상에서 '제한된 설정'이라며 켜지지 않으면: 설정 → 앱 → Acrux Mobile → 오른쪽 위 ⋮ → '제한된 설정 허용' 후 다시 켜기")}</button>`
-    + row("② 화면 캡처", "매크로가 화면을 보고 상태를 판단함 · 녹화 · 저장은 하지 않음 · '전체 화면' 공유를 고르기", button("시작", "capture", "accent", "capture-button"), "capture-state")
+    + row("② 화면 캡처", "게임 상태를 읽으려면 ‘전체 화면’을 선택하세요. 오류 보고는 설정에서 따로 켤 수 있습니다.", button("시작", "capture", "accent", "capture-button"), "capture-state")
     + text("③ 이동 · 판매: 로블록스 설정 → 이동 방식을 '조이스틱' (클래식) 으로", 12, "warning"))
   + card("state", "상태",
     '<p id="run-state" class="readout"></p><p id="cal-state" class="muted readout"></p>'
@@ -273,7 +273,7 @@ function reportCard(){
   const select=(key:"quality"|"fps",options:[number,string][])=>`<select data-report="${key}">${options.map(([v,label])=>`<option value="${v}" ${reports![key]===v?"selected":""}>${tr(label)}</option>`).join("")}</select>`;
   return card("bug-report","버그 보고",text("오류가 나면 이 설정을 켠 뒤의 매크로 기록, 기기 모델, Android·앱 버전과 무작위 설치 번호를 Acrux에 보냅니다.",12)
     +toggle("버그가 나면 자동으로 보고",'data-report="enabled"',reports.enabled)
-    +text(reports.windowCapture ? "클립을 켜면 Roblox 창의 스크린샷과 최근 1분 클립도 포함합니다." : "이 Android 버전에서는 실행 기록만 보냅니다.",12)
+    +text(reports.windowCapture ? "오류 보고에는 Roblox 창의 스크린샷이 포함됩니다. 클립을 켜면 최근 최대 1분의 게임 영상도 보냅니다." : "이 Android 버전에서는 실행 기록만 보냅니다.",12)
     +toggle("최근 1분 클립도 같이 보내기",'data-report="clip"',reports.clip,!reports.windowCapture)
     +text("게임 화면을 포함하면 개발진이 보고와 미리보기 클립을 Discord에서도 볼 수 있습니다. 고화질 클립은 Acrux 웹사이트에 저장됩니다.",12)
     +row("클립 화질","",select("quality",[[0,"자동"],[1,"낮음 (가로 800)"],[2,"보통 (가로 1280)"],[3,"높음 (가로 1600)"],[4,"최고 (원본 · 최대 2560)"]]))
