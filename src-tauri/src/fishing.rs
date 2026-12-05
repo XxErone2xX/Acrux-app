@@ -654,7 +654,14 @@ impl Fishing {
         } else {
             anchor.map(|a| a.tile).or(manual_tile)
         };
-        frame.button_target(probe, preferred)
+        let hit = frame.button_target(probe, preferred)?;
+        if hit.kind == Button::Fish
+            && calibration.fish_position.is_none()
+            && !frame.idle_panel_diamond(calibration.panel)
+        {
+            return None;
+        }
+        Some(hit)
     }
 
     fn confirm_read(&mut self, now: f64, candidate: FishAnchor) -> bool {
@@ -708,7 +715,9 @@ impl Fishing {
     fn find_panel(&mut self, frame: &Frame<'_>) -> Option<Calibration> {
         self.window
             .find(frame, |rect, ratio| {
-                (2.7..=3.25).contains(&ratio) && frame.button(rect.at(0.2494, 0.8264)).is_some()
+                (2.7..=3.25).contains(&ratio)
+                    && frame.button(rect.at(0.2494, 0.8264)).is_some()
+                    && frame.idle_panel_diamond(rect)
             })
             .map(|rect| Calibration::from_panel(rect, frame))
     }
@@ -1450,6 +1459,12 @@ mod tests {
     fn idle_pixels(exit: bool) -> Vec<u8> {
         let mut bytes = vec![0; STRIDE * H];
         window(&mut bytes, 110, 95, 370, 181);
+        for dx in -6i32..=6 {
+            let dy = 6 - dx.abs();
+            for y in [166 - dy, 166 + dy] {
+                put(&mut bytes, (351 + dx) as usize, y as usize, [245; 3]);
+            }
+        }
         for y in 164..168 {
             for x in 170..179 {
                 put(
@@ -1662,6 +1677,21 @@ mod tests {
         assert_eq!(engine.stats.full, 0);
     }
 
+    #[test]
+    fn blue_nameplate_with_panel_corners_is_not_a_fishing_panel() {
+        let mut bytes = idle_pixels(false);
+        for y in 156..176 {
+            for x in 340..362 {
+                put(&mut bytes, x, y, [10; 3]);
+            }
+        }
+        let frame = frame(&bytes);
+        let mut engine = ready();
+        assert!(engine.find_panel(&frame).is_none());
+        assert!(engine
+            .button_target(engine.calibration.unwrap(), &frame)
+            .is_none());
+    }
     #[test]
     fn calibration_keeps_the_same_slow_cast_wait_and_does_not_tap_unknown_or_exit() {
         let fish = idle_pixels(false);

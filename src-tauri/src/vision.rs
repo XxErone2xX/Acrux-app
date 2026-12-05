@@ -210,6 +210,46 @@ impl<'a> Frame<'a> {
         best
     }
 
+    /// The idle panel has a white diamond at the right end of the Fish/Exit row.
+    /// Nameplates can have identical corners and blue lettering, but lack its outline.
+    pub(crate) fn idle_panel_diamond(&self, panel: Rect) -> bool {
+        let (left, _, right, _) = self.bounds(panel);
+        let width = right.saturating_sub(left);
+        let (x, y) = self.position(panel.at(0.9268, 0.8264));
+        let radius = (width as f64 * 0.023).round() as isize;
+        let tolerance = (radius / 3).max(1);
+        let bright = |x: isize, y: isize| {
+            x >= 0
+                && y >= 0
+                && (x as usize) < self.width
+                && (y as usize) < self.height
+                && min(self.pixel(x as usize, y as usize)) > 150
+        };
+        for cy in y as isize - tolerance..=y as isize + tolerance {
+            for cx in x as isize - tolerance..=x as isize + tolerance {
+                for r in (radius - tolerance).max(2)..=radius + tolerance {
+                    // Check the four sides independently so a single bright label is insufficient.
+                    if !bright(cx, cy - r) || bright(cx, cy - r / 2) {
+                        continue;
+                    }
+                    if [(-1, -1), (1, -1), (-1, 1), (1, 1)]
+                        .iter()
+                        .all(|&(dx, dy)| {
+                            (1..r)
+                                .filter(|&i| bright(cx + dx * i, cy + dy * (r - i)))
+                                .count()
+                                * 3
+                                >= (r - 1) as usize * 2
+                        })
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
     pub fn diamond(&self, point: Point, radius: usize) -> bool {
         let (cx, cy) = self.position(point);
         let (left, right) = (cx.saturating_sub(radius), (cx + radius).min(self.width - 1));

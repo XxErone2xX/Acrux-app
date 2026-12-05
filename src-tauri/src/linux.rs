@@ -1,6 +1,8 @@
 //! Foreground Linux adapter for the same commands used by the main PC app.
 #[path = "linux_clipboard.rs"]
 mod clipboard;
+#[path = "linux_wayland.rs"]
+mod wayland;
 use crate::{
     fishing::Phase,
     navigation::Motion,
@@ -61,8 +63,13 @@ pub fn start() -> io::Result<()> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum GameWindow {
+    X11(u32),
+    Wayland(u64),
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Target {
-    window: u32,
+    window: GameWindow,
     pid: u32,
     x: i32,
     y: i32,
@@ -70,7 +77,7 @@ struct Target {
     height: usize,
 }
 struct Desktop {
-    conn: RustConnection,
+    conn: Option<RustConnection>,
     root: u32,
     hypr: Option<PathBuf>,
 }
@@ -82,9 +89,6 @@ fn sober(class: &str) -> bool {
 }
 impl Desktop {
     fn new() -> Result<Self, String> {
-        let (conn, screen) = RustConnection::connect(None)
-            .map_err(|e| format!("게임 화면에 연결하지 못했습니다: {e}"))?;
-        let root = conn.setup().roots[screen].root;
         let hypr = std::env::var_os("XDG_RUNTIME_DIR")
             .zip(std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE"))
             .map(|(dir, id)| {
@@ -94,14 +98,34 @@ impl Desktop {
                     .join(".socket.sock")
             })
             .filter(|p| p.metadata().is_ok_and(|m| m.file_type().is_socket()));
+        let (conn, root) = match RustConnection::connect(None) {
+            Ok((conn, screen)) => {
+                let root = conn.setup().roots[screen].root;
+                (Some(conn), root)
+            }
+            Err(_) if hypr.is_some() => (None, NONE),
+            Err(e) => return Err(format!("게임 화면에 연결하지 못했습니다: {e}")),
+        };
         Ok(Self { conn, root, hypr })
     }
+    fn x11(&self) -> Result<&RustConnection, &'static str> {
+        self.conn.as_ref().ok_or("X11 연결이 없습니다.")
+    }
     fn atom(&self, name: &[u8]) -> Option<u32> {
-        Some(self.conn.intern_atom(false, name).ok()?.reply().ok()?.atom)
+        Some(
+            self.x11()
+                .ok()?
+                .intern_atom(false, name)
+                .ok()?
+                .reply()
+                .ok()?
+                .atom,
+        )
     }
     fn property(&self, window: u32, name: &[u8]) -> Option<Vec<u8>> {
         Some(
-            self.conn
+            self.x11()
+                .ok()?
                 .get_property(
                     false,
                     window,
@@ -124,13 +148,20 @@ impl Desktop {
         {
             return None;
         }
-        let g = self.conn.get_geometry(window).ok()?.reply().ok()?;
-        let a = self.conn.get_window_attributes(window).ok()?.reply().ok()?;
+        let g = self.x11().ok()?.get_geometry(window).ok()?.reply().ok()?;
+        let a = self
+            .x11()
+            .ok()?
+            .get_window_attributes(window)
+            .ok()?
+            .reply()
+            .ok()?;
         if a.map_state != xproto::MapState::VIEWABLE || g.width < 40 || g.height < 40 {
             return None;
         }
         let p = self
-            .conn
+            .x11()
+            .ok()?
             .translate_coordinates(window, self.root, 0, 0)
             .ok()?
             .reply()
@@ -144,7 +175,7 @@ impl Desktop {
             })
             .unwrap_or(0);
         Some(Target {
-            window,
+            window: GameWindow::X11(window),
             pid,
             x: p.dst_x.into(),
             y: p.dst_y.into(),
@@ -152,8 +183,65 @@ impl Desktop {
             height: g.height.into(),
         })
     }
+    fn native_target(client: &Value) -> Option<Target> {
+        if client["xwayland"].as_bool()?
+            || !client["mapped"].as_bool()?
+            || client["hidden"].as_bool()?
+            || !sober(client["class"].as_str()?)
+        {
+            return None;
+        }
+        let address = Self::address(client)?;
+        let width = usize::try_from(client["size"][0].as_i64()?).ok()?;
+        let height = usize::try_from(client["size"][1].as_i64()?).ok()?;
+        if width < 40 || height < 40 || width.checked_mul(height)? > 32 * 1024 * 1024 {
+            return None;
+        }
+        Some(Target {
+            window: GameWindow::Wayland(address),
+            pid: u32::try_from(client["pid"].as_u64()?).ok()?,
+            x: i32::try_from(client["at"][0].as_i64()?).ok()?,
+            y: i32::try_from(client["at"][1].as_i64()?).ok()?,
+            width,
+            height,
+        })
+    }
+    fn address(client: &Value) -> Option<u64> {
+        u64::from_str_radix(client["address"].as_str()?.strip_prefix("0x")?, 16).ok()
+    }
+    fn native_game(&self) -> Option<Target> {
+        let clients: Vec<Value> =
+            serde_json::from_slice(&self.compositor("j/clients").ok()?).ok()?;
+        let target = clients
+            .iter()
+            .filter_map(Self::native_target)
+            .max_by_key(|t| t.width * t.height)?;
+        // The export protocol uses the low 32 bits of the compositor address.
+        let GameWindow::Wayland(addr) = target.window else {
+            return None;
+        };
+        let unique = clients
+            .iter()
+            .filter_map(Self::address)
+            .filter(|a| *a as u32 == addr as u32)
+            .count()
+            == 1;
+        unique.then_some(target)
+    }
     fn game(&self) -> Option<Target> {
-        let children = self.conn.query_tree(self.root).ok()?.reply().ok()?.children;
+        if self.hypr.is_some() {
+            if let Some(target) = self.native_game() {
+                return Some(target);
+            }
+        }
+        let children = self
+            .x11()
+            .ok()?
+            .query_tree(self.root)
+            .ok()?
+            .reply()
+            .ok()?
+            .children;
         children
             .into_iter()
             .filter_map(|w| self.target(w))
@@ -179,24 +267,33 @@ impl Desktop {
         Ok(reply)
     }
     fn foreground(&self, target: Target) -> bool {
-        if self.target(target.window) != Some(target) {
-            return false;
+        if let GameWindow::X11(window) = target.window {
+            if self.target(window) != Some(target) {
+                return false;
+            }
         }
         if self.hypr.is_some() {
             return self
                 .compositor("j/activewindow")
                 .ok()
                 .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-                .is_some_and(|v| {
-                    v["class"].as_str().is_some_and(sober)
-                        && v["pid"].as_u64() == Some(target.pid as u64)
+                .is_some_and(|v| match target.window {
+                    GameWindow::Wayland(_) => Self::native_target(&v) == Some(target),
+                    GameWindow::X11(_) => {
+                        v["class"].as_str().is_some_and(sober)
+                            && v["pid"].as_u64() == Some(target.pid as u64)
+                    }
                 });
         }
-        self.conn
-            .get_input_focus()
-            .ok()
-            .and_then(|c| c.reply().ok())
-            .is_some_and(|v| v.focus == target.window)
+        let GameWindow::X11(window) = target.window else {
+            return false;
+        };
+        self.x11().is_ok_and(|conn| {
+            conn.get_input_focus()
+                .ok()
+                .and_then(|c| c.reply().ok())
+                .is_some_and(|v| v.focus == window)
+        })
     }
     fn focus(&self, target: Target) -> Result<(), String> {
         if self.hypr.is_some() {
@@ -205,9 +302,12 @@ impl Desktop {
             let address = clients
                 .as_array()
                 .and_then(|a| {
-                    a.iter().find(|v| {
-                        v["pid"].as_u64() == Some(target.pid as u64)
-                            && v["class"].as_str().is_some_and(sober)
+                    a.iter().find(|v| match target.window {
+                        GameWindow::Wayland(_) => Self::native_target(v) == Some(target),
+                        GameWindow::X11(_) => {
+                            v["pid"].as_u64() == Some(target.pid as u64)
+                                && v["class"].as_str().is_some_and(sober)
+                        }
                     })
                 })
                 .and_then(|v| v["address"].as_str())
@@ -220,12 +320,15 @@ impl Desktop {
                 "/dispatch hl.dsp.focus({{ window = 'address:{address}' }})"
             ))?;
         } else {
-            self.conn
-                .set_input_focus(InputFocus::PARENT, target.window, CURRENT_TIME)
+            let GameWindow::X11(window) = target.window else {
+                return Err("게임 창 연결 오류".into());
+            };
+            self.x11()?
+                .set_input_focus(InputFocus::PARENT, window, CURRENT_TIME)
                 .map_err(|e| e.to_string())?
                 .check()
                 .map_err(|e| e.to_string())?;
-            self.conn.flush().map_err(|e| e.to_string())?;
+            self.x11()?.flush().map_err(|e| e.to_string())?;
         }
         for _ in 0..20 {
             if self.foreground(target) {
@@ -247,7 +350,10 @@ impl Desktop {
             let y = (cursor["y"].as_f64()? - position[1].as_f64()?) / size[1].as_f64()?;
             return ((0.0..1.).contains(&x) && (0.0..1.).contains(&y)).then_some(Point(x, y));
         }
-        let p = self.conn.query_pointer(target.window).ok()?.reply().ok()?;
+        let GameWindow::X11(window) = target.window else {
+            return None;
+        };
+        let p = self.x11().ok()?.query_pointer(window).ok()?.reply().ok()?;
         let x = f64::from(p.win_x) / target.width as f64;
         let y = f64::from(p.win_y) / target.height as f64;
         ((0.0..1.).contains(&x) && (0.0..1.).contains(&y)).then_some(Point(x, y))
@@ -277,7 +383,7 @@ impl Desktop {
         } else {
             let x = target.x + (point.0 * target.width as f64) as i32;
             let y = target.y + (point.1 * target.height as f64) as i32;
-            self.conn
+            self.x11()?
                 .warp_pointer(
                     NONE,
                     self.root,
@@ -291,7 +397,7 @@ impl Desktop {
                 .map_err(|e| e.to_string())?
                 .check()
                 .map_err(|e| e.to_string())?;
-            self.conn.flush().map_err(|e| e.to_string())?;
+            self.x11()?.flush().map_err(|e| e.to_string())?;
         }
         let actual = self
             .pointer(target)
@@ -304,12 +410,12 @@ impl Desktop {
         Ok(())
     }
     fn pressed(&self, vk: u16) -> bool {
+        let Ok(conn) = self.x11() else { return false };
         let Some(symbol) = keysym(vk) else {
             return false;
         };
-        let setup = self.conn.setup();
-        let Some(mapping) = self
-            .conn
+        let setup = conn.setup();
+        let Some(mapping) = conn
             .get_keyboard_mapping(setup.min_keycode, setup.max_keycode - setup.min_keycode + 1)
             .ok()
             .and_then(|c| c.reply().ok())
@@ -324,28 +430,37 @@ impl Desktop {
             return false;
         };
         let code = setup.min_keycode as usize + index;
-        self.conn
-            .query_keymap()
+        conn.query_keymap()
             .ok()
             .and_then(|c| c.reply().ok())
             .is_some_and(|v| v.keys[code / 8] & (1 << (code % 8)) != 0)
     }
     fn left_down(&self) -> bool {
-        self.conn
-            .query_pointer(self.root)
+        let Ok(conn) = self.x11() else { return false };
+        conn.query_pointer(self.root)
             .ok()
             .and_then(|c| c.reply().ok())
             .is_some_and(|p| p.mask.contains(xproto::KeyButMask::BUTTON1))
     }
     fn capture(&self, target: Target) -> Result<Vec<u8>, String> {
-        if self.target(target.window) != Some(target) {
+        let window = match target.window {
+            GameWindow::Wayland(address) => {
+                if self.native_game() != Some(target) {
+                    return Err("게임 창 크기나 위치가 바뀌었습니다.".into());
+                }
+                return wayland::capture(address as u32)
+                    .map_err(|e| format!("Sober Wayland 창 캡처 실패: {e}"));
+            }
+            GameWindow::X11(window) => window,
+        };
+        if self.target(window) != Some(target) {
             return Err("게임 창 크기나 위치가 바뀌었습니다.".into());
         }
         let image = self
-            .conn
+            .x11()?
             .get_image(
                 ImageFormat::Z_PIXMAP,
-                target.window,
+                window,
                 0,
                 0,
                 target.width as u16,
@@ -355,7 +470,7 @@ impl Desktop {
             .map_err(|e| e.to_string())?
             .reply()
             .map_err(|e| e.to_string())?;
-        let setup = self.conn.setup();
+        let setup = self.x11()?.setup();
         let format = setup
             .pixmap_formats
             .iter()
@@ -383,10 +498,10 @@ impl Desktop {
         let ramps = if visual.class == VisualClass::DIRECT_COLOR {
             let indices: Vec<u32> = (0..256).map(|i| i * 0x010101).collect();
             Some(
-                self.conn
+                self.x11()?
                     .query_colors(
-                        self.conn
-                            .get_window_attributes(target.window)
+                        self.x11()?
+                            .get_window_attributes(window)
                             .map_err(|e| e.to_string())?
                             .reply()
                             .map_err(|e| e.to_string())?
@@ -551,6 +666,7 @@ fn perform(
     target: Target,
     command: GameInput,
     generation: i32,
+    frame_size: (usize, usize),
 ) -> bool {
     if !current(desktop, target, generation) {
         return false;
@@ -564,8 +680,8 @@ fn perform(
             input,
             target,
             Point(
-                tap.x as f64 / target.width as f64,
-                tap.y as f64 / target.height as f64,
+                tap.x as f64 / frame_size.0 as f64,
+                tap.y as f64 / frame_size.1 as f64,
             ),
             false,
             tap.duration.as_millis() as u32,
@@ -754,11 +870,24 @@ fn click(
         }
     }
     let button = if right { 0x111 } else { 0x110 };
-    let down = input.key(button, true);
+    let down = current(desktop, target, generation) && input.key(button, true);
     let held = down && wait(desktop, target, generation, ms);
     let up = input.key(button, false);
     down && held && up
 }
+fn snapshot_frame(bytes: &[u8]) -> Option<Frame<'_>> {
+    let width = u32::from_le_bytes(bytes.get(..4)?.try_into().ok()?) as usize;
+    let height = u32::from_le_bytes(bytes.get(4..8)?.try_into().ok()?) as usize;
+    Frame::new(
+        bytes.get(8..)?,
+        width,
+        height,
+        width.checked_mul(4)?,
+        4,
+        false,
+    )
+}
+
 fn worker() {
     let desktop = match Desktop::new() {
         Ok(d) => d,
@@ -852,7 +981,14 @@ fn worker() {
                     previous_generation = command_generation;
                 }
                 if let (Some(command), Some(input)) = (command, input.as_mut()) {
-                    let completed = perform(&desktop, input, target, command, command_generation);
+                    let completed = perform(
+                        &desktop,
+                        input,
+                        target,
+                        command,
+                        command_generation,
+                        (target.width, target.height),
+                    );
                     crate::desktop_input_ack(command_generation, completed);
                     if !completed && {
                         let state = runtime();
@@ -869,14 +1005,7 @@ fn worker() {
                 if capture {
                     match desktop.capture(target) {
                         Ok(bytes) => {
-                            if let Some(frame) = Frame::new(
-                                &bytes[8..],
-                                target.width,
-                                target.height,
-                                target.width * 4,
-                                4,
-                                false,
-                            ) {
+                            if let Some(frame) = snapshot_frame(&bytes) {
                                 let (command, command_generation) = {
                                     let command = crate::desktop_frame(&frame);
                                     (command, runtime().generation)
@@ -888,6 +1017,7 @@ fn worker() {
                                         target,
                                         command,
                                         command_generation,
+                                        (frame.width, frame.height),
                                     );
                                     crate::desktop_input_ack(command_generation, completed);
                                     if !completed && {
@@ -946,8 +1076,24 @@ pub fn snapshot() -> Result<Vec<u8>, String> {
     let target = desktop.game().ok_or("Sober 창을 먼저 열어 주세요.")?;
     desktop.capture(target)
 }
+fn sober_command(desktop: &Desktop, url: &str) -> std::process::Command {
+    let mut launch = std::process::Command::new("flatpak");
+    launch.arg("run");
+    if desktop.hypr.is_none() {
+        launch.args([
+            "--socket=x11",
+            "--nosocket=wayland",
+            "--env=SDL_VIDEODRIVER=x11",
+            "--env=GDK_BACKEND=x11",
+        ]);
+    }
+    launch.args(["org.vinegarhq.Sober", url]);
+    launch
+}
+
 pub fn rejoin(url: &str, generation: i32) -> Result<(), String> {
     use std::process::{Command, Stdio};
+    let desktop = Desktop::new()?;
     if game_available() {
         let result = Command::new("flatpak")
             .args(["kill", "org.vinegarhq.Sober"])
@@ -960,16 +1106,7 @@ pub fn rejoin(url: &str, generation: i32) -> Result<(), String> {
     if runtime().generation != generation {
         return Err("서버 복귀가 취소됐습니다.".into());
     }
-    Command::new("flatpak")
-        .args([
-            "run",
-            "--socket=x11",
-            "--nosocket=wayland",
-            "--env=SDL_VIDEODRIVER=x11",
-            "--env=GDK_BACKEND=x11",
-            "org.vinegarhq.Sober",
-            url,
-        ])
+    sober_command(&desktop, url)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -979,8 +1116,9 @@ pub fn rejoin(url: &str, generation: i32) -> Result<(), String> {
 }
 
 pub fn open_game() -> Result<(), String> {
-    if focus_game().is_ok() {
-        return Ok(());
+    let desktop = Desktop::new()?;
+    if let Some(target) = desktop.game() {
+        return desktop.focus(target);
     }
     if OPENING
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
@@ -995,11 +1133,7 @@ pub fn open_game() -> Result<(), String> {
         }
     }
     let _opening = Opening;
-    use std::{
-        fs::OpenOptions,
-        os::unix::fs::OpenOptionsExt,
-        process::{Command, Stdio},
-    };
+    use std::{fs::OpenOptions, os::unix::fs::OpenOptionsExt, process::Stdio};
     let log = runtime()
         .settings
         .as_ref()
@@ -1013,23 +1147,12 @@ pub fn open_game() -> Result<(), String> {
         .open(&log)
         .map_err(|e| format!("Sober 실행 로그를 열지 못했습니다: {e}"))?;
     message("Sober 실행 중 · 게임 창 연결을 기다립니다.");
-    eprintln!("[game] starting Sober with visible X11 window");
-    let mut child = Command::new("flatpak")
-        .args([
-            "run",
-            "--socket=x11",
-            "--nosocket=wayland",
-            "--env=SDL_VIDEODRIVER=x11",
-            "--env=GDK_BACKEND=x11",
-            "org.vinegarhq.Sober",
-            "roblox://placeId=15532962292",
-        ])
+    let mut child = sober_command(&desktop, "roblox://placeId=15532962292")
         .stdin(Stdio::null())
         .stdout(Stdio::from(output.try_clone().map_err(|e| e.to_string())?))
         .stderr(Stdio::from(output))
         .spawn()
         .map_err(|e| format!("Sober를 열지 못했습니다: {e}"))?;
-    let desktop = Desktop::new()?;
     let started = Instant::now();
     while started.elapsed() < Duration::from_secs(20) {
         if let Some(target) = desktop.game() {
@@ -1131,6 +1254,22 @@ fn pick_area(region: bool) -> Result<Vec<f64>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn native_sober_uses_the_compositor_window_identity() {
+        let mut window = serde_json::json!({"class":"org.vinegarhq.Sober","mapped":true,"hidden":false,
+            "pid":42,"size":[1920,1080],"at":[-1920,0],"address":"0x1100000001","xwayland":false});
+        let target = Desktop::native_target(&window).unwrap();
+        assert_eq!(target.window, GameWindow::Wayland(0x1100000001));
+        assert_eq!(
+            (target.x, target.y, target.width, target.height),
+            (-1920, 0, 1920, 1080)
+        );
+        window["xwayland"] = true.into();
+        assert!(Desktop::native_target(&window).is_none());
+        window["xwayland"] = false.into();
+        window["class"] = "Other".into();
+        assert!(Desktop::native_target(&window).is_none());
+    }
     #[test]
     fn accepts_only_the_real_sober_identity() {
         assert!(sober("org.vinegarhq.Sober"));
