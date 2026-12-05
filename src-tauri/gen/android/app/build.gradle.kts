@@ -14,7 +14,16 @@ val tauriProperties = Properties().apply {
     }
 }
 
+val sharedVision = tasks.register<Sync>("syncJoystickVision") {
+    from("../../../../android/app/src/main/java/com/acrux/mobile/core") {
+        include("Img.java", "Stick.java")
+        into("com/acrux/mobile/core")
+    }
+    into(layout.buildDirectory.dir("generated/acrux/vision"))
+}
+
 android {
+    sourceSets.getByName("main").java.srcDir(layout.buildDirectory.dir("generated/acrux/vision"))
     compileSdk = 36
     namespace = "com.acrux.next"
     sourceSets.getByName("main").assets.srcDir("../../../../android/app/src/main/assets")
@@ -23,7 +32,8 @@ android {
         applicationId = "com.acrux.next"
         minSdk = 26
         targetSdk = 35
-        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.let { 1_000_000 + it }
+            ?: tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
     // 알파 서명: CI 가 ACRUX_ALPHA_KEYSTORE 를 줌 (비밀값 키 · 없으면 CI 가 캐시해 둔 디버그 키) → 디버그 · 릴리스 둘 다 같은 키
@@ -100,5 +110,7 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.1.4")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.0")
 }
+
+tasks.named("preBuild") { dependsOn(sharedVision) }
 
 apply(from = file("tauri.build.gradle.kts"))

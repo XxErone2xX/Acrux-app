@@ -108,8 +108,6 @@ pub(crate) fn desktop_link(
             app.request_restart();
             return Ok(());
         }
-        #[cfg(target_os = "android")]
-        "mobile_update" => "https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha".into(),
         _ => return Err("열 수 없는 항목입니다.".into()),
     };
     crate::open_url(&app, &url)

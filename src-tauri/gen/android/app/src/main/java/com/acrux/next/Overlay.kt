@@ -258,7 +258,10 @@ class Overlay(private val service: TapService) {
             1 -> {
                 heading("조이스틱 (W · A · S · D)")
                 item(if (points.has("stick_edge")) "✓ " + t("조이스틱 저장됨") else "· " + t("조이스틱 없음 — 로블록스 설정 → 이동 방식: 조이스틱"))
-                item("조이스틱 찾기 (화면에서 자동으로)") { feedback("현재는 조이스틱을 직접 지정하세요.") }
+                item("조이스틱 찾기 (화면에서 자동으로)") {
+                    val error = service.findStick()
+                    if (error == null) closeMenu() else feedback(error)
+                }
                 item("조이스틱 직접 지정 (가운데 → 가장자리)") {
                     pick("stick_center", "조이스틱 가운데") { pick("stick_edge", "조이스틱 가장자리") }
                 }

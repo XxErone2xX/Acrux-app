@@ -884,7 +884,19 @@ impl Runtime {
                     defaults.get_mut(key).and_then(|v| v.as_object_mut()),
                     value.as_object(),
                 ) {
-                    base.extend(group.clone());
+                    if key == "mpop" {
+                        let mut templates = base.get("templates").cloned().unwrap_or_default();
+                        if let (Some(stock), Some(custom)) = (
+                            templates.as_object_mut(),
+                            group.get("templates").and_then(|v| v.as_object()),
+                        ) {
+                            stock.extend(custom.clone());
+                        }
+                        base.extend(group.clone());
+                        base.insert("templates".into(), templates);
+                    } else {
+                        base.extend(group.clone());
+                    }
                 } else {
                     defaults.insert(key.clone(), value.clone());
                 }
@@ -1179,7 +1191,10 @@ impl Runtime {
         edit: impl FnOnce(&mut Navigation) -> Result<(), &'static str>,
     ) -> Result<(), String> {
         let previous = self.navigation.clone();
-        edit(&mut self.navigation)?;
+        if let Err(error) = edit(&mut self.navigation) {
+            self.navigation = previous;
+            return Err(error.into());
+        }
         if let Err(error) = self.save(self.fishing.tuning) {
             self.navigation = previous;
             return Err(error);

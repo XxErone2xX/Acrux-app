@@ -20,6 +20,70 @@ class TapService : AccessibilityService() {
         private set
     private var serverMenuUntil = 0L
 
+    private val stickRequest = java.util.concurrent.atomic.AtomicLong()
+
+    fun findStick(): String? {
+        if (!gameVisible || !Native.captureReady() || Native.active()) {
+            return "Roblox에서 화면 캡처를 켜고 실행 중인 작업을 멈춰 주세요."
+        }
+        val request = android.os.SystemClock.uptimeMillis() + 350
+        if (!stickRequest.compareAndSet(0, request)) return "조이스틱 찾는 중"
+        main.postDelayed({
+            if (stickRequest.compareAndSet(request, 0)) showStickResult("게임 화면을 받지 못했습니다. 다시 시도하세요.")
+        }, 12000)
+        return null
+    }
+
+    fun stickRequested(): Boolean {
+        val request = stickRequest.get()
+        return request > 0 && android.os.SystemClock.uptimeMillis() >= request
+    }
+
+    fun locateStick(image: android.media.Image) {
+        val request = stickRequest.get()
+        if (request <= 0 || !stickRequest.compareAndSet(request, -request)) return
+        val result = try {
+            // Bound allocations on tablets and retain the same normalized game coordinates.
+            val scale = maxOf(1, (maxOf(image.width, image.height) + 1279) / 1280)
+            val sample = com.acrux.mobile.core.Img(image.width / scale, image.height / scale)
+            val plane = image.planes[0]
+            val pixels = plane.buffer
+            for (y in 0 until sample.h) {
+                var offset = y * scale * plane.rowStride
+                for (x in 0 until sample.w) {
+                    val index = y * sample.w + x
+                    sample.r[index] = pixels.get(offset).toInt() and 255
+                    sample.g[index] = pixels.get(offset + 1).toInt() and 255
+                    sample.b[index] = pixels.get(offset + 2).toInt() and 255
+                    offset += scale * plane.pixelStride
+                }
+            }
+            com.acrux.mobile.core.Stick.find(sample, 20.0)?.let {
+                doubleArrayOf(it.cx * scale / image.width, it.cy * scale / image.height,
+                    (it.cx + it.r) * scale / image.width)
+            }
+        } catch (error: RuntimeException) { null }
+        val width = image.width
+        val height = image.height
+        main.post {
+            if (!stickRequest.compareAndSet(-request, 0) || current !== this || !gameVisible
+                || !Native.captureReady() || Native.active()) return@post
+            val size = screen()
+            if (size[0] != width || size[1] != height) {
+                showStickResult("화면 크기가 바뀌었습니다. 다시 시도하세요.")
+            } else if (result == null) {
+                showStickResult("조이스틱을 못 찾았습니다. 클래식 조이스틱이 보일 때 다시 시도하세요.")
+            } else {
+                showStickResult(Native.saveStick(result[0], result[1], result[2]) ?: "조이스틱 찾음")
+            }
+        }
+    }
+
+    private fun showStickResult(text: String) {
+        Native.platformLog(text, 'd')
+        android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_SHORT).show()
+    }
+
     private var requestedMenu = ""
     fun requestMenu(menu: String) {
         requestedMenu = menu
@@ -64,7 +128,7 @@ class TapService : AccessibilityService() {
         foregroundPackage = foreground
         gameVisible = foreground == GAME_PACKAGE
         Native.gameVisible(gameVisible)
-        if (!gameVisible) Native.noTarget()
+        if (!gameVisible) { stickRequest.set(0); Native.noTarget() }
         overlay.update(gameVisible, foreground == packageName, reset)
         if (gameVisible && serverMenuUntil > android.os.SystemClock.elapsedRealtime()) {
             serverMenuUntil = 0L

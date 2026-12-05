@@ -11,12 +11,13 @@ import androidx.activity.OnBackPressedCallback
 
 class MainActivity : TauriActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        BugReport.init(applicationContext)
         super.onCreate(savedInstanceState)
+        BugReport.init(applicationContext)
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 418)
         }
         LogService.refresh(this)
+        AlphaUpdates.check(this, startup = true)
     }
 
     override fun onWebViewCreate(webView: WebView) {

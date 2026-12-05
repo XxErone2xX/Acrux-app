@@ -83,7 +83,7 @@ final class BugReport {
     static volatile boolean sampling;
     static volatile long lastLite, lastShot;
     static Bitmap latest;
-    static String previousLine="";
+    static long eventCursor;
     static android.content.SharedPreferences prefs() {return app.getSharedPreferences("reports",0);}
     static String version() {
         try {return app.getPackageManager().getPackageInfo(app.getPackageName(),0).versionName;}
@@ -115,9 +115,9 @@ final class BugReport {
         on = enabled;
         consentAt = System.currentTimeMillis();
         prefs().edit().putBoolean("enabled",enabled).putLong("since",consentAt).putString("grant", grant).commit();
-        if(enabled){previousLine=Native.message();start();return;}
+        if(enabled){start();return;}
         if(sending!=null)sending.disconnect();
-        clearFrames();previousLine="";
+        clearFrames();
         SEND.execute(BugReport::discardRevoked);
     }
     static synchronized void clearFrames(){
@@ -132,8 +132,7 @@ final class BugReport {
                 while(true){
                     try{
                         if(on){
-                            String line=Native.message();
-                            if(!line.equals(previousLine)){previousLine=line;onLog(line,'d');}
+                            pollEvents();
                             if(Native.active() && clip && android.os.Build.VERSION.SDK_INT>=34){
                                 TapService service=TapService.Companion.getCurrent();
                                 if(service!=null && !sampling && service.getGameVisible()){
@@ -152,11 +151,20 @@ final class BugReport {
         }
         SEND.execute(()->{if(on){sendCrash();flush();}});
     }
+    static synchronized void pollEvents() throws org.json.JSONException {
+        if (!on) return;
+        org.json.JSONArray result = new org.json.JSONArray(Native.reportEvents(eventCursor, consentAt));
+        eventCursor = result.getLong(0);
+        org.json.JSONArray lines = result.getJSONArray(1);
+        for (int i = 0; i < lines.length(); i++) onLog(lines.getString(i));
+    }
+
     static synchronized void receive(Bitmap frame,long generation){
         try{
             if(frame==null || !on || !clip || generation!=epoch)return;
             int w=frame.getWidth(),h=frame.getHeight();
-            int[] hd=HdClip.target();if(hd!=null)HdClip.feed(frame,w,h,hd);
+            int[] hd = HdClip.target();
+            if (hd != null) HdClip.feed(frame, w, h, hd);
             long at=SystemClock.uptimeMillis();
             if(at-lastLite>=1000/FPS){
                 int nw=Math.min(w,FRAME_W),nh=Math.max(1,h*nw/w);
@@ -187,10 +195,8 @@ final class BugReport {
         latest.compress(Bitmap.CompressFormat.PNG,100,out);return out.toByteArray();
     }
 
-    /** 매크로 기록 한 줄마다 (Hub.log) — 막힌 걸로 보이는 줄이면 자동 보고 */
-    static void onLog(String msg, char color) {
-        if (!on || msg == null || !Native.active()) return;
-        if (!(color == 'r' && !msg.startsWith("웹후크") && !msg.startsWith("ADB")) && !stuck(msg)) return;
+    static void onLog(String msg) {
+        if (!on || msg == null || !stuck(msg)) return;
         TapService service = TapService.Companion.getCurrent();
         if (notBug(msg) || service == null || !service.getGameVisible()) return;   // 로블록스가 앞에 없으면 클립에 찍힐 것도 없음
         auto(msg);
@@ -297,7 +303,7 @@ final class BugReport {
             if (png != null) write(new File(d, "shot.png"), png);
         }
         // 고화질 클립 (최근 1분 · 웹사이트용)
-        if (clip) {
+        if (clip && !frames.isEmpty()) {
             try {
                 File hdF = new File(d, "hd.mp4");
                 int sec = HdClip.export(hdF);

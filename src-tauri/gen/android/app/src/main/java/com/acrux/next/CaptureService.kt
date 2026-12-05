@@ -152,8 +152,12 @@ class CaptureService : Service() {
 
     private fun read(source: ImageReader) {
         source.acquireLatestImage()?.use { image ->
-            if (!Native.active()) return
             val tapper = TapService.current
+            if (tapper != null && tapper.gameVisible && tapper.stickRequested()) {
+                tapper.locateStick(image)
+                return
+            }
+            if (!Native.active()) return
             if (tapper?.gameVisible != true) {
                 Native.noTarget()
                 return

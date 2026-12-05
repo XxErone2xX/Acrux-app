@@ -33,6 +33,7 @@ pub fn setup(
         "stopCapture" => "stopCapture",
         "serverMenu" => "serverMenu",
         "itemMenu" => "itemMenu",
+        "updateApp" => "updateApp",
         "overlay" => "overlay",
         "appInfo" => "appInfo",
         "donate" => "donate",
@@ -69,6 +70,27 @@ extern "system" fn Java_com_acrux_next_Native_reportLog(
     env.new_string(text)
         .map_or(std::ptr::null_mut(), |s| s.into_raw())
 }
+#[no_mangle]
+extern "system" fn Java_com_acrux_next_Native_reportEvents(
+    env: JNIEnv,
+    _: JClass,
+    after: jni::sys::jlong,
+    since: jni::sys::jlong,
+) -> jstring {
+    let state = runtime();
+    let first = state.log_seq.saturating_sub(state.log.len() as u64) + 1;
+    let lines: Vec<_> = state
+        .log
+        .iter()
+        .zip(first..)
+        .filter(|((time, _), seq)| *seq > after.max(0) as u64 && *time * 1000. >= since as f64)
+        .map(|((_, message), _)| message)
+        .collect();
+    let json = serde_json::json!([state.log_seq, lines]).to_string();
+    env.new_string(json)
+        .map_or(std::ptr::null_mut(), |s| s.into_raw())
+}
+
 pub fn clipboard(
     app: &tauri::AppHandle,
     action: &str,
@@ -293,6 +315,27 @@ extern "system" fn Java_com_acrux_next_Native_task(
         .map_err(|_| "알 수 없는 이동 작업입니다.".to_owned())
         .and_then(|task| runtime().task(task).map_err(str::to_owned));
     reply(&env, result)
+}
+
+#[no_mangle]
+extern "system" fn Java_com_acrux_next_Native_saveStick(
+    env: JNIEnv,
+    _: JClass,
+    x: jdouble,
+    y: jdouble,
+    edge: jdouble,
+) -> jstring {
+    let mut state = runtime();
+    if !game_available() || state.phase().active() || !(x < edge && edge < 1.) {
+        return reply(&env, Err("조이스틱을 저장할 수 없습니다.".into()));
+    }
+    reply(
+        &env,
+        state.edit_navigation(|nav| {
+            nav.set_point("stick_center", Point(x, y))?;
+            nav.set_point("stick_edge", Point(edge, y))
+        }),
+    )
 }
 
 #[no_mangle]

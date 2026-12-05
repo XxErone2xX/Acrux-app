@@ -100,6 +100,17 @@ class AndroidSetup(private val activity: Activity) : Plugin(activity) {
     }
 
     @Command
+    fun updateApp(invoke: Invoke) {
+        when (invoke.parseArgs(BiomeAction::class.java).action) {
+            "check" -> AlphaUpdates.check(activity, startup = false)
+            "autoOn" -> AlphaUpdates.configure(activity, true)
+            "autoOff" -> AlphaUpdates.configure(activity, false)
+            else -> return invoke.reject("알 수 없는 업데이트 요청입니다.")
+        }
+        invoke.resolve()
+    }
+
+    @Command
     fun reportOptions(invoke: Invoke) {
         val args = invoke.parseArgs(ReportOptions::class.java)
         activity.runOnUiThread {
@@ -120,6 +131,7 @@ class AndroidSetup(private val activity: Activity) : Plugin(activity) {
                     else -> return@runOnUiThread invoke.reject("알 수 없는 요청입니다.")
                 }
                 invoke.resolve(app.tauri.plugin.JSObject().apply {
+                    put("autoUpdate", AlphaUpdates.automatic(activity)); put("updateStatus", AlphaUpdates.status)
                     put("enabled", BugReport.on); put("clip",BugReport.clip); put("quality",HdClip.quality); put("fps",HdClip.fps)
                     put("wifiOnly",HdClip.wifiOnly);put("result",BugReport.lastResult);put("quiet",Quiet.granted(activity))
                     put("windowCapture", android.os.Build.VERSION.SDK_INT>=34);put("crash",Crash.read() ?: "")
@@ -261,6 +273,7 @@ object Native {
     @JvmStatic external fun biomeToggle(): String?
     @JvmStatic external fun biomeLine(line: String, source: Int, snapshot: Boolean)
     @JvmStatic external fun biomeConnection(ready: Boolean, message: String)
+    @JvmStatic external fun reportEvents(after: Long, since: Long): String
     @JvmStatic external fun reportLog(since: Long): String
     @JvmStatic external fun platformLog(message: String, color: Char)
     @JvmStatic external fun capture(ready: Boolean)
@@ -276,6 +289,7 @@ object Native {
     @JvmStatic external fun inputRejected()
     @JvmStatic external fun message(): String
     @JvmStatic external fun task(task: String): String?
+    @JvmStatic external fun saveStick(x: Double, y: Double, edgeX: Double): String?
     @JvmStatic external fun setPoint(key: String, x: Double, y: Double): String?
     @JvmStatic external fun navigation(): String
     @JvmStatic external fun saveTrace(trace: String): String?

@@ -9,7 +9,8 @@ on:
   push:
     branches: [dev]
     paths: ["src-tauri/**", "frontend/**", "package.json", "package-lock.json", "tsconfig.json",
-            "android/app/src/main/assets/i18n/**", "src/web/**", ".github/workflows/alpha.yml",
+            "android/app/src/main/assets/i18n/**", "android/app/src/main/java/com/acrux/mobile/core/Img.java",
+            "android/app/src/main/java/com/acrux/mobile/core/Stick.java", "src/web/**", ".github/workflows/alpha.yml",
             ".github/workflows/apple.yml", "packaging/**", "LICENSE"]
 
 permissions:
@@ -30,7 +31,7 @@ jobs:
         run: |
           git archive --format=tar.gz --prefix=Acrux-source/ -o Acrux-source.tar.gz HEAD -- \
             LICENSE docs/next.md package.json package-lock.json tsconfig.json packaging frontend src/web \
-            src-tauri android/app/src/main/assets/i18n
+            src-tauri android/app/src/main/assets/i18n android/app/src/main/java/com/acrux/mobile/core/{Img,Stick}.java
       - uses: actions/upload-artifact@v4
         with:
           name: Acrux-source
@@ -185,12 +186,12 @@ jobs:
           files=(Acrux-Alpha.*)
           for f in "${files[@]}"; do sha256sum "$f" | cut -d' ' -f1 > "$f.sha256"; done
           short=${GITHUB_SHA::7}
-          notes="Acrux 알파 (Tauri) · 커밋 $short · 실험 버전 — 정식 버전은 PC V2.5.x · Mobile V1.4.x
+          notes="Acrux 알파 (Tauri) · 커밋 $short · 실험 버전 — dev 브랜치에서 빌드
           
           - Acrux-Alpha.apk: Android (arm64) · 패키지 com.acrux.next (정식 앱과 따로 깔림)
           - Acrux-Alpha.exe: Windows (WebView2 필요 · 윈도우 10/11 은 대부분 이미 있음)
           
-          Acrux alpha (Tauri) · commit $short · experimental — the release apps are PC V2.5.x · Mobile V1.4.x"
+          Acrux alpha (Tauri) · commit $short · experimental — built from the dev branch"
           if gh release view alpha --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload alpha "${files[@]}" "${files[@]/%/.sha256}" --clobber --repo "$GITHUB_REPOSITORY"
             gh release edit alpha --notes "$notes" --title "Acrux Alpha ($short)" --repo "$GITHUB_REPOSITORY"

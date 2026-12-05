@@ -9,7 +9,7 @@ import { biomeStatus, saveBiome, defaultBiome, type BiomeStatus } from "./biome"
 type Language = "ko" | "en" | "ja";
 type Page = "home" | "move" | "bot" | "items" | "fish" | "biome" | "log" | "settings";
 type Overlay = { visible: boolean; hideOnApp: boolean; alpha: number; debug: boolean; lang: Language };
-type Setup = "itemMenu" | "serverMenu" | "biome" | "accessibility" | "capture" | "stopCapture" | "appInfo" | "donate" | "overlay";
+type Setup = "updateApp" | "itemMenu" | "serverMenu" | "biome" | "accessibility" | "capture" | "stopCapture" | "appInfo" | "donate" | "overlay";
 type Reset = "calibration" | "session" | "total" | "log";
 type GuideId = "ready" | "fish" | "move" | "sell";
 
@@ -265,13 +265,13 @@ function applyDiscord() {
   button.textContent = t(discord.linked ? "연결 끊기" : discord.code ? "취소" : "디스코드 로그인");
 }
 
-interface Reports {enabled:boolean; clip:boolean; quality:number; fps:number; wifiOnly:boolean; result:string; quiet:boolean; windowCapture:boolean; crash:string}
+interface Reports {autoUpdate:boolean; updateStatus:string; enabled:boolean; clip:boolean; quality:number; fps:number; wifiOnly:boolean; result:string; quiet:boolean; windowCapture:boolean; crash:string}
 let reports:Reports|undefined;
 const reportAction=(action:string, options:Partial<Reports>={})=>invoke<Reports>("mobile_report_options",{options:{action,...options}});
 function reportCard(){
   if(!reports) return card("bug-report","버그 보고",text("불러오는 중…"));
   const select=(key:"quality"|"fps",options:[number,string][])=>`<select data-report="${key}">${options.map(([v,label])=>`<option value="${v}" ${reports![key]===v?"selected":""}>${tr(label)}</option>`).join("")}</select>`;
-  return card("bug-report","버그 보고",text("켜면 매크로 오류가 났을 때 이후의 실행 기록, 기기 모델과 앱 버전을 Acrux에 보냅니다.",12)
+  return card("bug-report","버그 보고",text("오류가 나면 이 설정을 켠 뒤의 실행 기록과 기기 모델, 앱 버전을 Acrux에 보냅니다.",12)
     +toggle("버그가 나면 자동으로 보고",'data-report="enabled"',reports.enabled)
     +text(reports.windowCapture ? "클립을 켜면 Roblox 창의 스크린샷과 최근 1분 클립도 포함합니다." : "이 Android 버전에서는 실행 기록만 보냅니다.",12)
     +toggle("최근 1분 클립도 같이 보내기",'data-report="clip"',reports.clip,!reports.windowCapture)
@@ -284,7 +284,8 @@ function settings() {
   const version = current?.version || "0.1.0";
   return card("update", "업데이트",
     row("Acrux Mobile V" + version, `지금 V${version} · 새 버전이 나오면 받아서 바로 설치 (설정은 그대로)`, button("확인", "mobile-update", "accent"))
-    + toggle("앱을 켤 때 자동으로 업데이트", "", false, true))
+    + toggle("앱을 켤 때 자동으로 업데이트", 'id="auto-update"', reports?.autoUpdate ?? true)
+    + '<p id="update-result" class="readout"></p>')
   + reportCard()
   + card("overlay-settings", "조작 창",
     text("떠 있는 Acrux 창 · 어디든 잡고 끌면 움직임", 12)
@@ -450,7 +451,8 @@ async function refresh() {
       const redraw=!reports || reports.quiet!==nextReports.quiet || !!reports.crash!==!!nextReports.crash;
       reports=nextReports;
       if(redraw) renderPage();
-      setText("report-result",reports.result);
+      setText("update-result", t(reports.updateStatus));
+      setText("report-result", t(({ok:"버그 보고를 보냈습니다.",net:"전송 대기 중",rate:"잠시 뒤 다시 전송합니다.",bad:"보고를 보낼 수 없습니다."} as Record<string,string>)[reports.result] || ""));
     }
     if(nextItems) { itemSettings=nextItems; renderPage(); }
     if (initial) {
@@ -644,7 +646,7 @@ async function perform(action: string) {
     } else if(name==="report"){
       reports=await reportAction(arg);
       renderPage();
-      if(arg==="send")message("버그 신고를 접수했습니다.");
+      if(arg==="send")message("버그 신고를 전송 대기열에 추가했습니다.");
     } else if(name==="route") {
       if(arg==="copy"){
         const data=await invoke<{text:string}>("mobile_routes",{action:"copy"});
@@ -657,7 +659,7 @@ async function perform(action: string) {
     } else if(name==="item-run") {
       await invoke("mobile_item_action",{action:arg});
     } else if (name === "mobile-update") {
-      await invoke("desktop_link", { site: "mobile_update" });
+      await setup("updateApp", {action:"check"});
     } else if (name === "capture") {
       await setup(current?.captureReady && !guide ? "stopCapture" : "capture");
     } else {
@@ -694,6 +696,15 @@ document.addEventListener("change", async event => {
   const key = input.dataset.tuning as keyof Tuning | undefined;
   const movement = input.dataset.navigation as keyof NavigationOptions | undefined;
   if (busy) return;
+  if (input.id === "auto-update") {
+    busy = true;
+    try {
+      await setup("updateApp", {action:input.checked ? "autoOn" : "autoOff"});
+      if (reports) reports.autoUpdate = input.checked;
+    } catch (error) { input.checked = !input.checked; message(String(error)); }
+    finally { busy = false; void refresh(); }
+    return;
+  }
   if(input.dataset.report && reports){
     busy=true;++request;
     try{

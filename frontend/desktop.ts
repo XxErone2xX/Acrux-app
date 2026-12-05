@@ -27,6 +27,8 @@ function normalize(source: unknown): Config {
       config[key] = { ...structuredClone(fallback), ...(value && typeof value === "object" && !Array.isArray(value) ? structuredClone(value) : {}) };
     }
   }
+  const pop = config.mpop as Bag;
+  pop.templates = { ...structuredClone(defaults.mpop.templates), ...pop.templates as Bag };
   const biome = config.biome as Bag;
   if (!biome.safe_v2) Object.assign(biome, { safe_mode: true, safe_v2: true });
   biome.safe_mode = !!biome.safe_mode;

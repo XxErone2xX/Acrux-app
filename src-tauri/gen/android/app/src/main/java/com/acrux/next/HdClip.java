@@ -67,6 +67,7 @@ final class HdClip {
 
     static final class Pkt {
         final long pts;
+        final long captured = android.os.SystemClock.uptimeMillis();
         final boolean key;
         final byte[] data;
 
@@ -318,7 +319,11 @@ final class HdClip {
         List<Pkt> ps;
         MediaFormat fmt;
         synchronized (ring) {
-            ps = new ArrayList<>(ring);
+            ps = new ArrayList<>();
+            long earliest = android.os.SystemClock.uptimeMillis() - 60000;
+            for (Pkt packet : ring) {
+                if (packet.captured >= earliest && (packet.key || !ps.isEmpty())) ps.add(packet);
+            }
             fmt = outFmt;
         }
         if (fmt == null || ps.size() < 2 || !ps.get(0).key) return -1;
