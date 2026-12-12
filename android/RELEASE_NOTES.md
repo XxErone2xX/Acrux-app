@@ -1,3 +1,11 @@
+## Acrux Mobile V1.10.5 업데이트
+1. 바이옴 감지가 도중에 멈추던 문제를 고쳤습니다.
+2. 무선 디버깅이 1분 넘게 끊기면 바이옴 감지가 멈췄다고 알려 줍니다.
+
+## Acrux Mobile V1.10.5 Update
+1. Fixed biome detection stopping partway.
+2. You are now notified when biome detection stops because Wireless debugging has been disconnected for over a minute.
+
 ## Acrux Mobile V1.10.4 업데이트
 1. 매크로 중 알림 끄기(방해 금지)가 필수로 바뀌었습니다. 방해 금지 접근 권한을 허용해야 매크로를 시작할 수 있습니다.
 

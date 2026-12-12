@@ -100,8 +100,18 @@ final class Biome {
     /** 로그캣에서 마지막으로 본 줄의 시각 ("MM-DD HH:MM:SS.mmm") · 그 줄을 받은 때 — 다시 연결하면 여기부터 */
     static volatile String resumeTs;
     static volatile long lastLineAt;
-    /** 바이옴 줄이 나오는 곳 (0 아직 모름 · 1 로그캣 · 2 로그 파일) — 먼저 나온 한 곳만 믿음 (두 곳이 엇갈리면 지난 바이옴을 다시 알릴 수 있어서) */
+    /** 바이옴 줄이 나오는 곳 (0 아직 모름 · 1 로그캣 · 2 로그 파일) — 먼저 나온 한 곳만 믿음 (두 곳이 엇갈리면 지난 바이옴을 다시 알릴 수 있어서)
+     *  단, 믿는 곳이 바이옴 줄을 놓치면 (다른 곳에서 새 바이옴이 나왔는데 FAILOVER_MS 안에 안 나옴) 다른 곳으로 바꿈
+     *  (전에는 처음 정한 곳에 영원히 묶여서, 그쪽이 로블록스 줄을 못 받으면 다른 쪽이 멀쩡해도 감지가 멈췄음) */
     static volatile int primary;
+    static final long FAILOVER_MS = 20000;
+    /** 다른 곳에서 먼저 나온 새 바이옴 (믿는 곳에서 곧 나오는지 지켜봄) */
+    static String otherB;
+    static int otherSrc;
+    static long otherAt;
+    /** 무선 디버깅이 끊긴 때 (0 = 연결됨) · 오래 끊겼다고 알렸는지 */
+    static volatile long downSince;
+    static volatile boolean downTold;
     /** 직접 켰음 → 지금 나와 있는 바이옴도 알림 */
     static volatile boolean announceNow;
     // ---- 안전 모드 (PC biome.py 와 같음)
@@ -192,6 +202,9 @@ final class Biome {
         leftSent = false;
         resumeTs = null;
         primary = 0;
+        otherB = null;
+        downSince = 0;
+        downTold = false;
         announceNow = announce;
         job = null;
         jobSince = System.currentTimeMillis();
@@ -211,6 +224,7 @@ final class Biome {
                 if (!sleep(1000)) return;
                 boolean w = held != null;
                 release();
+                failover();
                 if (w) Hub.changed();
             }
         }, "acrux-biome-safe");
@@ -244,7 +258,7 @@ final class Biome {
         }
     }
 
-    static final String FILES = "p=; f=; s=0; while :; do l=$(find /sdcard/Android/data/com.roblox.client -iname '*.log' 2>/dev/null); n=; "
+    static final String FILES = "p=; f=; s=0; while :; do l=$(find /sdcard/Android/data/com.roblox.client -iname '*.log' ! -iname '*crash*' 2>/dev/null); n=; "
             + "[ -n \"$l\" ] && n=$(ls -t $l 2>/dev/null | head -n 1); "
             + "if [ -n \"$n\" ] && [ \"$n\" != \"$f\" ]; then [ -n \"$p\" ] && kill $p 2>/dev/null; f=\"$n\"; "
             + "if [ $s = 0 ]; then tail -n 0 -f \"$f\" & else tail -n +1 -f \"$f\" & fi; p=$!; s=1; fi; sleep 5; done";
@@ -270,6 +284,14 @@ final class Biome {
                 String r = Adb.connect(c);
                 if (!r.equals("ok")) {
                     watching = false;
+                    long now = System.currentTimeMillis();
+                    if (downSince == 0) downSince = now;
+                    if (!downTold && now - downSince > 60000) {     // 오래 끊김 → 감지가 멈춘 걸 한 번 더 알림
+                        downTold = true;
+                        String msg = "바이옴 감지 멈춤 — 무선 디버깅이 1분 넘게 끊김 (와이파이 · 무선 디버깅 스위치 확인)";
+                        Hub.log(msg, 'y');
+                        Hub.main.post(() -> android.widget.Toast.makeText(Hub.app, com.acrux.mobile.core.I18n.t(msg), android.widget.Toast.LENGTH_LONG).show());
+                    }
                     String why = r.equals("pair") ? "무선 디버깅 페어링 필요" : "무선 디버깅 연결 안 됨 — 다시 시도 중";
                     if (!why.equals(status)) {                   // 처음 한 번만 기록 · 화면 알림 (미니 UI 의 [바이옴] 이 노랑인 이유)
                         String msg = "바이옴 매크로: " + why;
@@ -280,6 +302,9 @@ final class Biome {
                     if (!sleep(10000)) return;
                     continue;
                 }
+                if (downTold) Hub.log("바이옴 감지 다시 연결됨", 'g');
+                downSince = 0;
+                downTold = false;
                 String from = resumeTs;
                 if (from == null || System.currentTimeMillis() - lastLineAt > 5 * 60 * 1000L) {
                     // 처음 · 오래 끊겼음: 로그에 남은 마지막 바이옴으로 맞추고 지금부터 읽음 (오래 지난 바이옴을 줄줄이 알리지 않게)
@@ -371,7 +396,35 @@ final class Biome {
         String b = parse(l);
         if (b == null) return;
         if (primary == 0) primary = src;
-        if (src != primary || b.equals(current)) return;
+        if (src != primary) {
+            // 다른 곳에서 나온 새 바이옴 — 믿는 곳에서도 곧 나오면 무시, 안 나오면 (failover) 이쪽으로 바꿈
+            // (다른 곳의 마지막 바이옴이 지금 바이옴과 같으면 엇갈린 게 아님 — 새 로그 파일을 처음부터 읽을 때 옛 줄이 먼저 나와도 안 바꿈)
+            if (b.equals(current)) {
+                otherB = null;
+            } else if (!b.equals(otherB)) {
+                otherB = b;
+                otherSrc = src;
+                otherAt = System.currentTimeMillis();
+            }
+            return;
+        }
+        if (b.equals(otherB) || !b.equals(current)) otherB = null;   // 믿는 곳이 따라왔거나 새 바이옴을 줌 → 살아 있음
+        if (b.equals(current)) return;
+        change(b);
+    }
+
+    /** 믿는 곳이 바이옴 줄을 놓쳤으면 다른 곳으로 바꿈 (1초마다) */
+    static synchronized void failover() {
+        if (otherB == null || !on() || loop == null) return;
+        if (otherB.equals(current)) {
+            otherB = null;
+            return;
+        }
+        if (System.currentTimeMillis() - otherAt < FAILOVER_MS) return;
+        String b = otherB;
+        otherB = null;
+        primary = otherSrc;
+        Hub.log("바이옴: " + (otherSrc == 2 ? "로그캣에서 바이옴 줄이 안 와서 로그 파일로 바꿈" : "로그 파일에서 바이옴 줄이 안 와서 로그캣으로 바꿈"), 'y');
         change(b);
     }
 

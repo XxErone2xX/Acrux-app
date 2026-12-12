@@ -2457,7 +2457,7 @@ function updateBiome(st) {
   setText($('bioStatus'), st.owner === 'noname' ? '플레이어 이름 입력 필요 · 이름이 없으면 감지 안 함'
     : !st.log ? '로블록스 로그 파일 없음 · 로블록스를 한 번 실행하면 생김'
     : st.owner === 'other' ? '닉네임 불일치 · 게임 속 실제 닉네임과 입력한 이름이 다름'
-    : st.owner !== 'ok' ? '계정 확인 중 · 게임에 들어가면 닉네임 확인'
+    : st.owner !== 'ok' ? (cur ? `인식 중 · 현재 바이옴 ${bioName(cur)} · 닉네임 확인 전` : '로그 확인 중 · 게임에 들어가면 인식 · 닉네임 확인 전')
     : cur ? `인식 중 · 현재 바이옴 ${bioName(cur)}` : '로그 확인 중 · 게임에 들어가면 인식');
   // 안전 모드 (서버 ID 가 1분 이상 그대로일 때만 알림)
   setText($('bioServer'), !st.job ? '서버 확인 전'

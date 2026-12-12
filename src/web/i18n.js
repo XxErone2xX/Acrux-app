@@ -921,6 +921,7 @@ const I18N = (() => {
     ['계정 확인 중', 'Checking account', 'アカウント確認中'],
     ['게임에 들어가면 닉네임 확인', 'Checked once you join a game', 'ゲームに入るとユーザー名を確認'],
     ['인식 중', 'Detecting', '検出中'],
+    ['닉네임 확인 전', 'name not confirmed yet', 'ニックネーム未確認'],
     ['로그 확인 중', 'Checking logs', 'ログ確認中'],
     ['게임에 들어가면 인식', 'Detected once you join a game', 'ゲームに入ると検出'],
 

@@ -19,6 +19,8 @@ SELL_KEYS = (("sell_fish_pos", "Sell Fish 버튼"), ("first_fish_pos", "첫 번�
 
 
 CONFIRM_GREEN = 0.04                                         # 확인창 Sell 버튼 자리의 밝은 초록 비율 (떠 있으면 약 10~35% · 없으면 0%)
+CONFIRM_WAIT = 2.5                                           # Sell All 뒤 확인창을 기다리는 시간 (초)
+CONFIRM_LATE = 4.0                                           # 안 뜨면 한 번 더 기다리는 시간 — 물고기 칸이 많으면 (600칸 등) 확인창이 늦게 뜸
 
 
 class Seller:
@@ -201,7 +203,13 @@ class Seller:
                 mv._wait(0.5 + d)
                 before = self._green(cfg["confirm_sell_pos"])
                 self._press(mv, cfg["sell_all_pos"])
-                sell_pos = self._wait_confirm(cfg["confirm_sell_pos"], before, 2.5 + d, mv)
+                sell_pos = self._wait_confirm(cfg["confirm_sell_pos"], before, CONFIRM_WAIT + d, mv)
+                if not sell_pos:
+                    # 물고기 칸이 많으면 확인창이 늦게 떠서, 예전엔 '팔 물고기 없음' 으로 보고 상점 X 를 눌렀음
+                    # (확인창이 X 를 덮어서 상점도 안 닫히고 그대로 낚시하러 감) → 한 번 더 기다림
+                    sell_pos = self._wait_confirm(cfg["confirm_sell_pos"], before, CONFIRM_LATE + d, mv)
+                    if sell_pos:
+                        self.log("확인창이 늦게 뜸 — 기다렸다가 판매 (물고기가 많으면 렉으로 늦게 뜸 · 판매 지연을 늘리면 안정적)", "d")
                 if not sell_pos:                              # Sell All 을 눌러도 확인창이 없음 = 팔 물고기가 없음
                     break
                 if sell_pos != cfg["confirm_sell_pos"] and not warned:
@@ -222,8 +230,15 @@ class Seller:
             self.log(f"물고기 판매 완료 ({sold}종류)", "g")
             mv._acc = acc0 + pre + 6 * per
             mv._advance(post)
+            # 상점을 닫기 전에: 확인창이 아직 떠 있으면 (그보다 더 늦게 떴음) X 가 가려지니까 Cancel 대신 그대로 판매하고 닫음
+            if self._confirm_open(cfg["confirm_sell_pos"], None):
+                self.log("상점을 닫으려는데 확인창이 떠 있음 — Sell 을 누르고 닫음", "y")
+                self._press(mv, cfg["confirm_sell_pos"])
+                mv._wait(1.2 + d)
             mv._click(cfg["shop_close_pos"])
             mv._wait(0.5 + d)
+            if self._confirm_open(cfg["confirm_sell_pos"], None):
+                self.log("확인창이 안 닫혀서 상점을 못 닫음 — 판매 위치를 확인해 주세요 (판매 자동 보정)", "n")
             mv._set(msg="판매 · 낚시 장소로 돌아가는 중")
             mv.go_base()
             mv.walk(fish_i)

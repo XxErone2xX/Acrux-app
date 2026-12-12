@@ -945,6 +945,10 @@ Menu 창을 여는 버튼 · 내 서버 확인에 씀	Opens the Menu window · u
 매크로 중 알림 끄기: 방해 금지 접근 권한이 없어서 못 켬 (설정 → 매크로 중 알림 끄기)	Mute notifications: no Do Not Disturb access, so it wasn't turned on (Settings → Mute notifications while the macro runs)	通知オフ: おやすみモードへのアクセス権限がないのでオンにできない (設定 → マクロ中は通知をオフ)
 매크로 중 알림 끄기: 방해 금지 켬 (끝나면 되돌림)	Mute notifications: Do Not Disturb on (restored when done)	通知オフ: おやすみモードをオン (終わると戻す)
 매크로 중 알림 끄기: 방해 금지 되돌림	Mute notifications: Do Not Disturb restored	通知オフ: おやすみモードを元に戻した
+바이옴 감지 멈춤 — 무선 디버깅이 1분 넘게 끊김 (와이파이 · 무선 디버깅 스위치 확인)	Biome detection stopped — wireless debugging has been disconnected for over a minute (check Wi-Fi and the wireless debugging switch)	バイオーム検出が停止 — ワイヤレスデバッグが1分以上切断 (Wi-Fi とワイヤレスデバッグのスイッチを確認)
+바이옴 감지 다시 연결됨	Biome detection reconnected	バイオーム検出が再接続
+바이옴: 로그캣에서 바이옴 줄이 안 와서 로그 파일로 바꿈	Biome: no biome lines from logcat — switched to the log file	バイオーム: logcat からバイオーム行が来ないためログファイルに切り替え
+바이옴: 로그 파일에서 바이옴 줄이 안 와서 로그캣으로 바꿈	Biome: no biome lines from the log file — switched to logcat	バイオーム: ログファイルからバイオーム行が来ないため logcat に切り替え
 필수 · 매크로가 도는 동안 방해 금지 모드를 늘 켜서 알림 배너가 안 뜨게 함 · 배너가 떠 있을 때 매크로가 그 자리를 누르면 다른 앱이 열렸음 · 끝나면 원래대로 되돌림	Required · Do Not Disturb is always on while the macro runs so notification banners don't appear · the macro could tap a banner and open another app · restored when it ends	必須 · マクロ実行中は常におやすみモードをオンにして通知バナーを出さない · バナーが出ている時にマクロがそこを押すと別のアプリが開いていた · 終わると元に戻す
 ✓ 허용됨 — 매크로가 도는 동안 늘 켜짐	✓ Allowed — always on while the macro runs	✓ 許可済み — マクロ実行中は常にオン
 방해 금지 접근 권한이 필요함 — 허용해야 매크로를 시작할 수 있음	Do Not Disturb access is required — allow it to start the macro	おやすみモードへのアクセス権限が必要 — 許可しないとマクロを開始できない

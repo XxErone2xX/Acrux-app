@@ -2,7 +2,8 @@
 """
 바이옴 매크로
 - 바이옴 감지: 로블록스 로그 파일(%LOCALAPPDATA%\\Roblox\\logs)의 [BloxstrapRPC] 줄에서 hoverText 읽기
-- 플레이어 이름이 설정돼 있으면 그 계정의 로그만 사용 (TutorialCursor 줄로 확인)
+- 플레이어 이름이 설정돼 있으면 그 계정의 로그만 사용 (입장 티켓의 UserName · TutorialCursor 줄로 확인 · 확인 전에도 읽음)
+- 로그 파일: 게임 클라이언트 로그(_Player_)만 · 크래시 보고 · 트레이 전용 로그는 뺌 · 게임에 들어간 로그는 더 나중에 생긴 로그가 게임에 들어갈 때까지 유지
 - 디스코드 웹후크: 바이옴 시작 · 끝 임베드
 """
 # =====================================================================
@@ -42,6 +43,8 @@ _SHOW = {"LOSTFOREST": "LOST FOREST", "RADIANTFOREST": "RADIANT FOREST", "PUMPKI
 LOG_DIR = Path(os.environ.get("LOCALAPPDATA", "")) / "Roblox" / "logs"
 RPC_RE = re.compile(r'"largeImage"\s*:\s*\{[^}]*"hoverText"\s*:\s*"([^"]+)"')
 USER_RE = re.compile(r"Players\.([^.']+)\.PlayerGui:WaitForChild\((?:\"|\\\")TutorialCursor(?:\"|\\\")\)", re.I)
+# 입장 티켓 (게임에 들어갈 때 로블록스가 항상 씀): ..."UserName"%3a"<닉네임>"... — TutorialCursor 경고는 안 찍힐 때가 있음
+TICKET_USER_RE = re.compile(r'UserName"?%3a"?([A-Za-z0-9_]{3,20})', re.I)
 DISCONNECT_MARK = "[FLog::Network] Client:Disconnect"
 # 서버에 들어갈 때마다 찍힘: [FLog::Output] ! Joining game '<서버 ID>' place <장소 ID> at <IP> — 이 서버 ID 로 내 서버인지 구분
 SAFE_SEC = 60                  # 안전 모드: 서버 ID 가 이만큼 그대로여야 바이옴 알림을 보냄 (초)
@@ -371,37 +374,140 @@ def test_payload(player, ps_link):
 # ---------------------------------------------------------------- 로그 감시
 _LATEST_CACHE = {}          # 로그 폴더 → (확인한 시각, 최신 파일)
 _LATEST_TTL = 1.0           # 폴더 전체 검색은 1초에 한 번만 (자주 부르는 곳이 많아서)
+TRAY_MARK = b"AppState/TrayMode"        # 로블록스 트레이 (알림 영역) 가 쓰는 로그 — 게임이 없으면 바이옴 줄도 없음
+GAME_MARK = b"! Joining game"           # 게임에 들어간 로그 (트레이에서 연 게임도 씀)
+_tray = {}                  # 경로 → False (게임 로그) 또는 어디까지 읽었나 (트레이 전용 확인 중)
+_joined = {}                # 경로 → True (게임에 들어감) 또는 어디까지 읽었나
+
+
+def log_dirs(log_dir=None):
+    """로그 폴더 (+ 마이크로소프트 스토어 로블록스 폴더)"""
+    if log_dir:
+        return [Path(log_dir)]
+    out = [LOG_DIR]
+    base = os.environ.get("LOCALAPPDATA", "")
+    if base:
+        try:
+            out += sorted(Path(base, "Packages").glob("ROBLOXCORPORATION.ROBLOX_*/LocalState/logs"))
+        except OSError:
+            pass
+    return out
+
+
+def _grow_scan(cache, path, mark, limit=4 << 20):
+    """파일을 앞에서부터 조금씩 읽으며 mark 가 있는지 (읽은 자리를 기억해서 다음엔 이어서) → True / False(아직 없음)"""
+    seen = cache.get(path, 0)
+    if seen is True:
+        return True
+    try:
+        with open(path, "rb") as f:
+            size = os.fstat(f.fileno()).st_size
+            if seen > size:
+                seen = 0
+            f.seek(max(0, seen - len(mark)))
+            data = f.read(limit)
+            cache[path] = True if mark in data else f.tell()
+    except OSError:
+        return False
+    return cache[path] is True
+
+
+def joined_log(path):
+    """이 로그가 게임에 들어갔나 (! Joining game)"""
+    return _grow_scan(_joined, str(path), GAME_MARK)
+
+
+def tray_log(path):
+    """게임 없이 트레이만 쓰는 로그인지 (바이옴 줄이 없으니 고르지 않음)"""
+    key = str(path)
+    state = _tray.get(key)
+    if state is False:
+        return False
+    if state is None:
+        try:
+            with open(key, "rb") as f:
+                head = f.read(8192)
+        except OSError:
+            return False
+        if TRAY_MARK not in head:
+            if len(head) >= 8192:
+                _tray[key] = False           # 앞부분에 트레이 표시가 없음 = 게임 로그
+            return False
+        _tray[key] = 0
+    if joined_log(key):
+        _tray[key] = False                   # 트레이에서 연 게임 → 게임 로그
+        return False
+    return True
+
+
+def _is_client_log(name):
+    n = name.lower()
+    return n.endswith(".log") and "crashhandler" not in n
+
+
+def player_logs(log_dir=None):
+    """게임 클라이언트 로그 → [(생성 시각, 수정 시각, Path)] 최근에 생긴 것부터
+    로블록스 로그 폴더엔 크래시 보고 로그 · 트레이 로그도 같이 생기고, 그게 '가장 최근에 바뀐 파일' 이 되면
+    바이옴 줄이 없는 파일을 읽느라 감지가 멈췄음 → _Player_ 로그만 (이름 규칙이 다른 옛 로그만 있으면 그것도)"""
+    found, other = [], []
+    for d in log_dirs(log_dir):
+        try:
+            with os.scandir(d) as it:
+                for e in it:
+                    if not _is_client_log(e.name):
+                        continue
+                    try:
+                        st = e.stat()
+                    except OSError:
+                        continue
+                    born = getattr(st, "st_birthtime", None) or st.st_ctime     # 윈도우: 만든 시각
+                    row = (born, st.st_mtime, Path(e.path))
+                    (found if "_player_" in e.name.lower() else other).append(row)
+        except OSError:
+            continue
+    rows = found or other
+    rows.sort(key=lambda r: (r[0], r[1]), reverse=True)
+    return [r for r in rows if not tray_log(r[2])]
 
 
 def latest_log(log_dir=None):
-    d = Path(log_dir or LOG_DIR)
+    """가장 최근에 생긴 게임 클라이언트 로그 (로블록스를 새로 켜면 새 파일)"""
+    key = str(log_dir or "")
     now = time.time()
-    hit = _LATEST_CACHE.get(str(d))
+    hit = _LATEST_CACHE.get(key)
     if hit and now - hit[0] < _LATEST_TTL:
         return hit[1]
-    best = _scan_latest(d)
-    _LATEST_CACHE[str(d)] = (now, best)
+    rows = player_logs(log_dir)
+    best = rows[0][2] if rows else None
+    _LATEST_CACHE[key] = (now, best)
     return best
 
 
-def _scan_latest(d):
-    """폴더에서 가장 최근에 바뀐 .log — os.scandir 는 윈도우에서 파일 정보를 목록과 같이 받아 와서
-    파일마다 따로 묻지 않음 (로블록스 로그가 수백 · 수천 개 쌓여도 가벼움)"""
-    best, best_t = None, -1.0
-    try:
-        with os.scandir(d) as it:
-            for e in it:
-                if not e.name.endswith(".log"):
-                    continue
-                try:
-                    t = e.stat().st_mtime
-                except OSError:
-                    continue
-                if t > best_t:
-                    best, best_t = e.path, t
-    except OSError:
+QUIET_SWITCH = 10.0         # 게임에 안 들어간 로그가 이만큼 조용하면 다른 로그로 넘어감 (런처만 켰다 끈 경우)
+
+
+def pick_log(current, log_dir=None, skip=()):
+    """바이옴 감시가 읽을 로그: 지금 파일이 게임에 들어간 로그면, 더 나중에 생긴 로그가 게임에 들어갈 때만 넘어감
+    (가장 최근에 '바뀐' 파일로 매번 갈아타면 윈도우가 쓰는 중인 파일의 수정 시각을 늦게 알려 줘서 엉뚱한 파일에 머물 수 있었음)
+    skip: 다른 계정 로그라서 안 볼 파일들"""
+    rows = [r for r in player_logs(log_dir) if str(r[2]) not in skip]
+    if not rows:
         return None
-    return Path(best) if best else None
+    newest = rows[0][2]
+    if current is None or newest == current:
+        return newest
+    cur = next((r for r in rows if r[2] == current), None)
+    if cur is None:                              # 지금 파일이 없어짐 · 다른 계정 → 가장 최근 것
+        return newest
+    if rows[0][0] > cur[0]:                      # 더 나중에 생긴 로그
+        if not joined_log(current) or joined_log(newest):
+            return newest
+        return current
+    try:                                         # 생긴 시각이 같거나 이른데 최신 → 게임에 안 들어간 지금 파일이 조용하면 넘어감
+        quiet = time.time() - os.stat(current).st_mtime > QUIET_SWITCH
+    except OSError:
+        quiet = True
+    return newest if (not joined_log(current) and quiet) else current
 
 
 def fmt_uptime(sec):
@@ -422,7 +528,9 @@ class BiomeWatcher:
         self.seen_file = None           # 지금 바이옴을 마지막으로 확인한 로그 파일 (로블록스를 다시 켜면 새 파일에서 확인될 때까지 옛 바이옴)
         self.file = None
         self.pos = 0
-        self.file_owner = None          # 'ok' / 'other' / None(아직 모름)
+        self.file_owner = None          # 'ok' / 'other' / None(아직 모름 — 그래도 바이옴은 읽음)
+        self.other_files = set()        # 다른 계정 로그 (안 봄)
+        self.owner_wait_logged = False
         self.file_started = time.time()
         self.was_active = False
         self.active_since = None        # 바이옴 매크로가 켜진 시각 (Uptime 기준)
@@ -485,7 +593,7 @@ class BiomeWatcher:
         if not self.held or self.holding():
             return
         held, self.held = self.held, None
-        if held != self.current or not (active and hooks) or self.file_owner != "ok":
+        if held != self.current or not (active and hooks) or self.file_owner == "other":
             return
         uptime = fmt_uptime(time.time() - (self.active_since or time.time()))
         ps = (cfg.get("ps_link") or "").strip()
@@ -541,11 +649,12 @@ class BiomeWatcher:
         if player != self.last_player:
             self.last_player = player
             self.file, self.current, self.pending = None, None, None
+            self.other_files = set()
         if not player:
             self.file_owner = "noname"           # 이름이 없으면 감지 안 함
             return
 
-        path = latest_log(self.log_dir)
+        path = pick_log(self.file, self.log_dir, self.other_files)
         if not self.safe_on():
             self.held = None
         self._release(cfg, hooks, player, active)
@@ -554,7 +663,11 @@ class BiomeWatcher:
             return
         new_file = path != self.file
         if new_file:
+            if self.file is not None:
+                _log(f"바이옴: 로그 파일 바뀜 → {path.name}", "d")
             self.file, self.pos, self.file_owner, self.pending = path, 0, None, None
+            self.file_started = time.time()
+            self.owner_wait_logged = False
             self.fresh = True                    # 이 파일을 처음 읽는 중 (기존 기록은 알림 안 보냄)
             self.left_sent = False
 
@@ -576,24 +689,29 @@ class BiomeWatcher:
                     found = norm_biome(m.group(1))
                     break
 
-        # 계정 확인: 로그 속 실제 닉네임이 입력한 이름과 같아야 함 (대소문자 무시)
+        # 계정 확인: 로그 속 실제 닉네임 (입장 티켓 · TutorialCursor) 이 입력한 이름과 같아야 함 (대소문자 무시)
+        # 확인 전에도 바이옴은 읽음 — 닉네임 줄이 늦게 찍히거나 안 찍힐 때 (TutorialCursor 경고) 감지가 멈추지 않게
+        # 다른 닉네임으로 확인된 로그만 버리고 다른 로그를 찾음
         if self.file_owner != "ok":
             for ln in lines:
-                m = USER_RE.search(ln)
-                if m:
-                    name = m.group(1).strip()
-                    self.file_owner = "ok" if name.lower() == player.lower() else "other"
-                    if self.file_owner == "other":
-                        _log(f"닉네임 불일치 — 로그의 닉네임 '{name}' ≠ 입력한 '{player}' · 감지 안 함", "n")
-                    else:
-                        _log(f"계정 확인됨: {name}", "d")
-                    break
-            if self.file_owner != "ok":
-                if found:
-                    self.pending = found         # 확인되면 적용
+                m = TICKET_USER_RE.search(ln) or USER_RE.search(ln)
+                if not m:
+                    continue
+                name = m.group(1).strip()
+                if name.lower() == player.lower():
+                    self.file_owner = "ok"
+                    _log(f"계정 확인됨: {name}", "d")
+                else:
+                    self.file_owner = "other"
+                    self.other_files.add(str(path))
+                    _log(f"닉네임 불일치 — 로그의 닉네임 '{name}' ≠ 입력한 '{player}' · 이 로그는 안 봄", "n")
+                break
+            if self.file_owner == "other":
+                self.file = None                 # 다음 확인 때 다른 로그로
                 return
-            if not found:
-                found, self.pending = self.pending, None
+            if self.file_owner is None and not self.owner_wait_logged and time.time() - self.file_started > 120:
+                self.owner_wait_logged = True
+                _log("계정 확인 전 — 닉네임 줄이 아직 없음 · 바이옴은 계속 읽는 중", "d")
 
         # 접속 끊김
         if any(DISCONNECT_MARK in ln for ln in lines) and not self.left_sent:
