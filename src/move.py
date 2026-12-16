@@ -385,17 +385,18 @@ class Mover:
         self._wait(0.3)
 
     def _reset(self, mv):
+        """기준 장소로 가기 전 리셋 — 항상 함 (강제)
+        예전엔 '방금 리셋하고 안 움직였음' 이면 건너뛰었는데, 그 '방금 리셋' 이 실제로는 안 된 경우
+        (상점 · 제작 창이 떠 있었음 · 키가 다른 창으로 감 등) 에도 건너뛰어서, 리셋 없이 바로 도감을 열고 엉뚱한 자리에서 걸었음
+        → 기준 장소 이동은 출발점이 틀리면 길 전체가 틀어지니까 매번 리셋하고, 화면으로 됐는지 확인 (macro.force_reset)"""
         self._release_keys()
+        hwnd = macro.roblox_window_cached(1.0)
         self._rect()
         self._wait(0.2)
-        if macro.reset_fresh():                  # 방금 리셋하고 안 움직였음 → 또 리셋하지 않음 (리셋 쿨타임)
-            self.log("방금 리셋함 — 리셋 건너뜀", "d")
-        else:
-            for k in ("esc", "r", "enter"):
-                macro.key_tap(k)
-                self._wait(0.5)
-            macro.mark_reset()
+        if macro.force_reset(hwnd, self._wait, log=self.log):
             self._wait(max(0.0, float(mv.get("reset_wait", 3.5)) - 0.5))
+        else:
+            self._wait(float(mv.get("reset_wait", 3.5)))
 
     def go_base_rev(self):
         """반대쪽 기준 장소 (포션 제작처럼 낚시와 정반대 방향으로 갈 때)

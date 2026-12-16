@@ -892,16 +892,119 @@ def respawn(stop=None, *, startup=False):
     hwnd = roblox_window_cached(1.0)
     if not hwnd:
         return False
-    for k in ("esc", "r", "enter"):
+
+    def wait(sec):
         if halted():
-            return False
-        focus(hwnd, wait=0.1)
+            raise InterruptedError
+        _t.sleep(sec)
+    try:
+        return force_reset(hwnd, wait, halted=halted)
+    except InterruptedError:
+        return False
+
+
+# ---------------------------------------------------------------- 강제 리셋 (화면으로 확인)
+RESET_SAME = 1.5        # 두 화면의 평균 밝기 차이가 이보다 작으면 '안 바뀜' (Esc 메뉴가 열리고 닫히면 화면 대부분이 바뀌어서 훨씬 큼)
+RESET_DIM = 0.8         # Esc 메뉴가 열리면 뒤 화면이 어두워짐 — 리셋 전 화면 밝기의 이 비율보다 어두우면 메뉴가 열린 것
+RESET_TRIES = 3
+
+
+def _screen_sig(hwnd):
+    """로블록스 화면을 작게 (8칸마다 · 회색) → numpy 배열 또는 None (못 찍음)"""
+    try:
+        import numpy as np
+        rect = client_rect(hwnd)
+        if not rect or rect[2] < 50 or rect[3] < 50:
+            return None
+        data, w, h = grab(rect)
+        px = np.frombuffer(data, np.uint8).reshape(h, w, 4)[::8, ::8, :3]
+        return px.astype(np.float32).mean(axis=2)
+    except Exception:
+        return None
+
+
+def _sig_diff(a, b):
+    if a is None or b is None or a.shape != b.shape:
+        return None
+    return float(abs(a - b).mean())
+
+
+def reset_judge(s0, s1, s3):
+    """리셋 화면 판정 (테스트용으로 따로 뺌) — s0 리셋 전 · s1 Esc 뒤 · s3 Enter 뒤
+    → "esc" (Esc 메뉴가 안 열림) · "stuck" (메뉴가 안 닫힘 = 재설정 안 됨) · "ok" (s3 이 없으면 Esc 단계만 봄)
+    못 찍은 화면이 있으면 'ok' 로 봄 (예전처럼 확인 없이 진행)"""
+    d01 = _sig_diff(s0, s1)
+    if d01 is not None and d01 < RESET_SAME:
+        return "esc"
+    if s3 is None:
+        return "ok"
+    base = float(s0.mean()) if s0 is not None else 0.0
+    dim1 = s1 is not None and base > 25 and float(s1.mean()) < base * RESET_DIM
+    dim3 = base > 25 and float(s3.mean()) < base * RESET_DIM
+    d13 = _sig_diff(s1, s3)
+    if (d13 is not None and d13 < RESET_SAME) or (dim1 and dim3):
+        return "stuck"
+    return "ok"
+
+
+def force_reset(hwnd, wait, halted=lambda: False, log=None):
+    """강제 리셋 — Esc → R → Enter 를 키마다 로블록스 창을 맨 앞으로 가져와 누르고, 화면으로 됐는지 확인 (최대 RESET_TRIES 번)
+      Esc 뒤 화면이 그대로 → 메뉴가 안 열림 (키가 다른 창 · 채팅창으로 감) → 처음부터 다시
+      Enter 뒤에도 메뉴가 그대로 → 재설정이 안 됨 (R 이 안 들어감 등) → Esc 로 메뉴를 닫고 다시
+    (예전엔 키만 보내고 '리셋함' 으로 기록해서, 리셋이 안 됐어도 다음 이동이 리셋을 건너뛰고 엉뚱한 자리에서 걸었음)
+    wait(초): 기다림 (멈춤 확인 포함 · 멈추면 예외) · log(글, 색) → 리셋했으면 True"""
+    def say(msg, c="y"):
+        if log:
+            log(msg, c)
+
+    def front():
+        if halted():
+            raise InterruptedError
         if not is_foreground(hwnd):
-            return False
-        key_tap(k)
-        _t.sleep(0.5)
-    mark_reset()
-    return True
+            focus(hwnd, wait=0.15, click=True)
+        return is_foreground(hwnd)
+
+    for n in range(1, RESET_TRIES + 1):
+        if not front():
+            say(f"리셋: 로블록스 창을 맨 앞으로 못 가져옴 ({n}/{RESET_TRIES})")
+            wait(1.0)
+            continue
+        s0 = _screen_sig(hwnd)
+        key_tap("esc")
+        wait(0.5)
+        s1 = _screen_sig(hwnd)
+        if reset_judge(s0, s1, None) == "esc":
+            say(f"리셋: Esc 메뉴가 안 열림 — 다시 누름 ({n}/{RESET_TRIES})")
+            wait(0.3)
+            continue
+        ok = True
+        for k in ("r", "enter"):
+            if not front():                       # 키 사이에 다른 창이 앞으로 옴 → 다시 가져와서 이어 누름
+                ok = False
+                break
+            key_tap(k)
+            wait(0.5)
+        if not ok:
+            say(f"리셋: 누르는 도중 로블록스 창이 뒤로 감 ({n}/{RESET_TRIES})")
+            wait(1.0)
+            continue
+        s3 = _screen_sig(hwnd)
+        if reset_judge(s0, s1, s3) == "stuck":
+            say(f"리셋: 재설정이 안 됨 (메뉴가 그대로) — 메뉴를 닫고 다시 ({n}/{RESET_TRIES})")
+            if front():
+                key_tap("esc")
+                wait(0.5)
+                s = _screen_sig(hwnd)
+                if s is not None and s0 is not None and float(s0.mean()) > 25 and float(s.mean()) < float(s0.mean()) * RESET_DIM:
+                    key_tap("esc")                # 확인창 → 메뉴로만 돌아갔으면 한 번 더
+                    wait(0.5)
+            continue
+        mark_reset()
+        if n > 1:
+            say(f"리셋 됨 ({n}번째)", "d")
+        return True
+    say(f"리셋을 {RESET_TRIES}번 해도 확인이 안 됨 — 그대로 진행 (로블록스 창을 한 번 눌러 주세요)", "n")
+    return False
 
 
 BANNER_TEXT = {
