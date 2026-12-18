@@ -42,6 +42,52 @@ use windows_sys::Win32::{
     },
 };
 
+// The portable .exe has no installer-created Start menu shortcut for toast activation.
+pub fn notify_update(app: &tauri::AppHandle, text: &str) {
+    use tauri::Manager;
+    use windows_sys::Win32::UI::{
+        Shell::{
+            Shell_NotifyIconW, NIF_ICON, NIF_INFO, NIIF_INFO, NIIF_RESPECT_QUIET_TIME, NIM_ADD,
+            NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
+        },
+        WindowsAndMessaging::{LoadIconW, IDI_INFORMATION},
+    };
+    let Some(hwnd) = app
+        .get_webview_window("main")
+        .and_then(|window| window.hwnd().ok())
+    else {
+        return;
+    };
+    let mut icon = NOTIFYICONDATAW {
+        cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: hwnd.0 as HWND,
+        uID: 1,
+        uFlags: NIF_ICON,
+        hIcon: unsafe { LoadIconW(null_mut(), IDI_INFORMATION) },
+        dwInfoFlags: NIIF_INFO | NIIF_RESPECT_QUIET_TIME,
+        ..Default::default()
+    };
+    if unsafe { Shell_NotifyIconW(NIM_ADD, &icon) } == 0 {
+        return;
+    }
+    icon.uFlags = NIF_INFO;
+    for (out, c) in icon
+        .szInfoTitle
+        .iter_mut()
+        .zip("Acrux Alpha".encode_utf16())
+    {
+        *out = c;
+    }
+    for (out, c) in icon.szInfo.iter_mut().zip(text.encode_utf16().take(255)) {
+        *out = c;
+    }
+    if unsafe { Shell_NotifyIconW(NIM_MODIFY, &icon) } != 0 {
+        // Only the update worker waits for the shell to finish displaying the balloon.
+        thread::sleep(Duration::from_secs(20));
+    }
+    unsafe { Shell_NotifyIconW(NIM_DELETE, &icon) };
+}
+
 pub fn start() -> io::Result<()> {
     {
         let mut state = runtime();

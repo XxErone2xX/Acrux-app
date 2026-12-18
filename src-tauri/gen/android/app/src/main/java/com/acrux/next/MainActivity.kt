@@ -17,6 +17,7 @@ class MainActivity : TauriActivity() {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 418)
         }
         LogService.refresh(this)
+        AlphaUpdates.watch(this)
         AlphaUpdates.check(this, startup = true)
     }
 

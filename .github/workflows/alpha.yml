@@ -200,9 +200,14 @@ jobs:
             gh release create alpha "${files[@]}" "${files[@]/%/.sha256}" --prerelease --latest=false \
               --target "$GITHUB_SHA" --title "Acrux Alpha ($short)" --notes "$notes" --repo "$GITHUB_REPOSITORY"
           fi
+          # Announce each platform only after its binary and checksum are available.
+          for f in "${files[@]}"; do
+            printf '%s %s\n' "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" > "$f.version"
+            gh release upload alpha "$f.version" --clobber --repo "$GITHUB_REPOSITORY"
+          done
 
   packages:
-    needs: [source, linux, macos, android, windows]
+    needs: [source, linux, macos, android, windows, publish]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -226,3 +231,6 @@ jobs:
             gh release create "$tag" "${files[@]}" SHA256SUMS --target "$GITHUB_SHA" \
               --title "Acrux dev (${GITHUB_SHA::7})" --notes "$body" --prerelease --latest=false -R "$repo"
           fi
+          # macOS and Linux are only distributed on the complete commit release.
+          printf '%s %s\n' "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" > Acrux-Desktop.version
+          gh release upload alpha Acrux-Desktop.version --clobber -R "$repo"

@@ -39,6 +39,7 @@ function desktop(options = {}) {
     }
     if (name === 'online_status') { if (options.onlineError) throw new Error(options.onlineError); return { share: true, online: 12 }; }
     if (name === 'desktop_snapshot') return options.snapshot;
+    if (name === 'desktop_link' && payload.site === 'update') return;
     if (name === 'desktop_open_game') { current.gameAvailable = true; return structuredClone(current); }
     if (name === 'macro_action') {
       if (payload.action !== 'stop') assert.equal(payload.generation, current.generation);
@@ -83,6 +84,31 @@ function desktop(options = {}) {
 }
 
 const flush = async () => { for (let i=0;i<24;i++) await Promise.resolve(); };
+
+test('live updates leave the macro running and open releases only on demand', async () => {
+  const app = desktop();
+  await app.api('state', {});
+  Object.assign(app.current, { macroRunning: true, phase: 'searching', updateAvailable: 'a'.repeat(40) });
+  const notices = () => app.elements.filter(e => e.tag === 'aside' && !e.removed);
+  const poll = () => app.api('poll', {});
+  assert.equal((await poll()).macro_on, true);
+  await poll();
+  assert.equal(notices().length, 1);
+  assert.equal(notices()[0].role, 'status');
+  const [close, open] = notices()[0].children.at(-1).children;
+  assert.equal(app.calls.some(([name]) => name === 'desktop_link'), false);
+  open.emit('click');
+  await flush();
+  assert.equal(app.calls.at(-1)[1].site, 'update');
+  close.emit('click');
+  await poll();
+  assert.equal(notices().length, 0);
+  app.current.updateAvailable = 'b'.repeat(40);
+  await poll();
+  assert.equal(notices().length, 1);
+  assert.equal(app.calls.some(([name]) => ['macro_action', 'control', 'save_macro_settings'].includes(name)), false);
+  assert.equal(app.current.macroRunning, true);
+});
 
 test('state retains usable default configuration when native or optional services fail', async () => {
   const app = desktop({ configError: 'profile unavailable', statusError: 'state unavailable', biomeError: 'biome unavailable', onlineError: 'online unavailable' });

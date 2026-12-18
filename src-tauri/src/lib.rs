@@ -21,6 +21,8 @@ mod online;
 mod reel;
 mod server_check;
 mod tiles;
+#[cfg(desktop)]
+mod updates;
 mod vision;
 #[cfg(target_os = "windows")]
 mod windows;
@@ -123,6 +125,9 @@ struct RecordingStatus {
 struct Status {
     platform: &'static str,
     version: &'static str,
+    #[cfg(desktop)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    update_available: Option<String>,
     generation: i32,
     recording: Option<RecordingStatus>,
     routes_version: u64,
@@ -306,6 +311,8 @@ impl Runtime {
         Status {
             platform: std::env::consts::OS,
             version: env!("CARGO_PKG_VERSION"),
+            #[cfg(desktop)]
+            update_available: updates::available(),
             generation: self.generation,
             routes_version: self.routes_version,
             log_seq: self.log_seq,
@@ -2146,6 +2153,7 @@ pub fn run() {
             {
                 desktop::start()?;
                 desktop_ui::watch_disconnect();
+                updates::watch(app.handle().clone());
             }
             #[cfg(target_os = "android")]
             android::remember_app(app.handle().clone());

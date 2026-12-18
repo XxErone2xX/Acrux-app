@@ -1,19 +1,45 @@
 package com.acrux.next
 
 import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import java.io.File
 import java.io.InputStream
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 import javax.net.ssl.HttpsURLConnection
+
+// Only the tiny, per-platform marker is read during play. The APK and installer
+// remain exclusively on the verified startup/manual path below.
+internal class UpdatePings(private var lastRun: Int) {
+    private val marker = Regex("([1-9][0-9]{0,9}) [0-9a-f]{40}")
+    var pending = false
+        private set
+
+    fun accept(value: String): Boolean {
+        val run = marker.matchEntire(value.trim())?.groupValues?.get(1)?.toIntOrNull() ?: return false
+        if (run <= lastRun) return false
+        lastRun = run
+        pending = true
+        return true
+    }
+
+    fun shown() { pending = false }
+}
 
 internal object AlphaUpdates {
     private const val release = "https://github.com/XxErone2xX/Acrux-app/releases/download/alpha/Acrux-Alpha.apk"
@@ -23,6 +49,66 @@ internal object AlphaUpdates {
         private set
     @Volatile private var busy = false
     private var checked = false
+    private const val interval = 5 * 60_000L
+    private const val channel = "alpha-updates"
+    private var watching = false
+    val pings = UpdatePings(BuildConfig.VERSION_CODE - 1_000_000)
+
+    // Called on the main thread from either entry point. Keep only the application
+    // context, and don't poll while the accessibility service alone is idle.
+    fun watch(context: Context) {
+        if (watching || BuildConfig.VERSION_CODE <= 1_000_000) return
+        watching = true
+        val app = context.applicationContext
+        val main = Handler(Looper.getMainLooper())
+        val timer = object : Runnable {
+            override fun run() {
+                main.postDelayed(this, interval)
+                if (busy || (TapService.current?.gameVisible != true &&
+                    !ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))) return
+                worker.execute {
+                    val marker = try {
+                        fetch("$release.version") { input ->
+                            val bytes = ByteArray(96)
+                            val size = java.io.DataInputStream(input).readFullyBounded(bytes)
+                            String(bytes, 0, size, Charsets.US_ASCII)
+                        }
+                    } catch (_: Exception) { return@execute }
+                    main.post {
+                        if (pings.accept(marker)) {
+                            val message = message(app)
+                            if (!busy) status = message
+                            // Notification permission never gates the in-game popup.
+                            runCatching { notify(app, message) }
+                        }
+                    }
+                }
+            }
+        }
+        main.postDelayed(timer, interval)
+    }
+
+    fun message(context: Context) = when (context.getSharedPreferences("overlay", 0).getString("lang", "ko")) {
+        "en" -> "Update available. Check Acrux settings after your session."
+        "ja" -> "新しいバージョンがあります。終了後にAcruxの設定をご確認ください。"
+        else -> "새 버전이 있습니다. 작업이 끝나면 Acrux 설정에서 확인하세요."
+    }
+
+    private fun notify(context: Context, message: String) {
+        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED) return
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (!manager.areNotificationsEnabled()) return
+        manager.createNotificationChannel(NotificationChannel(channel, "Acrux Alpha", NotificationManager.IMPORTANCE_LOW))
+        if (manager.getNotificationChannel(channel)?.importance == NotificationManager.IMPORTANCE_NONE) return
+        manager.notify(418, Notification.Builder(context, channel)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle("Acrux Alpha")
+            .setContentText(message)
+            .setStyle(Notification.BigTextStyle().bigText(message))
+            .setOnlyAlertOnce(true)
+            .build())
+    }
 
     fun automatic(activity: Activity) = activity.getSharedPreferences("updates", 0).getBoolean("auto", true)
 
@@ -32,6 +118,7 @@ internal object AlphaUpdates {
 
     @Synchronized fun check(activity: Activity, startup: Boolean) {
         if (busy || startup && (checked || !automatic(activity))) return
+        if (startup && Native.active()) return
         checked = true
         busy = true
         status = "업데이트 확인 중…"
@@ -77,7 +164,7 @@ internal object AlphaUpdates {
                 status = "업데이트를 설치할 수 있습니다."
                 activity.runOnUiThread {
                     if (!activity.isFinishing && !activity.isDestroyed && activity.hasWindowFocus() &&
-                        (!startup || automatic(activity) && !Native.active())) {
+                        !Native.active() && (!startup || automatic(activity))) {
                         try { install(activity, apk, startup) } catch (error: RuntimeException) {
                             status = error.localizedMessage ?: "설치 화면을 열지 못했습니다."
                         }
@@ -105,6 +192,7 @@ internal object AlphaUpdates {
             require(target.protocol == "https" && target.host in setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"))
             val connection = target.openConnection() as HttpsURLConnection
             connection.instanceFollowRedirects = false
+            connection.useCaches = false
             connection.connectTimeout = 10000
             connection.readTimeout = 30000
             try {

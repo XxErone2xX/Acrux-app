@@ -74,6 +74,8 @@ pub(crate) fn desktop_link(
     id: Option<u64>,
 ) -> Result<(), String> {
     let url = match site.as_str() {
+        #[cfg(desktop)]
+        "update" => crate::updates::release_url().ok_or("새 배포 정보를 찾지 못했습니다.")?,
         "discord" => "https://discord.gg/cyK26gsjCC".into(),
         "roblox" => "https://www.roblox.com/ko/users/11743130211/profile".into(),
         "donate" => "https://ko-fi.com/acrux_".into(),

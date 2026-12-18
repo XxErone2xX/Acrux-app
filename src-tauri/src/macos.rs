@@ -25,6 +25,8 @@ struct Window {
     h: f64,
 }
 extern "C" {
+    fn acrux_notification_permission();
+    fn acrux_update_notification(text: *const std::ffi::c_char);
     fn acrux_window(out: *mut Window, front: bool) -> bool;
     fn acrux_focus(pid: i32) -> bool;
     fn acrux_ready(prompt: bool) -> bool;
@@ -35,6 +37,14 @@ extern "C" {
     fn acrux_key(pid: i32, key: u16, down: bool);
     fn acrux_mouse(pid: i32, kind: i32, x: f64, y: f64);
     fn acrux_text(pid: i32, text: *const u16, n: usize);
+}
+pub fn request_notifications() {
+    unsafe { acrux_notification_permission() }
+}
+pub fn notify_update(_: &tauri::AppHandle, text: &str) {
+    if let Ok(message) = std::ffi::CString::new(text) {
+        unsafe { acrux_update_notification(message.as_ptr()) }
+    }
 }
 fn window(front: bool) -> Option<Window> {
     let mut w = Window::default();

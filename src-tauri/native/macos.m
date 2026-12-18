@@ -1,8 +1,36 @@
 #import <AppKit/AppKit.h>
 #import <ApplicationServices/ApplicationServices.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
+#import <UserNotifications/UserNotifications.h>
 #import <Vision/Vision.h>
 #import <dlfcn.h>
+
+void acrux_notification_permission(void) {
+    if (!NSBundle.mainBundle.bundleIdentifier) return;
+    UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
+    [center getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *settings) {
+        if (settings.authorizationStatus == UNAuthorizationStatusNotDetermined) {
+            [center requestAuthorizationWithOptions:UNAuthorizationOptionAlert
+                completionHandler:^(BOOL granted, NSError *error) {}];
+        }
+    }];
+}
+
+void acrux_update_notification(const char *text) {
+    @autoreleasepool {
+        if (!NSBundle.mainBundle.bundleIdentifier) return;
+        NSString *body = [NSString stringWithUTF8String:text];
+        UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
+        [center getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *settings) {
+            if (settings.authorizationStatus != UNAuthorizationStatusAuthorized) return;
+            UNMutableNotificationContent *content = [UNMutableNotificationContent new];
+            content.title = @"Acrux Alpha";
+            content.body = body;
+            [center addNotificationRequest:[UNNotificationRequest requestWithIdentifier:@"acrux-update"
+                content:content trigger:nil] withCompletionHandler:nil];
+        }];
+    }
+}
 
 // Keep selection tied to the Roblox bundle and its on-screen game window.
 typedef struct { int32_t pid; uint32_t id; double x,y,w,h; } Target;

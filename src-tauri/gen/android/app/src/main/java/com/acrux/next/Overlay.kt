@@ -31,6 +31,7 @@ class Overlay(private val service: TapService) {
     private var guideKey = ""
     private var recording: LinearLayout? = null
     private var inGame = false
+    private var updatePopup: TextView? = null
     private val debug = DebugOverlay(service)
     fun debugVisible() = debug.visible
     private var status: TextView? = null
@@ -71,6 +72,7 @@ class Overlay(private val service: TapService) {
 
     fun update(gameVisible: Boolean, appVisible: Boolean, reset: Boolean) {
         inGame = gameVisible
+        if (!inGame) dismissUpdate()
         val visible = prefs.getBoolean("visible", true) && (gameVisible || appVisible && !prefs.getBoolean("hideOnApp", true))
         if (!visible || lang != prefs.getString("lang", "ko")) remove()
         if (!visible) return
@@ -87,6 +89,7 @@ class Overlay(private val service: TapService) {
     }
 
     fun refresh() {
+        if (inGame && AlphaUpdates.pings.pending && updatePopup == null) showUpdate()
         debug.update(if (inGame) Native.debugGeometry(prefs.getBoolean("debug", false)) else null)
         val phase = Native.overlayPhase()
         updateGuide(phase)
@@ -101,6 +104,35 @@ class Overlay(private val service: TapService) {
         run?.apply {
             setTextIfChanged(t(if (phase > 0) "정지" else "시작"))
         }
+    }
+
+    // A separate, touch-through window never changes the control panel bounds
+    // or steals a gesture aimed at Roblox, even when the panel is hidden.
+    private fun showUpdate() {
+        val view = text(AlphaUpdates.message(service), 13, WHITE, true).apply {
+            maxWidth = dp(340)
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(9), dp(14), dp(9))
+            background = Deco()
+        }
+        val layout = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = dp(12) }
+        try {
+            wm.addView(view, layout)
+        } catch (_: RuntimeException) { return }
+        AlphaUpdates.pings.shown()
+        updatePopup = view
+        view.postDelayed({ if (updatePopup === view) dismissUpdate() }, 10_000L)
+    }
+
+    fun dismissUpdate() {
+        val view = updatePopup ?: return
+        updatePopup = null
+        runCatching { wm.removeView(view) }
     }
 
     private fun updateGuide(phase: Int) {

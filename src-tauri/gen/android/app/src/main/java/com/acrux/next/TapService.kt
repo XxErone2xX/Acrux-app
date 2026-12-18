@@ -106,6 +106,7 @@ class TapService : AccessibilityService() {
         routes = RouteDriver(this)
         overlay = Overlay(this)
         current = this
+        AlphaUpdates.watch(this)
         Native.accessibility(true)
         updateWindow()
         main.post(update)
@@ -356,7 +357,10 @@ class TapService : AccessibilityService() {
         if (::routes.isInitialized) routes.stop()
         Quiet.off(this)
         main.removeCallbacks(update)
-        if (::overlay.isInitialized) overlay.remove()
+        if (::overlay.isInitialized) {
+            overlay.dismissUpdate()
+            overlay.remove()
+        }
         super.onDestroy()
     }
 

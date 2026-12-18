@@ -5,7 +5,12 @@ fn main() {
             .flag("-fobjc-arc")
             .flag("-fblocks")
             .compile("acrux_mac");
-        for framework in ["AppKit", "ApplicationServices", "Vision"] {
+        for framework in [
+            "AppKit",
+            "ApplicationServices",
+            "Vision",
+            "UserNotifications",
+        ] {
             println!("cargo:rustc-link-lib=framework={framework}");
         }
         println!("cargo:rustc-link-lib=framework=ScreenCaptureKit");

@@ -47,6 +47,33 @@ fn message(text: impl Into<String>) {
 pub fn connection_message() -> String {
     MESSAGE.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
+
+pub fn notify_update(_: &tauri::AppHandle, text: &str) {
+    let Ok(bus) = dbus::blocking::Connection::new_session() else {
+        return;
+    };
+    let service = "org.freedesktop.Notifications";
+    let proxy = bus.with_proxy(
+        service,
+        "/org/freedesktop/Notifications",
+        Duration::from_secs(3),
+    );
+    let _: Result<(u32,), _> = proxy.method_call(
+        service,
+        "Notify",
+        (
+            "Acrux",
+            0u32,
+            "software-update-available",
+            "Acrux Alpha",
+            text,
+            Vec::<String>::new(),
+            dbus::arg::PropMap::new(),
+            -1i32,
+        ),
+    );
+}
+
 pub fn game_available() -> bool {
     AVAILABLE.load(Ordering::Acquire)
 }

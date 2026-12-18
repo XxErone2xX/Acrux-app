@@ -59,7 +59,46 @@ const tuningKeys = {
   cast_retry: "castRetries",
 } as const satisfies Record<string, keyof Tuning>;
 
+let announcedBuild = "";
+let updateNotice: HTMLElement | undefined;
+function showUpdate(build: string) {
+  if (build === announcedBuild || !/^[a-f0-9]{40}$/i.test(build)) return;
+  announcedBuild = build;
+  updateNotice?.remove();
+  const card = document.createElement("aside");
+  card.className = "card alpha-update";
+  card.setAttribute("role", "status");
+  const title = document.createElement("h3");
+  title.textContent = "새 버전이 있습니다";
+  const revision = document.createElement("small");
+  revision.textContent = `Alpha · ${build.slice(0, 7)}`;
+  title.append(revision);
+  const hint = document.createElement("p");
+  hint.className = "hint";
+  hint.textContent = "매크로는 계속 실행됩니다. 작업을 마친 뒤 업데이트하세요.";
+  const actions = document.createElement("div");
+  actions.className = "confirm-btns";
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "btn ghost";
+  close.textContent = "닫기";
+  close.addEventListener("click", () => card.remove());
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "btn";
+  open.textContent = "릴리스 보기";
+  open.addEventListener("click", async () => {
+    try { await invoke("desktop_link", { site: "update" }); }
+    catch (error) { reportError(String(error)); }
+  });
+  actions.append(close, open);
+  card.append(title, hint, actions);
+  document.body.append(card);
+  updateNotice = card;
+}
+
 function applyStatus(s: Status) {
+  if (s.updateAvailable) showUpdate(s.updateAvailable);
   config.macro_on = s.macroRunning === true;
   if (!pendingConfigSaves) desiredMacro = config.macro_on;
   routeVersion = s.routesVersion ?? routeVersion;
