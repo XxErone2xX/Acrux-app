@@ -253,8 +253,35 @@ class Overlay(private val service: TapService) {
         return x >= origin[0] && x < origin[0] + view.width && y >= origin[1] && y < origin[1] + view.height
     }
 
+    // Move the controls out of a game tap's way without disabling the Stop
+    // button or overwriting the user's saved panel location.
+    fun makeRoom(packet: IntArray, end: Int): Boolean {
+        val view = panel ?: return false
+        if (picker != null || recording != null || menu != null) return false
+        val screen = service.resources.displayMetrics
+        val pad = dp(8)
+        val corners = freeCorner(screen.widthPixels, screen.heightPixels, view.width, view.height, pad,
+            (2 until end step 2).map { packet[it] to packet[it+1] }) ?: return false
+        params.x = corners.first
+        params.y = corners.second
+        return runCatching { wm.updateViewLayout(view, params) }.isSuccess
+    }
+
+    private fun readyToRun(): Boolean {
+        val error = when {
+            !inGame -> "Roblox에서 실행하세요."
+            !Native.captureReady() -> "화면 캡처 꺼짐 · 앱에서 시작"
+            !Quiet.granted(service) -> Quiet.NEED
+            else -> return true
+        }
+        feedback(error)
+        Native.platformLog(error, 'y')
+        return false
+    }
+
     private fun operation(operation: Int) {
         if (operation == 0 && Native.overlayPhase() == 3) { service.routes.arrive(); return }
+        if (operation != 0 && !readyToRun()) return
         Native.control(operation)?.let { Toast.makeText(service, t(it), Toast.LENGTH_SHORT).show() }
         refresh()
     }
@@ -415,10 +442,7 @@ class Overlay(private val service: TapService) {
     }
 
     private fun task(name: String) {
-        if (!inGame) {
-            feedback("Roblox에서 실행하세요.")
-            return
-        }
+        if (!readyToRun()) return
         val error = Native.task(name)
         feedback(error)
         if (error == null) closeMenu()
@@ -546,6 +570,15 @@ class Overlay(private val service: TapService) {
     }
 
     companion object {
+        internal fun freeCorner(width: Int, height: Int, w: Int, h: Int, pad: Int, points: List<Pair<Int,Int>>): Pair<Int,Int>? {
+            if (w <= 0 || h <= 0 || width < w + 2*pad || height < h + 2*pad) return null
+            for (y in listOf(pad, height - h - pad)) {
+                for (x in listOf(width - w - pad, pad)) {
+                    if (points.none { (px, py) -> px in x-pad..x+w+pad && py in y-pad..y+h+pad }) return x to y
+                }
+            }
+            return null
+        }
         internal var guideId = ""
         internal var guideIndex = -1
         internal var guideSteps = org.json.JSONArray()

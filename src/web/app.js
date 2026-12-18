@@ -309,6 +309,7 @@ let Z = 1;
 function applyScale() {
   Z = Math.max(0.5, Math.min(1, innerWidth / BASE_W, innerHeight / BASE_H));
   document.documentElement.style.zoom = Z;
+  document.documentElement.style.setProperty('--app-scale', Z);
 }
 applyScale();
 addEventListener('resize', applyScale);
@@ -1461,16 +1462,17 @@ document.addEventListener('change', e => {
 // feat: 설정 묶음 (base = 여러 기능이 같이 쓰는 공통 위치 / mfish = 자동 낚시만 …) · points: [키, 이름, 설명] · region: [키, 이름, 설명]
 // 저장은 서버(api)에서 · windows: 창 영역(드래그) → 안쪽 위치를 서버가 계산
 const MPOS_OPTIONAL = new Set(['menu_pos']);   // 비워 둬도 되는 위치 (기본값이 있음 · 지정 개수에 안 셈)
+const moveBaseKeys = window.acruxDesktopApi ? ['collection_pos', 'collection_close'] : ['chat_pos', 'collection_pos', 'collection_close'];
 const MPOS = {
   base: { box: 'mposBase',
           points: [...POP_POS.map(([k, n, sub]) => [k, n, sub || '']),
-                   ['chat_pos', '채팅 버튼', '왼쪽 위의 채팅 버튼'],
+                   ...(window.acruxDesktopApi ? [] : [['chat_pos', '채팅 버튼', '왼쪽 위의 채팅 버튼']]),
                    ['collection_pos', '도감 버튼', '왼쪽 메뉴의 도감(Collection · 책 모양) 버튼'],
                    ['collection_close', '도감 Exit', '도감을 연 상태에서 Exit(닫기) 버튼'],
                    ['dialog_pos', '대화창', 'NPC 대화를 넘길 곳 (Click to skip.)'],
                    ['menu_pos', '메뉴 버튼', '왼쪽 메뉴 맨 아래 줄 세 개 버튼']],
           regions: [['ocr_region', 'OCR 영역', '검색 결과 아이템 이름·개수 (예: Warp Potion x23)'],
-                    ['notice_region', '알림 영역', '오른쪽 알림 카드 자리를 넉넉히 드래그']],
+                    ['notice_region', '알림 영역', '게임 오른쪽에 Cannot Fish 또는 Auto Crafted 알림이 뜨는 영역 전체를 드래그하세요.']],
           // 칸: [id, 이름, 설명, 들어갈 항목, 맨 위에 연동 줄을 넣을지, 따로 그리는 부분(MPOS_CUSTOM)]
           tabs: [['inv', '인벤토리', '쓰는 기능: 레어 바이옴 자동 팝핑 · 오토 아이템 사용 · 상인 자동 구매 · 블러드 레인 자동 생성',
                   [...POP_POS.map(([k]) => k), 'ocr_region']],
@@ -1479,7 +1481,7 @@ const MPOS = {
                  ['ui', '대화창', '쓰는 기능: 자동 낚시 (판매) · 상인 자동 구매', ['dialog_pos']],
                  ['menu', '메뉴 버튼', '쓰는 기능: 서버 체크 (디스코드 봇) · 선택 — 비워 두면 기본 위치 (1920×1080 전체 화면 기준)', ['menu_pos']],
                  ['move', '이동 · 기준 장소', '모든 이동의 출발점 (리셋 → 카메라 정렬 → 걷기 → 줌) · 쓰는 기능: 자동 낚시 · 포션 자동 제작 · 오토 메모리 매치',
-                  ['chat_pos', 'collection_pos', 'collection_close'], false, 'movebase']] },
+                  moveBaseKeys, false, 'movebase']] },
   mfish: { box: 'mposFish',
            windows: [['panel_region', '낚시 대기 창 영역', 'Fish 버튼이 보일 때 창 테두리까지 드래그'],
                      ['reel_region', '낚시 미니게임 창 영역', '미니게임 중에 창 테두리까지 드래그'],
@@ -1555,12 +1557,12 @@ function renderMpos(feat) {
   Mods.emit('mpos', feat, box);
   box.querySelectorAll('[data-mpos-pick]').forEach(b => b.addEventListener('click', async () => {
     const k = b.dataset.mposPick, name = d.points.find(x => x[0] === k)[1];
-    const r = await pickWith(b, `로블록스 화면에서 ${name} 클릭`, () => api('mpos_point', { feat, key: k }));
+    const r = await pickWith(b, `로블록스 화면에서 ${name} 클릭`, () => api('mpos_point', { feat, key: k, label: name }));
     if (r) { c[k] = r.pos; mposChanged(feat); toast(`${name} 위치 저장`); }
   }));
   box.querySelectorAll('[data-mpos-region]').forEach(b => b.addEventListener('click', async () => {
     const k = b.dataset.mposRegion, name = regions.find(x => x[0] === k)[1];
-    const r = await pickWith(b, `로블록스 화면에서 ${name} 드래그`, () => api('mpos_region', { feat, key: k }));
+    const r = await pickWith(b, `로블록스 화면에서 ${name} 드래그`, () => api('mpos_region', { feat, key: k, label: name }));
     if (r) { Object.assign(c, r[feat] || { [k]: r.region }); mposChanged(feat); toast(`${name} 저장`); }
   }));
 }
@@ -1893,7 +1895,7 @@ const TASKS = {
   inv: { label: '인벤토리 위치', feat: 'base', sec: 'mf-base', side: '공통 위치', keys: [...POP_POS.map(([k]) => k), 'ocr_region'] },
   notice: { label: '알림 영역', feat: 'base', sec: 'mf-base', side: '공통 위치', keys: ['notice_region'] },   // 낚시 Cannot Fish · Auto Crafted 알림
   dialog: { label: '대화창 위치', feat: 'base', sec: 'mf-base', side: '공통 위치', keys: ['dialog_pos'] },
-  moveBase: { label: '기준 장소 위치', feat: 'base', sec: 'mf-base', side: '공통 위치', keys: ['chat_pos', 'collection_pos', 'collection_close'] },
+  moveBase: { label: '기준 장소 위치', feat: 'base', sec: 'mf-base', side: '공통 위치', keys: moveBaseKeys },
   fishWin: { label: '낚시 창 위치', feat: 'mfish', sec: 'mf-fish', side: '자동 낚시', keys: MFISH_REQ,
     manual: ['panel_region', 'reel_region', 'result_region'], cal: 'cal_win',
     auto: { target: rowOf('mposFish', '[data-fish-auto]'), title: '낚시 창 자동 보정을 해주세요',
@@ -2747,7 +2749,11 @@ const Tutorial = (() => {
 
   // 스포트라이트/안내창 위치. animate=false 면 이동 애니메이션 없이 바로 배치
   function place(animate = true) {
-    const cr = card.getBoundingClientRect(), cw = cr.width, ch = cr.height, m = 16 * Z;
+    // WebKit과 Chromium은 루트 zoom을 좌표에 반영하는 방식이 다르므로 현재 레이어에서 잰다.
+    const bounds = el.getBoundingClientRect();
+    const scale = bounds.width / el.offsetWidth || Z;
+    const u = v => v / scale;
+    const cr = card.getBoundingClientRect(), cw = cr.width, ch = cr.height, m = 16 * scale;
     let left, top;
     if (focusEl) {
       // 강조할 곳이 스크롤 밖에 있으면 먼저 보이게
@@ -2756,19 +2762,22 @@ const Tutorial = (() => {
         const fr = focusEl.getBoundingClientRect(), sr = sc.getBoundingClientRect();
         if (fr.top < sr.top || fr.bottom > sr.bottom) focusEl.scrollIntoView({ block: 'nearest' });
       }
-      const r = focusEl.getBoundingClientRect(), pad = 8 * Z;
+      const r = focusEl.getBoundingClientRect(), pad = 8 * scale;
       if (spot.style.display !== 'block') {
         // 강조 박스는 안내창 자리에서 출발해서 대상으로 날아감
-        noAnim(spot, () => Object.assign(spot.style, { display: 'block', ...box(cr) }));
+        noAnim(spot, () => Object.assign(spot.style, { display: 'block', left: u(cr.left) + 'px', top: u(cr.top) + 'px',
+          width: u(cw) + 'px', height: u(ch) + 'px' }));
       }
-      Object.assign(spot.style, { left: u(r.left - pad) + 'px', top: u(r.top - pad) + 'px',
+      const moveSpot = () => Object.assign(spot.style, { left: u(r.left - pad) + 'px', top: u(r.top - pad) + 'px',
         width: u(r.width + pad * 2) + 'px', height: u(r.height + pad * 2) + 'px' });
+      if (animate) moveSpot();
+      else noAnim(spot, moveSpot);
       el.classList.add('spot');
-      [left, top] = cardSpot(r, cw, ch, m, pad);
+      [left, top] = cardSpot(r, cw, ch, m, pad, bounds, scale);
     } else {
       spot.style.display = 'none';
       el.classList.remove('spot');
-      left = (innerWidth - cw) / 2; top = (innerHeight - ch) / 2;
+      left = (bounds.width - cw) / 2; top = (bounds.height - ch) / 2;
     }
     const pos = { left: u(left) + 'px', top: u(top) + 'px', transform: 'none' };
     if (animate) Object.assign(card.style, pos);
@@ -2776,8 +2785,8 @@ const Tutorial = (() => {
   }
   // 안내창 자리: 아래 → 위 → 오른쪽 → 왼쪽 → 화면 구석 순서로, 강조된 곳을 안 가리는 첫 자리
   // 어디든 가리게 되면(강조된 곳이 아주 클 때) 가장 덜 가리는 자리
-  function cardSpot(r, cw, ch, m, pad) {
-    const g = 20 * Z, W = innerWidth, H = innerHeight;
+  function cardSpot(r, cw, ch, m, pad, bounds, scale) {
+    const g = 20 * scale, W = bounds.width, H = bounds.height;
     const cx = x => Math.min(Math.max(m, x), W - cw - m);
     const cy = y => Math.min(Math.max(m, y), H - ch - m);
     const T = { l: r.left - pad, t: r.top - pad, r: r.right + pad, b: r.bottom + pad };
@@ -2928,7 +2937,7 @@ const Tutorial = (() => {
   const startFollow = () => { if (!following) { following = true; requestAnimationFrame(follow); } };
 
   // 튜토리얼 중에는 안내창과 강조된 곳만 누를 수 있음 (나머지 버튼·단축키 차단)
-  const allowed = t => card.contains(t) || !!t.closest?.('.lang') || (!el.classList.contains('passive') && focusEl && focusEl.contains(t));
+  const allowed = t => card.contains(t) || !!t.closest?.('.lang, .frame-picker') || (!el.classList.contains('passive') && focusEl && focusEl.contains(t));
   for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'auxclick']) {
     addEventListener(type, e => {
       if (el.hidden || allowed(e.target)) return;
@@ -2937,7 +2946,7 @@ const Tutorial = (() => {
     }, true);
   }
   addEventListener('keydown', e => {
-    if (el.hidden) return;
+    if (el.hidden || document.querySelector('.frame-picker[open]')) return;
     const t = document.activeElement;
     if (t && t !== document.body && allowed(t) && e.key !== 'Escape') return;   // 강조된 입력칸에 입력은 허용
     if (e.key === 'Tab' || e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
@@ -3227,6 +3236,11 @@ setTimeout(() => document.body.classList.remove('booting'), 4000);   // 켜다�
   buildLang($('langBox'), false);
   buildLang($('tutLangBox'), true);
   if (s.version) $('verText').textContent = 'V' + s.version;
+  if (s.alphaBuild) {
+    const build = document.createElement('small');
+    build.textContent = ' #' + s.alphaBuild;
+    $('verText').append(build);
+  }
   I18N.set(config.lang || I18N.detect());
   if (!config.lang) queueSave({ lang: I18N.lang });   // 처음 실행: 윈도우 언어로 정해서 저장
   I18N.onChange(() => { Tutorial.refresh(); requestAnimationFrame(() => setTab(curTab, false)); });   // 글자 길이가 바뀌면 간격 다시

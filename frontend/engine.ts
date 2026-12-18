@@ -39,12 +39,14 @@ export interface Status {
   featureStats: {session:Record<string,number>;all:Record<string,number>|null;since:number|null};
   logs?: { seq: number; time: number; msg: string; color: string }[];
   version: string;
+  alphaBuild?: number;
   updateAvailable?: string;
   captureReady: boolean;
   inputReady: boolean;
   gameAvailable: boolean;
   macroRunning: boolean;
   returning: boolean;
+  playOnly?: boolean;
   featureStatuses: Record<FeatureName, FeatureStatus>;
   connectionMessage?: string;
   calibrated: boolean;

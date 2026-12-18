@@ -445,10 +445,11 @@ impl SellCalibration {
                         return self.observe(None);
                     }
                     self.observing = false;
-                    self.title = sell_word(words, "fishingshop", false);
-                    self.sell_all = sell_word(words, "sellall", true);
+                    self.title = shop_label(words, "fishing", "shop").or(self.title.take());
+                    self.sell_all = shop_label(words, "sell", "all").or(self.sell_all.take());
                     if self.title.is_some() && self.sell_all.is_some() {
                         self.stage = SellCalStage::SettleShop;
+                        self.attempts = 0;
                         self.script.until = now + 0.4;
                         return Step::Wait(0.4);
                     }
@@ -464,8 +465,8 @@ impl SellCalibration {
                         return self.observe(None);
                     }
                     self.observing = false;
-                    self.title = sell_word(words, "fishingshop", false).or(self.title.take());
-                    self.sell_all = sell_word(words, "sellall", true).or(self.sell_all.take());
+                    self.title = shop_label(words, "fishing", "shop").or(self.title.take());
+                    self.sell_all = shop_label(words, "sell", "all").or(self.sell_all.take());
                     let Some((width, height)) = dims(frame).filter(|(w, h)| *w > 0. && *h > 0.)
                     else {
                         return self.fail("상점을 측정할 실제 게임 화면 크기가 없습니다.");
@@ -476,7 +477,12 @@ impl SellCalibration {
                         self.sell_all.as_ref().unwrap(),
                         width / height,
                     ) else {
-                        return self.fail("상점 Buy · Sell 탭을 찾지 못했습니다.");
+                        self.attempts += 1;
+                        if self.attempts >= 5 {
+                            return self.fail("상점 Buy · Sell 탭을 찾지 못했습니다. 탭이 가려지지 않았는지 확인하세요.");
+                        }
+                        self.script.until = now + 0.5;
+                        return Step::Wait(0.5);
                     };
                     self.save_point(
                         "mfish",
@@ -619,19 +625,80 @@ fn sell_dialog_point(words: &[Word]) -> Option<Point> {
     Some(sell_ratio(0.5, ys.iter().sum::<f64>() / ys.len() as f64))
 }
 
+fn shop_text(text: &str) -> String {
+    norm(&text.replace(['1', '|'], "l").replace('5', "s"))
+}
+
+// Depending on OCR engine and window scale, a button may be one line or
+// two neighboring boxes. Do not match a longer confirmation sentence.
+fn shop_label(words: &[Word], first: &str, second: &str) -> Option<Word> {
+    let (left, right) = (norm(first), norm(second));
+    let full = format!("{left}{right}");
+    if let Some(w) = words.iter().find(|w| shop_text(&w.text) == full) {
+        return Some(w.clone());
+    }
+    if first == "fishing" {
+        if let Some(w) = sell_word(words, "fishingshop", false) {
+            return Some(w);
+        }
+    }
+    for a in words.iter().filter(|w| shop_text(&w.text) == left) {
+        let height = a.rect.3 - a.rect.1;
+        if let Some(b) = words.iter().find(|b| {
+            let gap = b.rect.0 - a.rect.2;
+            (-0.005..=height * 1.5).contains(&gap)
+                && (center(a).1 - center(b).1).abs() < height * 0.6
+                && shop_text(&b.text) == right
+        }) {
+            return Some(Word {
+                text: format!("{first} {second}"),
+                rect: Rect(
+                    a.rect.0,
+                    a.rect.1.min(b.rect.1),
+                    b.rect.2,
+                    a.rect.3.max(b.rect.3),
+                ),
+            });
+        }
+    }
+    None
+}
+
+fn shop_tabs(words: &[Word], top: f64, bottom: f64) -> Option<(Point, Point)> {
+    for w in words {
+        let buy = center(w);
+        if buy.1 <= top || buy.1 >= bottom {
+            continue;
+        }
+        match shop_text(&w.text).as_str() {
+            "buysell" if w.rect.2 - w.rect.0 > 0.04 => {
+                // OCR returned a single line spanning both tabs.
+                let half_label = (w.rect.3 - w.rect.1).min((w.rect.2 - w.rect.0) * 0.24);
+                return Some((
+                    Point(w.rect.0 + half_label, buy.1),
+                    Point(w.rect.2 - half_label, buy.1),
+                ));
+            }
+            "buy" => {
+                if let Some(tab) = words
+                    .iter()
+                    .filter(|s| shop_text(&s.text) == "sell")
+                    .map(center)
+                    .find(|s| (s.1 - buy.1).abs() < 0.03 && s.0 > buy.0 + 0.02)
+                {
+                    return Some((buy, tab));
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 fn sell_shop_layout(words: &[Word], title: &Word, sell_all: &Word, aspect: f64) -> Option<Value> {
     let t = center(title);
     let sa = center(sell_all);
-    let buy = words
-        .iter()
-        .find(|w| norm(&w.text) == "buy" && center(w).1 > t.1)
-        .map(center)?;
-    let tab = words
-        .iter()
-        .find(|w| {
-            norm(&w.text) == "sell" && (center(w).1 - buy.1).abs() < 0.03 && center(w).0 > buy.0
-        })
-        .map(center)?;
+    let (buy, tab) = shop_tabs(words, t.1, sa.1)?;
     let half = (tab.0 - buy.0) / 2.;
     let (left, right) = (buy.0 - half, tab.0 + half);
     let span = sa.1 - t.1;
@@ -1603,6 +1670,35 @@ mod pc_activity_tests {
             rect: Rect(x - 0.03, y - 0.01, x + 0.03, y + 0.01),
         }
     }
+    #[test]
+    fn shop_calibration_handles_split_labels_combined_tabs_and_a_bad_first_row() {
+        let label = |text: &str, x: f64, y: f64, end: f64| Word {
+            text: text.into(),
+            rect: Rect(x, y, end, y + 0.03),
+        };
+        let mut words = vec![
+            label("Fishing", 0.1, 0.2, 0.21),
+            label("Shop", 0.22, 0.2, 0.28),
+            label("Sell", 0.2, 0.72, 0.25),
+            label("A11", 0.26, 0.72, 0.31),
+            label("Buy", 0.3, 0.25, 0.36),
+            label("Buy  ·  Se11", 0.55, 0.3, 0.78),
+        ];
+        let title = shop_label(&words, "fishing", "shop").unwrap();
+        let all = shop_label(&words, "sell", "all").unwrap();
+        assert!(sell_shop_layout(&words, &title, &all, 1.7).is_some());
+        words.pop();
+        assert!(sell_shop_layout(&words, &title, &all, 1.7).is_none());
+        words.extend([label("Buy", 0.55, 0.3, 0.61), label("Sell", 0.7, 0.3, 0.76)]);
+        assert!(sell_shop_layout(&words, &title, &all, 1.7).is_some());
+        assert!(shop_label(
+            &[label("Sell all of this fish?", 0.1, 0.3, 0.9)],
+            "sell",
+            "all"
+        )
+        .is_none());
+    }
+
     #[test]
     fn pc_shop_matching_checks_known_unwanted_items_and_layout_scale() {
         let wanted = BTreeSet::from(["Lucky Potion".into(), "Gear A".into()]);

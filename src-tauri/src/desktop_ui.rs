@@ -3,6 +3,58 @@ use serde_json::{json, Value};
 use std::time::Duration;
 use tauri::Manager;
 
+#[cfg(desktop)]
+fn shortcut_action(previous: u8, keys: u8, active: bool) -> Option<crate::Action> {
+    let down = keys & !previous;
+    if active && down != 0 {
+        Some(crate::Action::Stop)
+    } else if !active && down == 1 && keys == 1 {
+        Some(crate::Action::Start)
+    } else {
+        None
+    }
+}
+
+// Poll the same edge latch in the idle loop and during long key holds. A held
+// start key must not immediately stop the job, or restart it after a stop.
+#[cfg(desktop)]
+pub fn shortcuts(toggle: bool, stop: bool) -> bool {
+    use std::sync::atomic::{AtomicU8, Ordering};
+    static KEYS: AtomicU8 = AtomicU8::new(0);
+    let keys = u8::from(toggle) | (u8::from(stop) << 1);
+    let previous = KEYS.swap(keys, Ordering::Relaxed);
+    if keys & !previous == 0 {
+        return false;
+    }
+    let state = runtime();
+    let Some(action) = shortcut_action(previous, keys, state.phase().active()) else {
+        return false;
+    };
+    let generation = state.generation;
+    drop(state);
+    if action == crate::Action::Stop {
+        runtime().stop("단축키로 중지됨");
+    } else if let Err(error) =
+        crate::desktop_navigation().and_then(|_| crate::control(action, Some(generation)))
+    {
+        runtime().push_log(format!("F3 시작 실패 · {error}"));
+    }
+    true
+}
+
+#[test]
+#[cfg(desktop)]
+fn shortcuts_only_fire_on_key_down_and_f7_never_starts() {
+    use crate::Action::*;
+    assert!(shortcut_action(0, 1, false) == Some(Start));
+    assert!(shortcut_action(1, 1, true).is_none());
+    assert!(shortcut_action(0, 1, true) == Some(Stop));
+    assert!(shortcut_action(1, 1, false).is_none());
+    assert!(shortcut_action(0, 2, true) == Some(Stop));
+    assert!(shortcut_action(0, 2, false).is_none());
+    assert!(shortcut_action(0, 3, false).is_none());
+}
+
 #[tauri::command]
 pub(crate) fn desktop_places() -> Value {
     let state = runtime();
@@ -174,7 +226,7 @@ pub(crate) async fn desktop_release_notes() -> Result<Value, String> {
 pub(crate) fn desktop_play_test() -> Result<(), String> {
     #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     {
-        let mut config = runtime().macro_config();
+        let config = runtime().macro_config();
         for (key, label) in [("pos", "Play"), ("skip_pos", "Click to skip")] {
             if crate::items::read_point(&config["play"][key]).is_none() {
                 return Err(format!("{label} 버튼 위치를 먼저 지정하세요."));
@@ -185,18 +237,16 @@ pub(crate) fn desktop_play_test() -> Result<(), String> {
         if state.phase().active() || state.coordinator.running {
             return Err("실행 중인 작업을 먼저 중지하세요.".into());
         }
-        config["ret"]["start_wait"] = 1.into();
-        state.return_play = Some(crate::server_check::Play::new(&config));
+        state.return_play = Some(crate::server_check::Play::new(&config, true));
         state.returning_until = now()
             + config["play"]["max_time"]
                 .as_f64()
-                .unwrap_or(300.)
-                .clamp(10., 600.);
+                .unwrap_or(45.)
+                .clamp(10., 45.);
         state.generation = state.generation.wrapping_add(1);
         let generation = state.generation;
-        let cursor = crate::biome::latest_desktop_log()
-            .and_then(|path| Some((path.clone(), std::fs::metadata(path).ok()?.len())));
-        std::thread::spawn(move || crate::server_check::watch_join(generation, None, cursor));
+        let cursor = crate::server_check::join_cursor();
+        std::thread::spawn(move || crate::server_check::watch_join(generation, cursor));
         Ok(())
     }
     #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]

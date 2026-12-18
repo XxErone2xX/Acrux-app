@@ -152,13 +152,7 @@ async function syncMacro(revision: number) {
 }
 
 async function configureDesktop() {
-  const positions = Object.fromEntries([
-    ...["chat_pos", "collection_pos", "collection_close", "dialog_pos"].map(key => [key, config.base[key] ?? null]),
-    ...["sell_fish_pos", "first_fish_pos", "sell_all_pos", "confirm_sell_pos", "shop_close_pos"].map(key => [key, config.mfish[key] ?? null]),
-  ]);
-  await invoke("desktop_navigation", { setup: {
-    movement: config.move, positions, sell_max: Math.trunc(Number(config.mfish.sell_max ?? 100)), sell_delay: config.mfish.sell_delay ?? 0,
-  } });
+  await invoke("desktop_navigation");
 }
 
 function placeAt(index: number): Place {
@@ -203,7 +197,7 @@ async function waypoint(payload: Bag, measure: boolean) {
       } while (s.phase === "moving" && pickingWaypoint);
       if (!pickingWaypoint || s.message !== "이동 동작이 끝났습니다.") return { error: s.message };
     }
-    const pos = await invoke<Position>("desktop_pick");
+    const pos = await showGameFrame("point");
     const current = config.move.places[i]?.points[j];
     if (current !== point) return { error: "지점 목록이 바뀌었습니다. 다시 지정하세요." };
     const move = structuredClone(config.move);
@@ -316,31 +310,100 @@ function snapshotPixels(buffer: ArrayBuffer) {
   return { width, height, pixels: new Uint8ClampedArray(buffer, 8) };
 }
 
-let viewOpen = false;
-async function showGameFrame() {
-  if (viewOpen) return;
-  viewOpen = true;
+type Region = [number, number, number, number];
+let cancelFrame: (() => void) | undefined;
+function showGameFrame(): Promise<void>;
+function showGameFrame(mode: "point", label?: string): Promise<Position>;
+function showGameFrame(mode: "region", label?: string, notice?: boolean): Promise<Region>;
+async function showGameFrame(mode?: "point" | "region", label?: string, notice = false): Promise<Position | Region | void> {
+  if (cancelFrame) throw new Error("열려 있는 게임 화면을 먼저 닫아 주세요.");
+  let cancelled = false;
+  cancelFrame = () => { cancelled = true; };
+  const cancelMessage = "지정을 취소했습니다.";
+  const dialog = document.createElement("dialog");
   try {
     const image = snapshotPixels(await invoke<ArrayBuffer>("desktop_snapshot"));
-    const dialog = document.createElement("dialog");
-    dialog.className = "card";
-    dialog.setAttribute("aria-label", "게임 화면 확인");
-    Object.assign(dialog.style, { maxWidth: "94vw", maxHeight: "94vh", background: "var(--panel)", color: "var(--fg)", border: "1px solid var(--line)" });
-    const title = document.createElement("h3"); title.textContent = "게임 화면 확인";
-    const hint = document.createElement("p"); hint.className = "hint"; hint.textContent = "캡처한 화면입니다. 게임은 별도 Roblox 창에서 직접 조작합니다.";
+    if (cancelled) throw new Error(cancelMessage);
+    dialog.className = "card frame-picker";
+    const header = document.createElement("div"); header.className = "frame-head";
+    const title = document.createElement("h3");
+    title.textContent = mode === "region" ? "영역 지정" : mode === "point" ? "위치 지정" : "게임 화면 확인";
+    dialog.setAttribute("aria-label", title.textContent);
+    const hint = document.createElement("p"); hint.className = "hint";
+    hint.textContent = notice ? "게임 오른쪽에 Cannot Fish 또는 Auto Crafted 알림이 뜨는 영역 전체를 드래그하세요."
+      : mode === "region" ? "캡처 화면에서 지정할 영역을 드래그하세요."
+      : mode === "point" ? "캡처 화면에서 지정할 위치를 클릭하세요."
+      : "캡처한 화면입니다. 게임은 별도 Roblox 창에서 직접 조작합니다.";
+    const shot = document.createElement("div"); shot.className = mode ? "frame-shot picking" : "frame-shot";
     const canvas = document.createElement("canvas"); canvas.width = image.width; canvas.height = image.height;
     canvas.setAttribute("aria-label", "캡처한 Roblox 화면");
-    Object.assign(canvas.style, { display: "block", maxWidth: "88vw", maxHeight: "70vh", width: "auto", height: "auto" });
     const context = canvas.getContext("2d");
     if (!context) throw new Error("게임 화면을 표시하지 못했습니다.");
     context.putImageData(new ImageData(image.pixels, image.width, image.height), 0, 0);
-    const close = document.createElement("button"); close.type = "button"; close.className = "btn ghost"; close.textContent = "닫기";
+    const close = document.createElement("button"); close.type = "button"; close.className = "btn ghost"; close.textContent = mode ? "취소" : "닫기";
+    header.append(title);
+    if (label) {
+      const target = document.createElement("span"); target.textContent = label;
+      header.append(target);
+    }
+    header.append(close); shot.append(canvas); dialog.append(header, hint, shot);
+    let finish: (value?: Position | Region) => void;
+    const selection = new Promise<Position | Region | undefined>(resolve => { finish = resolve; });
     let removed = false;
-    const remove = () => { if (removed) return; removed = true; dialog.close(); dialog.remove(); viewOpen = false; };
-    close.addEventListener("click", remove); dialog.addEventListener("close", remove);
-    dialog.addEventListener("cancel", event => { event.preventDefault(); remove(); });
-    dialog.append(title, hint, canvas, close); document.body.append(dialog); dialog.showModal(); close.focus();
-  } catch (error) { viewOpen = false; throw error; }
+    const remove = (value?: Position | Region) => {
+      if (removed) return;
+      removed = true; cancelFrame = undefined;
+      dialog.close(); dialog.remove(); finish(value);
+    };
+    const cancel = () => remove();
+    cancelFrame = cancel;
+    close.addEventListener("click", cancel); dialog.addEventListener("close", cancel);
+    dialog.addEventListener("cancel", event => { event.preventDefault(); cancel(); });
+    if (mode) bindFrameSelection(canvas, shot, mode, remove);
+    document.body.append(dialog); dialog.showModal(); close.focus();
+    if (!mode) return;
+    const result = await selection;
+    if (!result) throw new Error(cancelMessage);
+    return result;
+  } catch (error) {
+    if (!cancelled && !dialog.open) dialog.remove();
+    cancelFrame = undefined;
+    throw error;
+  }
+}
+
+function bindFrameSelection(canvas: HTMLCanvasElement, shot: HTMLElement, mode: "point" | "region",
+                            finish: (value: Position | Region) => void) {
+  const mark = document.createElement("span"); mark.className = "frame-selection"; mark.hidden = true;
+  shot.append(mark);
+  let start: { id: number; pos: Position } | undefined;
+  const clamp = (v: number) => Math.max(0, Math.min(1, v));
+  const at = (event: PointerEvent): Position => {
+    const r = canvas.getBoundingClientRect();
+    return [clamp((event.clientX - r.left) / r.width), clamp((event.clientY - r.top) / r.height)];
+  };
+  const region = ([x, y]: Position, [a, b]: Position): Region =>
+    [Math.min(x, a), Math.min(y, b), Math.max(x, a), Math.max(y, b)];
+  canvas.addEventListener("pointerdown", event => {
+    if (event.button !== 0 || start) return;
+    event.preventDefault();
+    canvas.setPointerCapture(event.pointerId);
+    start = { id: event.pointerId, pos: at(event) };
+  });
+  canvas.addEventListener("pointermove", event => {
+    if (mode !== "region" || start?.id !== event.pointerId) return;
+    const [l, t, r, b] = region(start.pos, at(event));
+    mark.hidden = false;
+    Object.assign(mark.style, { left: l * 100 + "%", top: t * 100 + "%", width: (r-l) * 100 + "%", height: (b-t) * 100 + "%" });
+  });
+  canvas.addEventListener("pointerup", event => {
+    if (start?.id !== event.pointerId) return;
+    const rect = region(start.pos, at(event));
+    start = undefined; mark.hidden = true;
+    if (mode === "point") finish(at(event));
+    else if ((rect[2] - rect[0]) * canvas.width >= 1 && (rect[3] - rect[1]) * canvas.height >= 1) finish(rect);
+  });
+  canvas.addEventListener("lostpointercapture", () => { start = undefined; mark.hidden = true; });
 }
 
 let connectionState: HTMLElement | undefined;
@@ -424,7 +487,9 @@ async function request(name: string, payload: Bag) {
       if (online.status === "fulfilled") config.online_share = online.value.share;
       else failures.push(String(online.reason));
       if (failures.length) reportError(failures.join(" · "));
-      return { ...saved(), version: current.status === "fulfilled" ? current.value.version : "개발 버전", status: current.status === "fulfilled" ? statusLabel(current.value) : stopped, armed: false, mods: mods.status === "fulfilled" ? mods.value.mods : [] };
+      const live = current.status === "fulfilled" ? current.value : undefined;
+      return { ...saved(), version: live?.version ?? "개발 버전", alphaBuild: live?.alphaBuild,
+        status: live ? statusLabel(live) : stopped, armed: false, mods: mods.status === "fulfilled" ? mods.value.mods : [] };
     }
     case "poll": {
       const s = await status(Math.max(0, Math.trunc(Number(payload.since) || 0)));
@@ -455,7 +520,7 @@ async function request(name: string, payload: Bag) {
         roblox: s.gameAvailable, macro_on: s.macroRunning, move,
         crash: s.recoveryLeft == null ? null : { left: s.recoveryLeft },
         play: { running: s.returning, msg: s.message },
-        ret: { running: s.returning, msg: s.message },
+        ret: { running: s.returning && !s.playOnly, msg: s.message },
         ...s.featureStatuses,
         mfish: { ...s.featureStatuses?.mfish, stats: s.stats },
         stats: { session: { ...s.featureStats?.session, ...stats(s.stats) }, all: { ...s.featureStats?.all, ...stats(s.totals) }, since: s.featureStats?.since, started: openedAt },
@@ -470,6 +535,7 @@ async function request(name: string, payload: Bag) {
       const result = await invoke<{ ok: boolean; why: string }>("desktop_return_private");
       const errors: Record<string, string> = {
         no_link: "복귀에 사용할 Roblox 비공개 서버 링크를 입력하세요.",
+        play_pos: "복귀 테스트 전에 Play와 Click to skip 위치를 지정하세요.",
         busy: "실행 중인 작업이 끝난 뒤 다시 시도하세요.",
         returning: "이미 비공개 서버로 복귀 중입니다.",
       };
@@ -557,10 +623,12 @@ async function request(name: string, payload: Bag) {
     case "move_stop":
       measuring = undefined;
       pickingWaypoint = false;
+      cancelFrame?.();
       await invoke("desktop_cancel_pick");
       await control("stop");
       return { ok: true };
     case "pick_cancel":
+      cancelFrame?.();
       if (pickingWaypoint) await control("stop");
       pickingWaypoint = false;
       await invoke("desktop_cancel_pick");
@@ -572,7 +640,8 @@ async function request(name: string, payload: Bag) {
         return { error: "저장할 위치를 확인하세요." };
       }
       await configSaves; await loadNativeConfig();
-      const pos = await invoke<number[]>(name === "mpos_region" ? "desktop_pick_region" : "desktop_pick");
+      const label = typeof payload.label === "string" ? payload.label : undefined;
+      const pos = name === "mpos_region" ? await showGameFrame("region", label, key === "notice_region") : await showGameFrame("point", label);
       const group = structuredClone(config[feat]) as Bag;
       group[key] = pos;
       const applied = await setConfig({ [feat]: group });
@@ -584,7 +653,7 @@ async function request(name: string, payload: Bag) {
       const feat = name === "play_pos" ? "play" : "move";
       const key = feat === "play" ? payload.which === "play" ? "pos" : payload.which === "skip" ? "skip_pos" : "" : "quest_exit_pos";
       if (!key) return { error: "저장할 위치를 확인하세요." };
-      const pos = await invoke<Position>("desktop_pick");
+      const pos = await showGameFrame("point", feat === "play" ? key === "pos" ? "Play" : "Click to skip" : undefined);
       const group = { ...(config[feat] as Bag), [key]: pos };
       const applied = await setConfig({ [feat]: group });
       if ("error" in applied) return applied;

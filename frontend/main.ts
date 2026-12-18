@@ -281,8 +281,12 @@ function reportCard(){
     +toggle("고화질 클립은 와이파이에서만 보내기",'data-report="wifiOnly"',reports.wifiOnly)
     +button("지금 버그 신고","report:send","accent")+'<p id="report-result"></p>');
 }
+function displayVersion() {
+  return (current?.version || "0.1.0") + (current?.alphaBuild ? " #" + current.alphaBuild : "");
+}
+
 function settings() {
-  const version = current?.version || "0.1.0";
+  const version = displayVersion();
   return card("update", "업데이트",
     row("Acrux Mobile V" + version, `지금 V${version} · 새 버전이 나오면 받아서 바로 설치 (설정은 그대로)`, button("확인", "mobile-update", "accent"))
     + toggle("앱을 켤 때 자동으로 업데이트", 'id="auto-update"', reports?.autoUpdate ?? true)
@@ -359,7 +363,7 @@ function renderPage(restoreScroll = true) {
 
 function render() {
   document.documentElement.lang = overlay.lang;
-  const version = current?.version ?? "0.1.0";
+  const version = displayVersion();
   element("header").innerHTML = `<div><h1>Acrux Mobile <span>V${version}</span></h1><p>${tr("Sol's RNG 매크로")}</p><div class="online"><span>●</span>Now Active : <span id="online-count">--</span></div></div>`
     + button(overlay.visible ? "UI 끄기" : "UI 켜기", "toggle-ui", overlay.visible ? "muted" : "accent");
   element("tabs").innerHTML = tabs.map(([id, name]) =>

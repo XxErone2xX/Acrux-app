@@ -110,10 +110,25 @@ bool acrux_left(void){return CGEventSourceButtonState(kCGEventSourceStateCombine
 void acrux_key(int32_t pid,uint16_t key,bool down){
     CGEventRef e=CGEventCreateKeyboardEvent(NULL,key,down); if(e){CGEventPostToPid(pid,e);CFRelease(e);}
 }
-void acrux_mouse(int32_t pid,int kind,double x,double y){
-    const CGEventType types[]={kCGEventLeftMouseDown,kCGEventLeftMouseUp,kCGEventRightMouseDown,kCGEventRightMouseUp,kCGEventRightMouseDragged};
-    CGEventRef e=CGEventCreateMouseEvent(NULL,types[kind],CGPointMake(x,y),kind<2?kCGMouseButtonLeft:kCGMouseButtonRight);
-    if(e){CGEventPostToPid(pid,e);CFRelease(e);}
+bool acrux_mouse(int32_t pid,int kind,double x,double y){
+    @autoreleasepool {
+        const CGEventType types[]={kCGEventLeftMouseDown,kCGEventLeftMouseUp,kCGEventRightMouseDown,kCGEventRightMouseUp,kCGEventRightMouseDragged,kCGEventMouseMoved};
+        if (kind < 0 || kind >= 6) return false;
+        bool release = kind == 1 || kind == 3;
+        bool active = [NSRunningApplication runningApplicationWithProcessIdentifier:pid].active;
+        if (!release && (!active || !AXIsProcessTrusted())) return false;
+        // Roblox hit-tests the actual cursor. A process-local down/up pair alone
+        // leaves that cursor on the previous button.
+        CGPoint point = CGPointMake(x,y);
+        if (kind == 5 && CGWarpMouseCursorPosition(point) != kCGErrorSuccess) return false;
+        CGEventRef e = CGEventCreateMouseEvent(NULL, types[kind], point,
+            (kind >= 2 && kind <= 4) ? kCGMouseButtonRight : kCGMouseButtonLeft);
+        if (!e) return false;
+        if (kind < 4) CGEventSetIntegerValueField(e,kCGMouseEventClickState,1);
+        CGEventPostToPid(pid,e);
+        CFRelease(e);
+        return true;
+    }
 }
 void acrux_text(int32_t pid,const uint16_t *text,size_t n){
     CGEventRef e=CGEventCreateKeyboardEvent(NULL,0,true);

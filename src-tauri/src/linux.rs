@@ -671,8 +671,7 @@ fn current(desktop: &Desktop, target: Target, generation: i32) -> bool {
     if !runtime().input_current(generation) {
         return false;
     }
-    if desktop.pressed(0x72) || desktop.pressed(0x76) {
-        runtime().stop("단축키로 중지됨");
+    if crate::desktop_ui::shortcuts(desktop.pressed(0x72), desktop.pressed(0x76)) {
         return false;
     }
     desktop.foreground(target)
@@ -952,11 +951,10 @@ fn worker() {
             }
             previous_generation = generation;
         }
+        if crate::desktop_ui::shortcuts(desktop.pressed(0x72), desktop.pressed(0x76)) {
+            continue;
+        }
         if phase.active() {
-            if desktop.pressed(0x72) || desktop.pressed(0x76) {
-                runtime().stop("단축키로 중지됨");
-                continue;
-            }
             let recording = runtime()
                 .job
                 .as_ref()
@@ -1075,7 +1073,7 @@ fn worker() {
             } else if phase.active() {
                 50
             } else {
-                100
+                35
             })
             .saturating_sub(began.elapsed()),
         );

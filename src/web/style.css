@@ -63,6 +63,7 @@ body.booting #main > .col { opacity: 0; }
 .brand p { margin: 0 0 24px; color: var(--muted); font-size: 17px; }
 .brand p.sub { margin: 4px 0 4px; color: var(--fg); font-size: 23px; font-weight: 600; }
 .brand .ver { color: var(--accent); }
+.brand .ver small { font-size: 18px; color: var(--muted); letter-spacing: 0; }
 footer { position: absolute; bottom: 14px; color: var(--faint); font-size: 11px; }
 .label { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .5px; margin: 28px 0 8px; }
 
@@ -161,6 +162,20 @@ footer { position: absolute; bottom: 14px; color: var(--faint); font-size: 11px;
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .card h3 { margin: 0 0 10px; font-size: 14px; }
 .card h3 small { margin-left: 6px; font-size: 11px; }
+.frame-picker { zoom: calc(1 / var(--app-scale, 1)); max-width: 96vw; max-height: 96vh;
+  color: var(--fg); border: 1px solid var(--line); margin: auto; }
+.frame-picker::backdrop { background: rgba(0, 0, 0, .68); }
+.frame-head { display: flex; align-items: center; gap: 12px; }
+.frame-head h3 { margin: 0; }
+.frame-head span { color: var(--muted); font-size: 13px; }
+.frame-head .btn { margin-left: auto; }
+.frame-picker .hint { margin: 6px 0 12px; }
+.frame-shot { position: relative; width: fit-content; margin: auto; overflow: hidden; }
+.frame-shot canvas { display: block; max-width: min(91vw, 100vw - 76px); max-height: min(80vh, 100vh - 150px);
+  width: auto; height: auto; }
+.frame-shot.picking canvas { cursor: crosshair; touch-action: none; filter: brightness(.8); }
+.frame-selection { position: absolute; pointer-events: none; border: 2px solid var(--yellow);
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .42); }
 textarea, input:not([type=checkbox]), select { width: 100%; background: var(--bg); border: 1px solid var(--line); padding: 8px 10px; outline: none; border-radius: 0; }
 textarea { height: 150px; resize: vertical; font-family: Consolas, monospace; font-size: 13px; }
 input:focus, textarea:focus, select:focus { border-color: var(--accent); }

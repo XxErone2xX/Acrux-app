@@ -35,7 +35,7 @@ extern "C" {
     fn acrux_pressed(key: u16) -> bool;
     fn acrux_left() -> bool;
     fn acrux_key(pid: i32, key: u16, down: bool);
-    fn acrux_mouse(pid: i32, kind: i32, x: f64, y: f64);
+    fn acrux_mouse(pid: i32, kind: i32, x: f64, y: f64) -> bool;
     fn acrux_text(pid: i32, text: *const u16, n: usize);
 }
 pub fn request_notifications() {
@@ -176,6 +176,10 @@ fn code(v: u16) -> Option<u16> {
         _ => return None,
     })
 }
+fn shortcut() -> bool {
+    unsafe { crate::desktop_ui::shortcuts(acrux_pressed(99), acrux_pressed(98)) }
+}
+
 struct Input {
     window: Window,
     generation: i32,
@@ -185,13 +189,17 @@ impl Input {
     fn valid(&self) -> bool {
         runtime().input_current(self.generation)
             && window(true).is_some_and(|w| {
-                w.id == self.window.id && w.w == self.window.w && w.h == self.window.h
+                w.id == self.window.id
+                    && w.x == self.window.x
+                    && w.y == self.window.y
+                    && w.w == self.window.w
+                    && w.h == self.window.h
             })
     }
     fn wait(&self, ms: u32) -> bool {
         let end = Instant::now() + Duration::from_millis(ms.into());
         while Instant::now() < end {
-            if !self.valid() {
+            if shortcut() || !self.valid() {
                 return false;
             }
             thread::sleep(
@@ -234,8 +242,11 @@ impl Input {
             self.window.y + point.1 * self.window.h,
         );
         let kind = if right { 2 } else { 0 };
-        unsafe {
-            acrux_mouse(self.window.pid, kind, x, y);
+        if !unsafe { acrux_mouse(self.window.pid, 5, x, y) }
+            || !self.wait(25)
+            || !unsafe { acrux_mouse(self.window.pid, kind, x, y) }
+        {
+            return false;
         }
         let ok = self.wait(ms);
         unsafe {
@@ -299,10 +310,17 @@ impl Input {
                     let w = self.window;
                     let (x, y) = (w.x + w.w / 2., w.y + w.h / 2.);
                     if pixels > 0 {
-                        unsafe {
-                            acrux_mouse(w.pid, 2, x, y);
-                            acrux_mouse(w.pid, 4, x, y + (pixels as f64).min(w.h / 2. - 1.));
-                            acrux_mouse(w.pid, 3, x, y);
+                        if !unsafe { acrux_mouse(w.pid, 5, x, y) }
+                            || !self.wait(25)
+                            || !unsafe { acrux_mouse(w.pid, 2, x, y) }
+                        {
+                            return false;
+                        }
+                        let end = y + (pixels as f64).min(w.h / 2. - 1.);
+                        let moved = self.wait(20) && unsafe { acrux_mouse(w.pid, 4, x, end) };
+                        unsafe { acrux_mouse(w.pid, 3, x, end) };
+                        if !moved {
+                            return false;
                         }
                     }
                     if ms == 0 {
@@ -356,12 +374,17 @@ pub fn start() -> io::Result<()> {
                     crate::biome::skip_safe();
                 }
                 skip = k;
-                if !phase.active() {
-                    thread::sleep(Duration::from_millis(120));
+                if shortcut() {
                     continue;
                 }
-                if unsafe { acrux_pressed(99) || acrux_pressed(98) } {
-                    runtime().stop("단축키로 중지됨");
+                let pressed = unsafe { acrux_pressed(97) };
+                let finish = pressed && !arrive;
+                arrive = pressed;
+                if !phase.active() {
+                    thread::sleep(Duration::from_millis(35));
+                    continue;
+                }
+                if finish && runtime().arrive_desktop() {
                     continue;
                 }
                 let Some(w) = w else {
@@ -369,11 +392,6 @@ pub fn start() -> io::Result<()> {
                     thread::sleep(Duration::from_millis(100));
                     continue;
                 };
-                let pressed = unsafe { acrux_pressed(97) };
-                if pressed && !arrive {
-                    runtime().arrive_desktop();
-                }
-                arrive = pressed;
                 let (mut command, needs, generation) = {
                     let mut s = runtime();
                     if s.job.as_ref().is_some_and(|j| j.desktop_recording()) {
@@ -413,6 +431,16 @@ pub fn start() -> io::Result<()> {
                     state.window = w;
                     let ok = state.send(cmd);
                     crate::desktop_input_ack(generation, ok);
+                    if !ok {
+                        state.release();
+                        let mut runtime = runtime();
+                        if runtime.input_current(generation) && !runtime.coordinator.screen_job() {
+                            runtime.stop(
+                                "macOS 입력 실패 · Roblox 창과 손쉬운 사용 권한을 확인하세요.",
+                            );
+                            runtime.record();
+                        }
+                    }
                 }
                 thread::sleep(Duration::from_millis(8));
             }

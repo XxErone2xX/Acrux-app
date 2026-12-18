@@ -493,8 +493,10 @@ pub(crate) fn roblox_deep_link(value: &str) -> Option<String> {
 
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 pub(crate) struct Play {
+    pub(crate) standalone: bool,
     points: Vec<Point>,
     index: usize,
+    taps: usize,
     next: f64,
     interval: f64,
     load_wait: f64,
@@ -502,7 +504,7 @@ pub(crate) struct Play {
 
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 impl Play {
-    pub(crate) fn new(config: &Value) -> Self {
+    pub(crate) fn new(config: &Value, standalone: bool) -> Self {
         let point = |key| {
             serde_json::from_value::<Point>(config["play"][key].clone())
                 .ok()
@@ -513,18 +515,36 @@ impl Play {
             .flatten()
             .collect();
         Self {
+            standalone,
             points,
             index: 0,
+            taps: 0,
             next: 0.,
             interval: config["play"]["interval"]
                 .as_f64()
                 .unwrap_or(0.15)
                 .clamp(0.1, 30.),
-            load_wait: config["ret"]["start_wait"]
-                .as_f64()
-                .unwrap_or(7.5)
-                .clamp(0., 60.),
+            load_wait: if standalone {
+                1.
+            } else {
+                config["ret"]["start_wait"]
+                    .as_f64()
+                    .or_else(|| config["play"]["load_wait"].as_f64())
+                    .unwrap_or(7.5)
+                    .clamp(0., 60.)
+            },
         }
+    }
+
+    pub(crate) fn status(&self, left: f64) -> String {
+        let stage = if self.next == 0. {
+            "Roblox 창 대기".to_owned()
+        } else if self.taps == 0 {
+            "게임 로딩 대기".to_owned()
+        } else {
+            format!("Play · Skip {}회 시도, 입장 로그 확인 중", self.taps)
+        };
+        format!("{stage} · {}초 남음", left.ceil() as u32)
     }
 
     pub(crate) fn tap(&mut self, at: f64) -> Option<Motion> {
@@ -538,6 +558,7 @@ impl Play {
             return None;
         }
         let point = self.points[self.index];
+        self.taps += 1;
         self.index = (self.index + 1) % self.points.len();
         self.next = at + self.interval;
         Some(Motion::Tap(point, 30))
@@ -545,22 +566,30 @@ impl Play {
 }
 
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
-pub(crate) fn wait_for_join(generation: i32, original: Option<std::path::PathBuf>) {
-    watch_join(generation, original, None)
+pub(crate) fn join_cursor() -> Option<(std::path::PathBuf, u64)> {
+    let path = crate::biome::latest_desktop_log()?;
+    let size = std::fs::metadata(&path).ok()?.len();
+    Some((path, size))
+}
+
+#[cfg(desktop)]
+fn entered_game(text: &str) -> bool {
+    static MARKER: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r#"(?i)"state\\*"\s*:\s*\\*"Equipped"#).unwrap()
+    });
+    MARKER.is_match(text)
 }
 
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
-pub(crate) fn watch_join(
-    generation: i32,
-    original: Option<std::path::PathBuf>,
-    mut cursor: Option<(std::path::PathBuf, u64)>,
-) {
+pub(crate) fn watch_join(generation: i32, cursor: Option<(std::path::PathBuf, u64)>) {
     use std::{
         fs::File,
         io::{Read, Seek, SeekFrom},
         thread,
         time::Duration,
     };
+    let mut offsets: std::collections::HashMap<_, _> = cursor.into_iter().collect();
+    let mut focused = false;
     loop {
         thread::sleep(Duration::from_millis(250));
         {
@@ -568,13 +597,27 @@ pub(crate) fn watch_join(
             if state.generation != generation || crate::now() >= state.returning_until {
                 break;
             }
+            if !focused
+                && state
+                    .return_play
+                    .as_ref()
+                    .is_some_and(|p| p.standalone || p.next > 0.)
+            {
+                focused = true;
+            }
+        }
+        if !focused && crate::desktop::game_available() {
+            focused = true;
+            if let Err(error) = crate::desktop::focus_game() {
+                let mut state = crate::runtime();
+                if state.generation == generation && crate::now() < state.returning_until {
+                    state.push_log(format!("Roblox를 직접 앞으로 가져와 주세요. {error}"));
+                }
+            }
         }
         let Some(path) = crate::biome::latest_desktop_log() else {
             continue;
         };
-        if original.as_ref() == Some(&path) {
-            continue;
-        }
         let Ok(mut file) = File::open(&path) else {
             continue;
         };
@@ -582,11 +625,12 @@ pub(crate) fn watch_join(
             continue;
         };
         let end = metadata.len();
-        let offset = cursor
-            .as_ref()
-            .filter(|(key, _)| *key == path)
-            .map_or(0, |(_, offset)| *offset)
-            .min(end)
+        // Some clients append to the same log after a rejoin or truncate it in place.
+        let offset = offsets
+            .get(&path)
+            .copied()
+            .filter(|&pos| pos <= end)
+            .unwrap_or(0)
             .max(end.saturating_sub(131_072));
         if offset >= end || file.seek(SeekFrom::Start(offset)).is_err() {
             continue;
@@ -595,25 +639,44 @@ pub(crate) fn watch_join(
         if file.take(131_072).read_to_end(&mut bytes).is_err() {
             continue;
         }
-        let Some(last_line) = bytes.iter().rposition(|&ch| ch == b'\n') else {
-            continue;
-        };
-        let text = String::from_utf8_lossy(&bytes[..=last_line]);
-        if text.contains(r#""state":"Equipped"#) || text.contains(r#"\"state\":\"Equipped"#) {
+        if entered_game(&String::from_utf8_lossy(&bytes)) {
             let mut state = crate::runtime();
             if state.generation == generation && crate::now() < state.returning_until {
                 state.returning_until = 0.;
                 state.return_play = None;
-                state.push_log("비공개 서버 입장을 확인했습니다.".into());
+                state.push_log("게임 입장을 확인했습니다.".into());
             }
             return;
         }
-        cursor = Some((path, offset + last_line as u64 + 1));
+        if let Some(last_line) = bytes.iter().rposition(|&ch| ch == b'\n') {
+            offsets.insert(path, offset + last_line as u64 + 1);
+        } else {
+            offsets.insert(path, offset);
+        }
     }
     let mut state = crate::runtime();
     if state.generation == generation && state.returning_until > 0. {
         state.returning_until = 0.;
-        state.return_play = None;
-        state.push_log("비공개 서버 입장 확인 시간이 지났습니다.".into());
+        let reason = match state.return_play.take() {
+            Some(play) if play.taps > 0 => {
+                "입장 확인 시간 초과 · Play와 Skip 위치, Roblox 로그를 확인하세요."
+            }
+            _ => "입장 확인 시간 초과 · Roblox 창을 활성화하지 못했습니다.",
+        };
+        state.push_log(reason.into());
     }
+}
+
+#[cfg(desktop)]
+#[test]
+fn entry_accepts_plain_and_escaped_logs_and_reports_progress() {
+    assert!(entered_game(r#"{"state": "Equipped"}"#));
+    assert!(entered_game(r#"{\"state\":\"Equipped\"}"#));
+    assert!(!entered_game(r#"{"state":"Unequipped"}"#));
+    let config = serde_json::json!({"play":{"pos":[0.3,0.7],"skip_pos":[0.4,0.8]}});
+    let mut p = Play::new(&config, true);
+    assert!(p.tap(10.).is_none());
+    assert!(matches!(p.tap(11.), Some(Motion::Tap(Point(0.3, 0.7), _))));
+    assert!(matches!(p.tap(11.2), Some(Motion::Tap(Point(0.4, 0.8), _))));
+    assert!(p.status(23.5).contains("24초"));
 }

@@ -121,9 +121,8 @@ class TapService : AccessibilityService() {
     private fun updateWindow(reset: Boolean = false) {
         if (!::overlay.isInitialized) return
         // Accessibility overlay windows can be active without replacing the game.
-        val focusedApp = windows.firstOrNull {
-            it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION && (it.isActive || it.isFocused)
-        }
+        val apps = windows.filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
+        val focusedApp = apps.firstOrNull { it.isFocused } ?: apps.firstOrNull { it.isActive }
         val root = focusedApp?.root ?: rootInActiveWindow
         val foreground = try { root?.packageName?.toString() } finally { root?.recycle() }
         foregroundPackage = foreground
@@ -169,18 +168,21 @@ class TapService : AccessibilityService() {
         }
     }
 
-    fun input(packet: IntArray) {
-        gesturePending = true
+    fun input(packet: IntArray, retry: Boolean = false) {
+        if (!retry) gesturePending = true
         main.post {
+            val token = packet.last()
+            if (retry && (generation != token || !gesturePending)) return@post
+            if (current !== this || !Native.inputCurrent(token)) {
+                Native.gestureAck(token, false)
+                gesturePending = false
+                return@post
+            }
+            generation = token
             if (!Quiet.granted(this)) {
                 gesturePending=false;Native.control(0); Native.platformLog(Quiet.NEED,'y'); return@post
             }
             Quiet.on(this)
-            generation = packet.last()
-            if (!Native.inputCurrent(generation)) {
-                finished()
-                return@post
-            }
             updateWindow()
             if (!gameVisible || current !== this) {
                 gesturePending = false
@@ -194,6 +196,10 @@ class TapService : AccessibilityService() {
             }
             val coordinatesEnd = if (packet[0] == 4) 8 else packet.lastIndex
             if ((2 until coordinatesEnd step 2).any { packet[it] >= 0 && overlay.contains(packet[it].toFloat(), packet[it + 1].toFloat()) }) {
+                if (!retry && overlay.makeRoom(packet, coordinatesEnd)) {
+                    main.postDelayed({ input(packet, retry = true) }, 90)
+                    return@post
+                }
                 rejected()
                 return@post
             }

@@ -104,7 +104,6 @@ fn worker() {
     let mut foreground = null_mut();
     let mut foreground_pid = 0;
     let mut is_game = false;
-    let mut hotkey_held = false;
     let mut arrive_held = false;
     let mut recording_seen = false;
     let mut safe_held = false;
@@ -128,21 +127,17 @@ fn worker() {
             }
         }
         safe_held = safe_down;
-        if active == Phase::Idle {
-            surface = None;
-            hotkey_held = false;
-            recording_seen = false;
-            arrive_held = pressed(VK_F6);
-            thread::sleep(Duration::from_millis(100));
-            continue;
-        }
-        let hotkey = pressed(VK_F3) || pressed(VK_F7);
-        if hotkey && !hotkey_held {
-            runtime().stop("단축키로 중지됨");
+        if crate::desktop_ui::shortcuts(pressed(VK_F3), pressed(VK_F7)) {
             held.release();
             continue;
         }
-        hotkey_held = hotkey;
+        if active == Phase::Idle {
+            surface = None;
+            recording_seen = false;
+            arrive_held = pressed(VK_F6);
+            thread::sleep(Duration::from_millis(16));
+            continue;
+        }
         let mut pid = 0;
         if !hwnd.is_null() {
             unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
@@ -646,8 +641,7 @@ fn keep_input(hwnd: HWND, generation: i32) -> bool {
     if !runtime().input_current(generation) {
         return false;
     }
-    if pressed(VK_F3) || pressed(VK_F7) {
-        runtime().stop("단축키로 중지됨");
+    if crate::desktop_ui::shortcuts(pressed(VK_F3), pressed(VK_F7)) {
         return false;
     }
     if unsafe { GetForegroundWindow() } != hwnd {

@@ -125,6 +125,8 @@ struct RecordingStatus {
 struct Status {
     platform: &'static str,
     version: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    alpha_build: Option<u64>,
     #[cfg(desktop)]
     #[serde(skip_serializing_if = "Option::is_none")]
     update_available: Option<String>,
@@ -147,6 +149,8 @@ struct Status {
     message: String,
     macro_running: bool,
     returning: bool,
+    #[cfg(desktop)]
+    play_only: bool,
     feature_statuses: serde_json::Value,
     settings_error: Option<String>,
     stats: Stats,
@@ -267,7 +271,28 @@ fn desktop_frame(frame: &vision::Frame<'_>) -> Option<GameInput> {
         state.macro_updates();
         input
     } else {
-        runtime().frame(frame)
+        let (region, generation) = {
+            let mut state = runtime();
+            let at = now();
+            if at < state.returning_until {
+                return None;
+            }
+            let Some(region) = state.job.as_mut().and_then(|job| job.sale_ocr(at, frame)) else {
+                return state.frame(frame);
+            };
+            (region, state.generation)
+        };
+        let result = ocr::read(frame, region);
+        let mut state = runtime();
+        if state.generation != generation || now() < state.returning_until {
+            return None;
+        }
+        let words = result.unwrap_or_else(|error| {
+            state.push_log(format!("판매 화면 글자 인식 실패 · {error}"));
+            Vec::new()
+        });
+        let tick = state.job.as_mut()?.tick_with_words(now(), frame, &words);
+        state.navigation_tick(tick)
     }
 }
 
@@ -311,6 +336,7 @@ impl Runtime {
         Status {
             platform: std::env::consts::OS,
             version: env!("CARGO_PKG_VERSION"),
+            alpha_build: option_env!("GITHUB_RUN_NUMBER").and_then(|n| n.parse().ok()),
             #[cfg(desktop)]
             update_available: updates::available(),
             generation: self.generation,
@@ -349,6 +375,11 @@ impl Runtime {
             message: self.message(),
             macro_running: self.coordinator.running,
             returning: now() < self.returning_until,
+            #[cfg(desktop)]
+            play_only: self
+                .return_play
+                .as_ref()
+                .is_some_and(|play| play.standalone),
             feature_statuses: {
                 let config = self.macro_config();
                 let mut statuses = self.coordinator.statuses(&config, now());
@@ -499,6 +530,23 @@ impl Runtime {
         let test_fishing = self.fishing.testing();
         let tap = self.fishing.frame(now(), frame);
         let changed = before != self.fishing.stats;
+        // Retry the saved route once per stall. Further failures keep the normal backoff.
+        #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
+        if self.coordinator.running
+            && !self.coordinator.has_job()
+            && self.navigation.options.use_move
+            && self.fish_backoff == 0.
+            && tap.is_none()
+            && !changed
+            && self.fishing.missing_panel(now())
+        {
+            self.fish_backoff = 15.;
+            self.fishing.stop("낚시 장소로 복귀 중");
+            self.push_log("30초 동안 낚시 창을 찾지 못해 저장한 길로 복귀합니다.".into());
+            self.begin_fishing();
+            self.record();
+            return None;
+        }
         if changed {
             self.totals.record_delta(before, self.fishing.stats);
             if self.macro_settings["stats_since"].is_null() {
@@ -988,6 +1036,10 @@ impl Runtime {
 
     fn message(&self) -> String {
         if now() < self.returning_until {
+            #[cfg(desktop)]
+            if let Some(play) = &self.return_play {
+                return play.status(self.returning_until - now());
+            }
             return "비공개 서버로 복귀 중".into();
         }
         if let Some(job) = self.job.as_ref() {
@@ -1391,6 +1443,10 @@ fn check_private_server(progress: impl Fn(&str)) -> serde_json::Value {
 }
 
 fn return_private_server() -> serde_json::Value {
+    begin_return(false)
+}
+
+fn begin_return(test: bool) -> serde_json::Value {
     use serde_json::json;
     let error = |why| json!({"ok": false, "why": why});
     let Ok(_screen) = PRIVATE_SCREEN.try_lock() else {
@@ -1418,6 +1474,16 @@ fn return_private_server() -> serde_json::Value {
             if now() < state.returning_until {
                 return error("returning");
             }
+            #[cfg(desktop)]
+            if test {
+                let config = state.macro_config();
+                if ["pos", "skip_pos"]
+                    .iter()
+                    .any(|key| items::read_point(&config["play"][*key]).is_none())
+                {
+                    return error("play_pos");
+                }
+            }
             if state.job.is_some()
                 || state.coordinator.active()
                 || state.fishing.phase == Phase::Calibrating
@@ -1436,7 +1502,7 @@ fn return_private_server() -> serde_json::Value {
             (link, state.generation)
         };
         #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
-        let original_log = biome::latest_desktop_log();
+        let original_log = server_check::join_cursor();
         #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
         let launched = desktop::rejoin(&link, generation);
         #[cfg(target_os = "android")]
@@ -1465,10 +1531,10 @@ fn return_private_server() -> serde_json::Value {
                     .as_f64()
                     .unwrap_or(300.)
                     .clamp(10., 600.);
-                state.returning_until = now() + max_time;
-                state.return_play = Some(server_check::Play::new(&config));
+                state.returning_until = now() + if test { max_time.min(90.) } else { max_time };
+                state.return_play = Some(server_check::Play::new(&config, false));
             }
-            std::thread::spawn(move || server_check::wait_for_join(generation, original_log));
+            std::thread::spawn(move || server_check::watch_join(generation, original_log));
         }
         json!({"ok":true, "why":""})
     }
@@ -1476,7 +1542,7 @@ fn return_private_server() -> serde_json::Value {
 
 #[tauri::command]
 async fn desktop_return_private() -> Result<serde_json::Value, String> {
-    tauri::async_runtime::spawn_blocking(return_private_server)
+    tauri::async_runtime::spawn_blocking(|| begin_return(true))
         .await
         .map_err(|error| error.to_string())
 }
@@ -1516,7 +1582,7 @@ fn control(action: Action, generation: Option<i32>) -> Result<Status, String> {
         }
         #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
         if let Err(error) = desktop::focus_game() {
-            if action != Action::Start || !desktop::game_available() {
+            if cfg!(target_os = "macos") || action != Action::Start || !desktop::game_available() {
                 return Err(error);
             }
         }
@@ -1846,7 +1912,7 @@ fn save_navigation(options: Options) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn desktop_navigation(setup: navigation::DesktopSetup) -> Result<(), String> {
+fn desktop_navigation() -> Result<(), String> {
     if !cfg!(any(
         target_os = "windows",
         target_os = "linux",
@@ -1861,7 +1927,7 @@ fn desktop_navigation(setup: navigation::DesktopSetup) -> Result<(), String> {
     {
         return Err("실행 중인 작업을 먼저 중지하세요.".into());
     }
-    state.navigation = Navigation::desktop(setup)?;
+    state.navigation = Navigation::from_saved(&state.macro_config())?;
     Ok(())
 }
 

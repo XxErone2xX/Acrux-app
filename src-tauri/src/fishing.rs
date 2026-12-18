@@ -542,6 +542,17 @@ impl Fishing {
         self.testing
     }
 
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
+    pub(crate) fn missing_panel(&self, now: f64) -> bool {
+        self.phase == Phase::Searching
+            && !self.testing
+            && self.calibration.is_some()
+            && self.held_at.is_none()
+            && self.hold_cancel.is_none()
+            && self.fish_confirmation.is_none()
+            && now - self.phase_at.max(self.last_progress) >= 30.
+    }
+
     #[cfg(target_os = "android")]
     pub(crate) fn debug_geometry(&self) -> serde_json::Value {
         let Some(calibration) = self.calibration else {
@@ -1772,6 +1783,24 @@ mod tests {
         assert!(engine.phase == Phase::Idle);
         assert_eq!(engine.message, "자동 보정 완료");
         assert!(engine.stats == Stats::default());
+    }
+
+    #[test]
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
+    fn missing_panel_requires_thirty_seconds_in_game_outside_tests_or_holds() {
+        let mut engine = ready();
+        assert!(!engine.missing_panel(29.9));
+        assert!(engine.missing_panel(30.));
+        engine.no_target(31.);
+        assert!(!engine.missing_panel(60.));
+        engine.testing = true;
+        assert!(!engine.missing_panel(61.));
+        engine.testing = false;
+        engine.hold(false, 62.);
+        assert!(!engine.missing_panel(65.));
+        engine.release(65.);
+        engine.phase(Phase::Waiting, 66., "입질 기다리는 중");
+        assert!(!engine.missing_panel(150.));
     }
 
     #[test]

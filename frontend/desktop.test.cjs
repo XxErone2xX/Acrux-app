@@ -21,7 +21,9 @@ function desktop(options = {}) {
     setAttribute(key, value) { this[key] = value; }
     append(...children) { this.children.push(...children); }
     addEventListener(event, fn) { (this.listeners[event] ??= []).push(fn); }
-    emit(event) { for (const fn of this.listeners[event] ?? []) fn({ preventDefault() {} }); }
+    emit(event, init = {}) { for (const fn of this.listeners[event] ?? []) fn({ preventDefault() {}, ...init }); }
+    getBoundingClientRect() { return { left: 10, top: 40, width: 200, height: 100 }; }
+    setPointerCapture(id) { this.pointer = id; }
     getContext() { return { putImageData: image => { this.image = image; } }; }
     showModal() { this.open = true; }
     close() { this.open = false; this.emit('close'); }
@@ -51,8 +53,6 @@ function desktop(options = {}) {
       return structuredClone(current);
     }
     if (name === 'desktop_navigation' || name === 'desktop_cancel_pick' || name === 'desktop_record' || name === 'desktop_move_place' || name === 'desktop_arrive' || name === 'desktop_route_clear') return;
-    if (name === 'desktop_pick') return [.2,.3];
-    if (name === 'desktop_pick_region') return [.1,.2,.7,.8];
     throw new Error(`Unexpected command ${name}`);
   };
   const modules = {
@@ -87,7 +87,10 @@ const flush = async () => { for (let i=0;i<24;i++) await Promise.resolve(); };
 
 test('live updates leave the macro running and open releases only on demand', async () => {
   const app = desktop();
-  await app.api('state', {});
+  app.current.alphaBuild = 102;
+  const initial = await app.api('state', {});
+  assert.equal(initial.alphaBuild, 102);
+  assert.equal(initial.version, '0.1.0');
   Object.assign(app.current, { macroRunning: true, phase: 'searching', updateAvailable: 'a'.repeat(40) });
   const notices = () => app.elements.filter(e => e.tag === 'aside' && !e.removed);
   const poll = () => app.api('poll', {});
@@ -144,16 +147,45 @@ test('stop preempts a pending native save and its stale start cannot run', async
   assert.equal(app.stored().macro_on, false);
 });
 
-test('native region and recording actions preserve the main movement API rather than timed route substitutes', async () => {
-  const app = desktop(); await app.api('state', {});
-  const region = await app.api('mpos_region', { feat: 'base', key: 'ocr_region' });
-  assert.deepEqual(region.pos, [.1,.2,.7,.8]);
+function snapshot() {
+  const buffer = new ArrayBuffer(8 + 400 * 200 * 4), header = new DataView(buffer);
+  header.setUint32(0, 400, true); header.setUint32(4, 200, true);
+  return buffer;
+}
+
+test('the frozen picker accepts a reverse drag on a scaled capture and preserves route actions', async () => {
+  const app = desktop({ snapshot: snapshot() }); await app.api('state', {});
+  const pick = app.api('mpos_region', { feat: 'base', key: 'ocr_region' });
+  await flush();
+  const canvas = app.elements.find(el => el.tag === 'canvas');
+  canvas.emit('pointerdown', { button: 0, pointerId: 2, clientX: 150, clientY: 120 });
+  canvas.emit('pointermove', { pointerId: 2, clientX: 30, clientY: 60 });
+  canvas.emit('pointerup', { pointerId: 2, clientX: 30, clientY: 60 });
+  const region = await pick;
+  assert.deepEqual([...region.pos], [.1,.2,.7,.8]);
   assert.deepEqual(app.stored().base.ocr_region, [.1,.2,.7,.8]);
   await app.api('move_record', { place: 2 });
   await app.api('move_place', { place: 3 });
   assert.ok(app.calls.some(([name,p]) => name === 'desktop_record' && p.place === 2));
   assert.ok(app.calls.some(([name,p]) => name === 'desktop_move_place' && p.place === 3));
   assert.equal(app.calls.some(([name]) => name === 'desktop_waypoint'), false);
+});
+
+test('a cancelled picker saves nothing and a new selection only uses the frozen frame', async () => {
+  const app = desktop({ snapshot: snapshot() }); await app.api('state', {});
+  const pick = app.api('mpos_region', { feat: 'base', key: 'notice_region' });
+  await flush();
+  assert.ok(app.elements.some(el => el.textContent?.includes('Cannot Fish')));
+  app.elements.find(el => el.tag === 'dialog').emit('cancel');
+  assert.match((await pick).error, /취소/);
+  assert.equal(app.calls.some(([name]) => name === 'save_macro_settings'), false);
+  const point = app.api('play_pos', { which: 'play' }); await flush();
+  const canvas = app.elements.filter(el => el.tag === 'canvas').at(-1);
+  const click = { button: 0, pointerId: 3, clientX: 50, clientY: 70 };
+  canvas.emit('pointerdown', click); canvas.emit('pointerup', click);
+  assert.deepEqual([...(await point).pos], [.2,.3]);
+  assert.deepEqual(app.stored().play.pos, [.2,.3]);
+  assert.equal(app.calls.some(([name]) => name.startsWith('desktop_pick')), false);
 });
 
 test('readonly snapshot uses actual RGBA and cannot send game input', async () => {

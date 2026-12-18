@@ -1,7 +1,5 @@
 use crate::ocr::Word;
-#[cfg(target_os = "android")]
-use crate::vision::Rect;
-use crate::vision::{Frame, Point};
+use crate::vision::{Frame, Point, Rect};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 
@@ -298,18 +296,8 @@ impl Navigation {
     }
 
     fn align(&self, queue: &mut VecDeque<Step>) -> Result<(), &'static str> {
-        if self.desktop.is_some() {
-            let points = self
-                .points(&["chat_pos", "collection_pos", "collection_close"])
-                .ok_or("채팅 · 도감 버튼 · 도감 Exit를 먼저 지정하세요.")?;
-            key(queue, &[0xbf], 40, 0.5);
-            for point in points {
-                tap(queue, point, 0.5);
-            }
-            key(queue, &[0xbf], 40, 0.5);
-            key(queue, &[0x0d], 40, 0.3);
-            return Ok(());
-        }
+        // Opening and closing the collection aligns the camera. Never focus chat
+        // or submit text as part of that sequence.
         let points = self
             .points(&BASE[3..])
             .ok_or("도감 버튼과 도감 Exit 위치를 먼저 지정하세요.")?;
@@ -646,7 +634,6 @@ impl Navigation {
                     delay: self.options.sell_delay,
                     max: self.options.sell_max,
                     sold: 0,
-                    #[cfg(target_os = "android")]
                     ocr_at: f64::NEG_INFINITY,
                 });
             }
@@ -745,7 +732,7 @@ enum Step {
 #[derive(Clone, Copy)]
 enum Check {
     Dialog(u8),
-    Shop,
+    Shop(u8),
     Before,
     Confirm { before: f64, tries: u8, until: f64 },
     Closed { before: f64, tries: u8 },
@@ -771,7 +758,6 @@ struct Sale {
     delay: f64,
     max: u32,
     sold: u32,
-    #[cfg(target_os = "android")]
     ocr_at: f64,
 }
 
@@ -890,7 +876,6 @@ impl Job {
         self.tick_inner(now, (frame.width, frame.height), Some(frame), &[])
     }
 
-    #[cfg(target_os = "android")]
     pub fn sale_ocr(&mut self, now: f64, frame: &Frame<'_>) -> Option<Rect> {
         if now < self.ready_at {
             return None;
@@ -909,7 +894,7 @@ impl Job {
             Check::Dialog(_) if frame.sale_color(sale.sell_fish, false) < 0.035 => {
                 Frame::centered(sale.sell_fish, 0.50, 0.30)
             }
-            Check::Shop if frame.sale_color(sale.all, false) < 0.035 => {
+            Check::Shop(_) if frame.sale_color(sale.all, false) < 0.035 => {
                 Frame::centered(sale.all, 0.52, 0.28)
             }
             Check::Confirm { before, .. } | Check::Closed { before, .. }
@@ -933,7 +918,6 @@ impl Job {
         ))
     }
 
-    #[cfg(target_os = "android")]
     pub fn tick_with_words(&mut self, now: f64, frame: &Frame<'_>, words: &[Word]) -> Tick {
         self.tick_inner(now, (frame.width, frame.height), Some(frame), words)
     }
@@ -972,6 +956,17 @@ impl Job {
             if let Some(event) = replay.route.ev.get(replay.next) {
                 if now < replay.started + event.at() {
                     return Tick::Wait;
+                }
+                if let DesktopEvent::Key(_, name, down) = event {
+                    if name == "space" {
+                        // A delayed frame can otherwise replay both edges before
+                        // Roblox samples a single frame with Space held.
+                        if *down == 1 {
+                            replay.jump_release = now + 0.060;
+                        } else if now < replay.jump_release {
+                            return Tick::Wait;
+                        }
+                    }
                 }
                 replay.next += 1;
                 return Tick::Input(event.motion());
@@ -1021,6 +1016,7 @@ impl Job {
                     route,
                     next: 0,
                     started: now,
+                    jump_release: 0.,
                     margin,
                 });
                 self.tick_inner(now, geometry, frame, words)
@@ -1043,7 +1039,7 @@ impl Job {
                     .or_else(|| sale_label(words, "sellflsh", sale.sell_fish));
                 if let Some(button) = button {
                     tap(&mut self.steps, button, 0.8 + sale.delay);
-                    self.steps.push_back(Step::Check(Check::Shop));
+                    self.steps.push_back(Step::Check(Check::Shop(0)));
                 } else if tries < 16 {
                     tap(&mut self.steps, sale.dialog, 0.35);
                     self.steps.push_back(Step::Check(Check::Dialog(tries + 1)));
@@ -1053,9 +1049,14 @@ impl Job {
                     );
                 }
             }
-            Check::Shop => {
+            Check::Shop(tries) => {
                 if frame.sale_color(sale.all, false) < 0.035 {
                     let Some(button) = sell_all_label(words, sale.all) else {
+                        if tries < 3 {
+                            self.steps.push_front(Step::Check(Check::Shop(tries + 1)));
+                            self.ready_at = now + 0.55;
+                            return Tick::Wait;
+                        }
                         return Tick::Failed("Sell All을 찾지 못했습니다. 상점 위치를 확인하세요.");
                     };
                     sale.all = button;
@@ -1123,7 +1124,7 @@ impl Job {
                     if sale.sold >= sale.max {
                         self.end_sale();
                     } else {
-                        self.steps.push_back(Step::Check(Check::Shop));
+                        self.steps.push_back(Step::Check(Check::Shop(0)));
                     }
                 }
             }
@@ -1484,6 +1485,7 @@ struct Replay {
     route: DesktopRoute,
     next: usize,
     started: f64,
+    jump_release: f64,
     margin: f64,
 }
 #[derive(Default)]
@@ -1659,6 +1661,24 @@ pub struct DesktopSetup {
 }
 
 impl Navigation {
+    pub fn from_saved(config: &serde_json::Value) -> Result<Self, &'static str> {
+        let fish = &config["mfish"];
+        let mut positions = serde_json::Map::new();
+        for key in ["collection_pos", "collection_close", "dialog_pos"] {
+            positions.insert(key.into(), config["base"][key].clone());
+        }
+        for key in &SELL[1..] {
+            positions.insert((*key).into(), fish[*key].clone());
+        }
+        let setup = serde_json::from_value(serde_json::json!({
+            "movement": config["move"], "positions": positions,
+            "sell_max": fish["sell_max"].as_f64().unwrap_or(100.) as u32,
+            "sell_delay": fish["sell_delay"].as_f64().unwrap_or(0.)
+        }))
+        .map_err(|_| "이동 · 판매 설정을 확인하세요.")?;
+        Self::desktop(setup)
+    }
+
     pub fn desktop(setup: DesktopSetup) -> Result<Self, &'static str> {
         if !setup.movement.validate() {
             return Err("이동 시간이나 카메라 설정을 확인하세요.");
@@ -1696,6 +1716,99 @@ mod tests {
             "positions":{"chat_pos":[0.1,0.1],"collection_pos":[0.2,0.2],"collection_close":[0.3,0.3]},
             "sell_max":1,"sell_delay":0.
         })).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn saved_desktop_routes_wait_for_sell_all_and_use_ocr_before_clicking() {
+        let route = serde_json::json!({"ev":[[0.0,"w",1],[0.3,"w",0]],"len":0.3});
+        let config = serde_json::json!({
+            "move":{"places":[{"key":"fish_spot","route":route},{"key":"sell_spot","route":route}]},
+            "base":{"collection_pos":[0.2,0.2],"collection_close":[0.3,0.3],"dialog_pos":[0.5,0.7]},
+            "mfish":{"sell_fish_pos":[0.5,0.6],"first_fish_pos":[0.3,0.3],"sell_all_pos":[0.25,0.65],
+                "confirm_sell_pos":[0.4,0.5],"shop_close_pos":[0.8,0.2],"sell_max":2,"sell_delay":0.1}
+        });
+        let nav = Navigation::from_saved(&config).unwrap();
+        assert!(nav.options.use_move && nav.options.use_sell);
+        let mut job = nav.job(Task::Sell, 0., true).unwrap();
+        job.steps = VecDeque::from([Step::Check(Check::Shop(0))]);
+        let pixels = vec![0; 320 * 180 * 3];
+        let frame = Frame::new(&pixels, 320, 180, 320 * 3, 3, false).unwrap();
+        assert!(job.sale_ocr(1., &frame).is_some());
+        assert!(matches!(job.tick_with_words(1., &frame, &[]), Tick::Wait));
+        assert!(job.sale_ocr(1.2, &frame).is_none());
+        assert!(job.sale_ocr(1.6, &frame).is_some());
+        let words = [
+            Word {
+                text: "Sell".into(),
+                rect: Rect(0.2, 0.65, 0.26, 0.67),
+            },
+            Word {
+                text: "A11".into(),
+                rect: Rect(0.26, 0.65, 0.32, 0.67),
+            },
+        ];
+        assert!(matches!(
+            job.tick_with_words(1.6, &frame, &words),
+            Tick::Wait
+        ));
+        assert!(matches!(
+            job.tick(1.7, &frame),
+            Tick::Input(Motion::Tap(Point(0.3, 0.3), _))
+        ));
+        let all = job.sale.as_ref().unwrap().all;
+        assert!((all.0 - 0.26).abs() < 1e-6 && (all.1 - 0.66).abs() < 1e-6);
+    }
+
+    #[test]
+    fn alignment_never_opens_or_submits_chat() {
+        let mut nav = desktop_nav(serde_json::Value::Null, "mfish");
+        nav.positions.remove("chat_pos");
+        let mut steps = VecDeque::new();
+        nav.align(&mut steps).unwrap();
+        assert_eq!(steps.len(), 2);
+        for (step, name) in steps.iter().zip(["collection_pos", "collection_close"]) {
+            assert!(
+                matches!(step, Step::Input(Motion::Tap(p, _), _) if p.0 == nav.positions[name].0 && p.1 == nav.positions[name].1)
+            );
+        }
+    }
+
+    #[test]
+    fn late_frames_still_deliver_a_full_jump_without_delaying_walk_press() {
+        let route:DesktopRoute=serde_json::from_value(serde_json::json!({"ev":[[0.,"w",1],[0.1,"space",1],[0.12,"space",0],[1.,"w",0]],"len":1.})).unwrap();
+        let mut job = Job::new(Task::Base, 10., false);
+        job.steps
+            .push_back(Step::Replay(route.normalized().unwrap(), 0.));
+        let mut tick = |at| job.tick_without_frame(at, (1024, 768));
+        assert!(matches!(
+            tick(10.),
+            Tick::Input(Motion::KeyEvent {
+                vk: 0x57,
+                down: true
+            })
+        ));
+        assert!(matches!(
+            tick(10.2),
+            Tick::Input(Motion::KeyEvent {
+                vk: 0x20,
+                down: true
+            })
+        ));
+        assert!(matches!(tick(10.21), Tick::Wait));
+        assert!(matches!(
+            tick(10.27),
+            Tick::Input(Motion::KeyEvent {
+                vk: 0x20,
+                down: false
+            })
+        ));
+        assert!(matches!(
+            tick(11.),
+            Tick::Input(Motion::KeyEvent {
+                vk: 0x57,
+                down: false
+            })
+        ));
     }
 
     #[test]
