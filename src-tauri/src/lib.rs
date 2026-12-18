@@ -2189,8 +2189,23 @@ fn save_online(share: bool) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+fn desktop_update_status(app: tauri::AppHandle, skip: bool) -> serde_json::Value {
+    #[cfg(desktop)]
+    return updates::status(&app, skip);
+    #[cfg(mobile)]
+    {
+        let _ = (app, skip);
+        serde_json::json!({"phase":"ready"})
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(desktop)]
+    if updates::forward() {
+        return;
+    }
     let builder = tauri::Builder::default();
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android::plugin());
@@ -2213,20 +2228,16 @@ pub fn run() {
                     state.settings_error = state.save(state.fishing.tuning).err();
                 }
             }
-            #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
-            biome::watch_desktop();
-            #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
-            {
-                desktop::start()?;
-                desktop_ui::watch_disconnect();
-                updates::watch(app.handle().clone());
-            }
+            #[cfg(desktop)]
+            updates::start(app.handle().clone());
             #[cfg(target_os = "android")]
             android::remember_app(app.handle().clone());
+            #[cfg(mobile)]
             discord::start();
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            desktop_update_status,
             status,
             biome_status,
             biome_transport,

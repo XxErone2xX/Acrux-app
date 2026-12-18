@@ -224,6 +224,12 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); }
 #toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 20px); opacity: 0; z-index: 50;
   background: var(--field); padding: 10px 16px; font-size: 13px; transition: opacity .2s, transform .25s var(--ease-out); pointer-events: none; }
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
+.alpha-startup { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; background: var(--bg); gap: 16px; }
+.alpha-startup strong { font-size: 32px; letter-spacing: -1px; }
+.alpha-startup p { color: var(--fg); font-size: 14px; margin: 0; }
+.alpha-startup progress { width: min(320px, 80vw); height: 6px; accent-color: var(--accent); }
+.alpha-startup .btn { margin-top: 8px; }
 .alpha-update { position: fixed; right: 20px; bottom: 78px; z-index: 45; width: min(360px, calc(100vw - 40px));
   border: 1px solid var(--line); border-left: 3px solid var(--accent); box-shadow: 0 6px 22px #0005; }
 .alpha-update h3 small { color: var(--muted); font-weight: 500; }

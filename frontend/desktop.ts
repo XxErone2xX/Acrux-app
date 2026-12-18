@@ -75,7 +75,7 @@ function showUpdate(build: string) {
   title.append(revision);
   const hint = document.createElement("p");
   hint.className = "hint";
-  hint.textContent = "매크로는 계속 실행됩니다. 작업을 마친 뒤 업데이트하세요.";
+  hint.textContent = "매크로는 계속 실행됩니다. 앱을 닫고 다시 열면 자동으로 업데이트합니다.";
   const actions = document.createElement("div");
   actions.className = "confirm-btns";
   const close = document.createElement("button");
@@ -708,9 +708,57 @@ async function request(name: string, payload: Bag) {
   }
 }
 
-const desktopWindow = window as Window & { acruxDesktopApi?: typeof desktopApi };
-desktopWindow.acruxDesktopApi = desktopApi;
-const script = document.createElement("script");
-script.src = new URL("app.js", location.href).href;
-script.addEventListener("load", addConnectionRow);
-document.body.append(script);
+function openDesktop() {
+  const desktopWindow = window as Window & { acruxDesktopApi?: typeof desktopApi };
+  desktopWindow.acruxDesktopApi = desktopApi;
+  const script = document.createElement("script");
+  script.src = new URL("app.js", location.href).href;
+  script.addEventListener("load", addConnectionRow);
+  document.body.append(script);
+}
+
+type Startup = { phase: "checking" | "downloading" | "verifying" | "opening" | "starting" | "ready"; run: number; percent: number };
+async function startup() {
+  const locale = config.lang || navigator.language;
+  const lang = String(locale).slice(0, 2);
+  const translations = {
+    ko: ["업데이트 확인 중", "새 버전 다운로드 중", "파일 확인 중", "새 버전 시작 중", "시작 중", "이번에는 건너뛰기"],
+    en: ["Checking for updates", "Downloading update", "Verifying files", "Opening new version", "Starting", "Skip this time"],
+    ja: ["更新を確認中", "新しいバージョンをダウンロード中", "ファイルを確認中", "新しいバージョンを起動中", "起動中", "今回はスキップ"],
+  };
+  const labels = translations[lang === "ja" || lang === "en" ? lang : "ko"];
+  const panel = document.createElement("section");
+  panel.className = "alpha-startup";
+  const brand = document.createElement("strong"); brand.textContent = "Acrux macro";
+  const message = document.createElement("p"); message.setAttribute("role", "status");
+  const meter = document.createElement("progress"); meter.max = 100;
+  const skip = document.createElement("button"); skip.className = "btn ghost"; skip.textContent = labels[5];
+  let skipping = false;
+  skip.addEventListener("click", () => { skipping = true; skip.disabled = true; });
+  panel.append(brand, message, meter, skip);
+  document.body.append(panel);
+  const index = { checking: 0, downloading: 1, verifying: 2, opening: 3, starting: 4 };
+  message.textContent = labels[0];
+  try {
+    for (;;) {
+      const { phase, run, percent } = await invoke<Startup>("desktop_update_status", { skip: skipping });
+      if (phase === "ready") break;
+      const suffix = run ? " · #" + run : "";
+      message.textContent = labels[index[phase]] + suffix + (phase === "downloading" ? " · " + percent + "%" : "");
+      skip.hidden = phase === "opening" || phase === "starting";
+      if (phase === "downloading") meter.value = percent;
+      else meter.removeAttribute("value");
+      await new Promise(resolve => setTimeout(resolve, 150));
+    }
+  } catch (error) {
+    // A lost IPC reply must not leave the user on the launch screen.
+    await invoke("desktop_update_status", { skip: true }).catch(() => {});
+    reportError(String(error));
+  } finally {
+    panel.remove();
+  }
+  openDesktop();
+}
+
+if ("__TAURI_INTERNALS__" in window) void startup();
+else openDesktop();

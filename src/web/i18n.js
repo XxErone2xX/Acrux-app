@@ -89,7 +89,7 @@ const I18N = (() => {
     ['알 수 없는 화면 비율', 'Unknown screen ratio', '不明な画面比率'],
     ['업데이트 로그', 'Update log', 'アップデートログ'],
     ['새 버전이 있습니다', 'An update is available', '新しいバージョンがあります'],
-    ['매크로는 계속 실행됩니다. 작업을 마친 뒤 업데이트하세요.', 'The macro will keep running. Update when you’re done.', 'マクロは実行を続けます。作業が終わってから更新してください。'],
+    ['매크로는 계속 실행됩니다. 앱을 닫고 다시 열면 자동으로 업데이트합니다.', 'The macro will keep running. Close and reopen the app to update automatically.', 'マクロは実行を続けます。アプリを閉じて再度開くと自動で更新されます。'],
     ['릴리스 보기', 'View release', 'リリースを見る'],
     ['지금까지 바뀐 점', 'What has changed so far', 'これまでの変更点'],
     ['지금까지 올라온 업데이트에서 바뀐 점', 'What changed in each update so far', 'これまでのアップデートの変更点'],

@@ -171,20 +171,36 @@ jobs:
 
   publish:
     needs: [android, windows]
-    if: always() && (needs.android.result == 'success' || needs.windows.result == 'success')
+    if: "!cancelled() && github.ref == 'refs/heads/dev' && (needs.android.result == 'success' || needs.windows.result == 'success')"
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          sparse-checkout: packaging
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           pattern: alpha-*
+          path: artifacts
           merge-multiple: true
+      - name: Sign Windows startup update
+        if: needs.windows.result == 'success'
+        working-directory: artifacts
+        env:
+          ACRUX_ALPHA_DESKTOP_SIGNING_KEY: ${{ secrets.ACRUX_ALPHA_DESKTOP_SIGNING_KEY }}
+        run: node ../packaging/sign-alpha.cjs windows
       - name: Publish alpha release
+        working-directory: artifacts
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           shopt -s nullglob
-          files=(Acrux-Alpha.*)
+          files=()
+          for f in Acrux-Alpha.exe Acrux-Alpha.apk; do
+            if [ -f "$f" ]; then files+=("$f"); fi
+          done
+          test "${#files[@]}" -gt 0
           for f in "${files[@]}"; do sha256sum "$f" | cut -d' ' -f1 > "$f.sha256"; done
           short=${GITHUB_SHA::7}
           notes="Acrux 알파 (Tauri) · 커밋 $short · 실험 버전 — dev 브랜치에서 빌드
@@ -200,6 +216,9 @@ jobs:
             gh release create alpha "${files[@]}" "${files[@]/%/.sha256}" --prerelease --latest=false \
               --target "$GITHUB_SHA" --title "Acrux Alpha ($short)" --notes "$notes" --repo "$GITHUB_REPOSITORY"
           fi
+          if [ -f Acrux-Alpha.exe.update ]; then
+            gh release upload alpha Acrux-Alpha.exe.update --clobber -R "$GITHUB_REPOSITORY"
+          fi
           # Announce each platform only after its binary and checksum are available.
           for f in "${files[@]}"; do
             printf '%s %s\n' "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" > "$f.version"
@@ -208,12 +227,24 @@ jobs:
 
   packages:
     needs: [source, linux, macos, android, windows, publish]
+    if: github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          sparse-checkout: packaging
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
+          path: artifacts
           merge-multiple: true
+      - name: Sign macOS and Linux startup updates
+        working-directory: artifacts
+        env:
+          ACRUX_ALPHA_DESKTOP_SIGNING_KEY: ${{ secrets.ACRUX_ALPHA_DESKTOP_SIGNING_KEY }}
+        run: node ../packaging/sign-alpha.cjs desktop
       - name: Publish the complete build for this commit
+        working-directory: artifacts
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -232,5 +263,6 @@ jobs:
               --title "Acrux dev (${GITHUB_SHA::7})" --notes "$body" --prerelease --latest=false -R "$repo"
           fi
           # macOS and Linux are only distributed on the complete commit release.
+          gh release upload alpha Acrux-linux-x86_64.tar.gz.update Acrux-macos-universal.zip.update --clobber -R "$repo"
           printf '%s %s\n' "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" > Acrux-Desktop.version
           gh release upload alpha Acrux-Desktop.version --clobber -R "$repo"

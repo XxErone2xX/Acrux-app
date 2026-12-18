@@ -19,6 +19,7 @@ function desktop(options = {}) {
   class Element {
     constructor(tag) { this.tag = tag; this.children = []; this.listeners = {}; this.style = {}; elements.push(this); }
     setAttribute(key, value) { this[key] = value; }
+    removeAttribute(key) { delete this[key]; }
     append(...children) { this.children.push(...children); }
     addEventListener(event, fn) { (this.listeners[event] ??= []).push(fn); }
     emit(event, init = {}) { for (const fn of this.listeners[event] ?? []) fn({ preventDefault() {}, ...init }); }
@@ -32,6 +33,7 @@ function desktop(options = {}) {
   }
   const invoke = async (name, payload) => {
     calls.push([name, structuredClone(payload)]);
+    if (name === 'desktop_update_status') return options.startup(payload);
     if (name === 'mods_list') return { mods: [] };
     if (name === 'macro_settings') { if (options.configError) throw new Error(options.configError); return structuredClone(config); }
     if (name === 'save_macro_settings') {
@@ -71,19 +73,49 @@ function desktop(options = {}) {
     './biome': { biomeStatus: async () => { if (options.biomeError) throw new Error(options.biomeError); return { settings: {}, history: [], current: null, owner: '', watching: false }; } },
   };
   const window = { dispatchEvent: event => errors.push(event.detail) };
+  if (options.startup) window.__TAURI_INTERNALS__ = {};
   const storage = new Map();
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText, {
     exports: {}, require: name => { assert.ok(name in modules, name); return modules[name]; },
-    window, document: { createElement: tag => new Element(tag), body: new Element('body') },
+    window, navigator: { language: 'ko-KR' }, document: { createElement: tag => new Element(tag), body: new Element('body') },
     location: { href: 'http://localhost/desktop/index.html' }, URL, structuredClone, ArrayBuffer, DataView, Uint8ClampedArray,
     localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
     CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
-    ImageData: class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } }, setTimeout,
+    ImageData: class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } }, setTimeout: options.timer ?? setTimeout,
   });
-  return { api: window.acruxDesktopApi, calls, current, errors, elements, stored: () => structuredClone(config) };
+  return { get api() { return window.acruxDesktopApi; }, calls, current, errors, elements, stored: () => structuredClone(config) };
 }
 
 const flush = async () => { for (let i=0;i<24;i++) await Promise.resolve(); };
+
+test('startup waits for native readiness and can skip a slow update before starting the app', async () => {
+  const timers = [];
+  const app = desktop({
+    timer: fn => timers.push(fn),
+    startup: ({ skip }) => skip ? { phase: 'ready' } : { phase: 'downloading', run: 104, percent: 45 },
+  });
+  await flush();
+  assert.equal(app.api, undefined);
+  const panel = app.elements.find(el => el.className === 'alpha-startup');
+  assert.match(panel.children[1].textContent, /#104.*45%/);
+  assert.equal(panel.children[2].value, 45);
+  panel.children[3].emit('click');
+  timers.shift()();
+  await flush();
+  assert.equal(typeof app.api, 'function');
+  assert.equal(panel.removed, true);
+  assert.deepEqual(app.calls.map(([name, args]) => [name, args.skip]), [
+    ['desktop_update_status', false], ['desktop_update_status', true],
+  ]);
+});
+
+test('startup opens the installed UI once if the update status reply fails', async () => {
+  const app = desktop({ startup: () => { throw Error('disconnected'); } });
+  await flush();
+  assert.equal(typeof app.api, 'function');
+  assert.equal(app.elements.filter(el => el.tag === 'script').length, 1);
+  assert.equal(app.calls.at(-1)[1].skip, true);
+});
 
 test('live updates leave the macro running and open releases only on demand', async () => {
   const app = desktop();

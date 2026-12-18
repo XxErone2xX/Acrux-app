@@ -1,4 +1,7 @@
-//! Alpha pings only read the small release marker. No executable is fetched or run here.
+//! The startup installer runs before desktop services. Once running, only check for notifications.
+mod install;
+pub(crate) use install::{forward, start, status};
+
 use reqwest::blocking::Client;
 use std::{io::Read, sync::Mutex, thread, time::Duration};
 
