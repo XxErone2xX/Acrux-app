@@ -1,4 +1,17 @@
+---
+id: stable-mods
+type: reference
+status: active
+authority: reference
+summary: 정식 PC 앱의 기존 Python 모드와 플러그인 작성법이다.
+owners: [src/mods.py, mods/build.py]
+tags: [stable, mods]
+related: []
+---
+
 # Acrux 모드 · 플러그인 만들기 (PC)
+
+저자: Shebern_Park / Maintainer
 
 - **모드**: 설정 탭 · 화면이 생기는 큰 기능
 - **플러그인**: 화면 없이 뒤에서 이벤트에 반응하는 작은 기능

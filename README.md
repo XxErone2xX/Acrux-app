@@ -1,5 +1,7 @@
 # Acrux macro
 
+저자: Shebern_Park / Maintainer
+
 Sol's RNG 용 Acrux macro — PC (윈도우) · 모바일 (안드로이드)
 
 ## 다운로드
@@ -36,4 +38,4 @@ Copyright (C) 2026 얼로니 · Acrux contributors
 
 ---
 
-배포 · 빌드 방법 (개발용): [RELEASE.md](RELEASE.md) · 실험(알파) 버전: [docs/next.md](docs/next.md)
+[개발 기록과 기능 명세](docs/README.md) · [배포 및 빌드 안내](RELEASE.md) · [실험 버전 안내](docs/next.md)

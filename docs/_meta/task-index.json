@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "source": "docs/tasks/README.md",
+  "tasks": [
+    {
+      "path": "docs/tasks/README.md",
+      "line": 22,
+      "requirements": [
+        "APP-06"
+      ],
+      "id": "WP-001",
+      "status": "complete",
+      "depends_on": [],
+      "entry": "서명된 PC 배포본과 격리된 Linux 프로필",
+      "deliverable": "[#104 검증 기록](../verification/alpha-104.md)",
+      "exit": "새 빌드를 받아 다시 실행한 뒤에도 사용자 설정이 남는다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 24,
+      "requirements": [
+        "APP-01",
+        "FISH-02",
+        "FISH-03",
+        "PS-02"
+      ],
+      "id": "WP-003",
+      "status": "active",
+      "depends_on": [],
+      "entry": "#103 이후의 PC·Android에서 테스트 환경 확보",
+      "deliverable": "조작과 복구 단계별 결과",
+      "exit": "단축키와 입장 테스트, 낚시 결과 지연 및 정지 화면을 재현해 정상 복귀와 실패 처리를 기록한다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 25,
+      "requirements": [
+        "APP-06"
+      ],
+      "id": "WP-004",
+      "status": "active",
+      "depends_on": [],
+      "entry": "설치된 Android 알파보다 새 빌드가 게시된 상태",
+      "deliverable": "권한 조합별 표시 결과",
+      "exit": "OS 알림 허용·거부 양쪽에서 게임 위 알림과 작업 지속 여부를 확인하고 재실행 시 설치 승인 과정을 기록한다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 23,
+      "requirements": [
+        "APP-06"
+      ],
+      "id": "WP-002",
+      "status": "active",
+      "depends_on": [
+        "WP-001"
+      ],
+      "entry": "Windows와 macOS에 업데이트 가능한 구버전 및 더 높은 번호의 서명된 배포본 확보",
+      "deliverable": "운영체제별 설치 전후 빌드와 설정 비교",
+      "exit": "기존 아이콘으로 새 버전이 열리고, 건너뛰기와 네트워크 실패 시 기존 버전으로 계속할 수 있다."
+    }
+  ]
+}

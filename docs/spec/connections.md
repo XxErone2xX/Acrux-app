@@ -1,3 +1,14 @@
+---
+id: spec-connections
+type: domain
+status: active
+authority: source
+summary: 바이옴 감시, Discord 연동과 비공개 서버 복귀 조건을 정의한다.
+owners: [src-tauri/src/biome.rs, src-tauri/src/discord.rs, src-tauri/src/server_check.rs]
+tags: [spec, connections]
+related: [spec-acceptance]
+---
+
 # 바이옴·Discord·서버 복귀
 
 저자: Shebern_Park / Maintainer

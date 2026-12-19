@@ -1,3 +1,14 @@
+---
+id: spec-api
+type: domain
+status: active
+authority: source
+summary: 내장 기능과 모드 API, 인증과 UI 확장의 설계 범위를 정의한다.
+owners: [src-tauri/src/mods.rs]
+tags: [spec, mods]
+related: [spec-acceptance]
+---
+
 # 내장 기능과 모드의 공통 API
 
 저자: Shebern_Park / Maintainer
@@ -6,7 +17,7 @@
 
 내장 낚시와 설치한 모드가 같은 대상을 요청하면 같은 엔진이 인식하고 같은 DUA가 입력을 수행한다. Rust 내장 기능은 공통 API를 직접 호출하고, 모드에서 받은 호출도 같은 구현으로 전달한다. 화면 캡처, 타일 번호 계산, 기기별 입력 좌표 변환과 입력 순서 조정은 엔진이 담당한다. 모더는 어떤 대상을 찾을지, 어떤 게임 반응이 오면 다음 단계로 갈지를 정의한다.
 
-아래 호출 이름은 설계 예시다. 모드 실행 언어·패키지 형식과 기존 PC 모드 호환 범위는 별도로 결정한다.
+아래 호출 이름은 설계 예시다. 모드 실행 언어와 패키지 형식은 별도로 정한다. 알파는 [기존 PC Python 모드와 호환되지 않는다](../decisions/mods.md).
 
 | 호출 예시 | 호출자가 넘기는 값 | 돌려받거나 관찰하는 값 |
 | --- | --- | --- |

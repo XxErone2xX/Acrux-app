@@ -1,0 +1,38 @@
+---
+id: domains
+type: moc
+status: active
+authority: reference
+summary: 기능 ID별로 정식판과 알파판에서 조사할 소스 위치를 연결한다.
+owners: [docs/spec/README.md]
+tags: [code, spec]
+related: [current-now]
+---
+
+# 기능별 소스 위치
+
+저자: Shebern_Park / Maintainer
+
+[명세](../spec/README.md)의 ID로 [인수 기준](../spec/acceptance.md)과 아래 파일을 함께 찾는다. 표는 조사할 관련 코드를 가리킨다. iOS, 3D 이동, 모드 API 등은 설계나 빌드 준비 단계도 포함한다. 지원 여부는 [검증 기록](../verification/alpha-104.md)에서 확인한다.
+
+## 기능과 구현
+
+| 관련 기능 | 분야 | 정식 | 알파 |
+| --- | --- | --- | --- |
+| APP-01, APP-02, APP-03, APP-04 | 시작·입력·설정 | [app.py](../../src/app.py) · [core.py](../../src/core.py) | [lib.rs](../../src-tauri/src/lib.rs) · [coordinator.rs](../../src-tauri/src/coordinator.rs) · [desktop.ts](../../frontend/desktop.ts) · [main.ts](../../frontend/main.ts) |
+| APP-05 | Android 조작 창 | [CaptureService.java](../../android/app/src/main/java/com/acrux/mobile/CaptureService.java) | [Overlay.kt](../../src-tauri/gen/android/app/src/main/java/com/acrux/next/Overlay.kt) |
+| APP-06 | 설치·업데이트 | [launcher.py](../../launcher/launcher.py) · [Updater.java](../../android/app/src/main/java/com/acrux/mobile/Updater.java) | [install.rs](../../src-tauri/src/updates/install.rs) · [updates.rs](../../src-tauri/src/updates.rs) · [AlphaUpdates.kt](../../src-tauri/gen/android/app/src/main/java/com/acrux/next/AlphaUpdates.kt) |
+| APP-07, APP-08 | 타일·입력 | [core.py](../../src/core.py) | [tiles.rs](../../src-tauri/src/tiles.rs) · [vision.rs](../../src-tauri/src/vision.rs) · [macro_step.rs](../../src-tauri/src/macro_step.rs) |
+| APP-09 | iOS 설계 | - | [apple.yml](../../.github/workflows/apple.yml) |
+| APP-10 | Linux | - | [linux.rs](../../src-tauri/src/linux.rs) · [linux_wayland.rs](../../src-tauri/src/linux_wayland.rs) · [linux.sh](../../packaging/linux.sh) |
+| API-01, API-02, API-03 | 모드·확장 설계 | [mods.py](../../src/mods.py) | [mods.rs](../../src-tauri/src/mods.rs) |
+| FISH-01, FISH-02, FISH-03 | 낚시·보정 | [fishing.py](../../src/fishing.py) · [Fisher.java](../../android/app/src/main/java/com/acrux/mobile/core/Fisher.java) | [fishing.rs](../../src-tauri/src/fishing.rs) · [reel.rs](../../src-tauri/src/reel.rs) · [ocr.rs](../../src-tauri/src/ocr.rs) |
+| MOVE-01, MOVE-02 | 경로·이동 설계 | [move.py](../../src/move.py) · [Mover.java](../../android/app/src/main/java/com/acrux/mobile/core/Mover.java) | [navigation.rs](../../src-tauri/src/navigation.rs) · [mobile_routes.rs](../../src-tauri/src/mobile_routes.rs) |
+| SELL-01, SELL-02 | 판매 | [sell.py](../../src/sell.py) · [Seller.java](../../android/app/src/main/java/com/acrux/mobile/core/Seller.java) | [activities.rs](../../src-tauri/src/activities.rs) |
+| ITEM-01, ITEM-02 | 아이템 | [macro.py](../../src/macro.py) | [items.rs](../../src-tauri/src/items.rs) · [mobile_items.rs](../../src-tauri/src/mobile_items.rs) |
+| POP-01, BLOOD-01 | 팝핑·블러드 레인 | [popping.py](../../src/popping.py) | [activities.rs](../../src-tauri/src/activities.rs) · [items.rs](../../src-tauri/src/items.rs) |
+| MERCH-01, CRAFT-01, MATCH-01 | 상점·제작·매치 | [merchant.py](../../src/merchant.py) · [crafter.py](../../src/crafter.py) · [memmatch.py](../../src/memmatch.py) | [activities.rs](../../src-tauri/src/activities.rs) |
+| BIO-01, BIO-02 | 바이옴 | [biome.py](../../src/biome.py) | [biome.rs](../../src-tauri/src/biome.rs) · [biome.ts](../../frontend/biome.ts) |
+| DC-01, PS-01, PS-02 | Discord·서버 | [rejoin.py](../../src/rejoin.py) · [DiscordLink.java](../../android/app/src/main/java/com/acrux/mobile/DiscordLink.java) | [discord.ts](../../frontend/discord.ts) · [discord.rs](../../src-tauri/src/discord.rs) · [server_check.rs](../../src-tauri/src/server_check.rs) |
+
+파일 안의 호출자와 정의 위치는 [함수 맵](../db/README.md)에서 찾는다.

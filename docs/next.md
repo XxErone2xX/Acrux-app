@@ -1,3 +1,14 @@
+---
+id: alpha-guide
+type: reference
+status: active
+authority: source
+summary: 알파 설치, 자동 업데이트, 빌드 및 이식 이력을 설명한다.
+owners: [.github/workflows/alpha.yml, src-tauri/src/updates.rs]
+tags: [alpha]
+related: [current-now]
+---
+
 # Acrux 알파 (Tauri)
 
 저자: Shebern_Park / Maintainer

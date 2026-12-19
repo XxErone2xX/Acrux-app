@@ -1,3 +1,14 @@
+---
+id: spec-fishing
+type: domain
+status: active
+authority: source
+summary: 낚시 보정, 이동 경로와 복구, 판매 및 디버깅 기준을 정의한다.
+owners: [src-tauri/src/fishing.rs, src-tauri/src/navigation.rs, src-tauri/src/activities.rs]
+tags: [spec, fishing]
+related: [spec-acceptance]
+---
+
 # 낚시·이동·판매
 
 저자: Shebern_Park / Maintainer

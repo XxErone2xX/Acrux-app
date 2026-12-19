@@ -1,3 +1,14 @@
+---
+id: spec-automation
+type: domain
+status: active
+authority: source
+summary: 아이템과 상점, 제작, 메모리 매치의 동작을 정의한다.
+owners: [src-tauri/src/items.rs, src-tauri/src/activities.rs]
+tags: [spec, automation]
+related: [spec-acceptance]
+---
+
 # 아이템과 PC 자동화
 
 저자: Shebern_Park / Maintainer

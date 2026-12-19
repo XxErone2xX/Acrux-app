@@ -1,0 +1,664 @@
+{
+  "version": 1,
+  "notes": [
+    {
+      "id": "docs-home",
+      "type": "moc",
+      "status": "active",
+      "authority": "derived",
+      "summary": "기능, 구현, 결정, 검증 결과를 찾아가는 개발 기록의 시작점이다.",
+      "owners": [
+        "docs/spec/README.md",
+        "docs/current/now.md"
+      ],
+      "tags": [
+        "docsdb"
+      ],
+      "related": [],
+      "path": "docs/README.md",
+      "title": "Acrux 개발 기록",
+      "sha256": "a03ec59afa2ee5738b690132abada0a3997aebe17636c3ac33084eb6ce4bb8b5",
+      "outbound": [
+        "D-001",
+        "D-002",
+        "D-003",
+        "alpha-guide",
+        "current-now",
+        "docsdb",
+        "domains",
+        "flow-desktop-update",
+        "meta-schema",
+        "spec-acceptance",
+        "spec-home",
+        "stable-mods",
+        "tasks",
+        "verify-alpha-104"
+      ],
+      "inbound": [
+        "docsdb",
+        "spec-home"
+      ]
+    },
+    {
+      "id": "meta-schema",
+      "type": "reference",
+      "status": "active",
+      "authority": "source",
+      "summary": "문서 머리말, 문단, 기능과 작업, 정적 호출 맵의 저장 규격이다.",
+      "owners": [
+        "docs/db/vault.py",
+        "docs/db/callgraph.py",
+        "docs/db/refresh.py"
+      ],
+      "tags": [
+        "docsdb",
+        "schema"
+      ],
+      "related": [
+        "docsdb"
+      ],
+      "path": "docs/_meta/schema.md",
+      "title": "개발 기록 형식",
+      "sha256": "a6cfc48ca68cc76a599ce24e9d906548b677b1a080ef172deaf3fc1b9b7cdd0b",
+      "outbound": [
+        "D-001",
+        "docsdb",
+        "domains",
+        "spec-acceptance",
+        "tasks"
+      ],
+      "inbound": [
+        "docs-home",
+        "docsdb"
+      ]
+    },
+    {
+      "id": "current-now",
+      "type": "current",
+      "status": "active",
+      "authority": "derived",
+      "summary": "알파 배포 기준과 아직 확인해야 할 환경을 구분한다.",
+      "owners": [
+        "docs/next.md",
+        "docs/verification/alpha-104.md",
+        "docs/tasks/README.md"
+      ],
+      "tags": [
+        "dev",
+        "alpha"
+      ],
+      "related": [],
+      "path": "docs/current/now.md",
+      "title": "현재 개발 상태",
+      "sha256": "0561011ca8e86ec51d5d3bf4e366177b9631e9044fad1881eb423aa8f89fc904",
+      "outbound": [
+        "D-001",
+        "alpha-guide",
+        "domains",
+        "spec-home",
+        "tasks",
+        "verify-alpha-104"
+      ],
+      "inbound": [
+        "alpha-guide",
+        "docs-home",
+        "docsdb",
+        "domains",
+        "tasks"
+      ]
+    },
+    {
+      "id": "docsdb",
+      "type": "reference",
+      "status": "active",
+      "authority": "source",
+      "summary": "설치, 문서와 함수 검색, 변경 기록 갱신 및 검사 명령을 설명한다.",
+      "owners": [
+        "docs/db/refresh.py",
+        "docs/db/vault.py",
+        "docs/db/callgraph.py",
+        ".github/workflows/docsdb.yml"
+      ],
+      "tags": [
+        "docsdb"
+      ],
+      "related": [
+        "meta-schema"
+      ],
+      "path": "docs/db/README.md",
+      "title": "문서 DB 사용법",
+      "sha256": "c94faa8c72f3731724a70b510b1c578315147cef44f0f2904ca581e8dea80f95",
+      "outbound": [
+        "D-001",
+        "current-now",
+        "docs-home",
+        "domains",
+        "meta-schema",
+        "spec-acceptance",
+        "tasks",
+        "verify-alpha-104"
+      ],
+      "inbound": [
+        "docs-home",
+        "domains",
+        "flow-desktop-update",
+        "meta-schema"
+      ]
+    },
+    {
+      "id": "D-002",
+      "type": "decision",
+      "status": "active",
+      "authority": "source",
+      "summary": "알파에서 기존 PC Python 모드를 실행하지 않는 범위를 기록한다.",
+      "owners": [
+        "src-tauri/src/mods.rs",
+        "docs/mods.md"
+      ],
+      "tags": [
+        "alpha",
+        "mods"
+      ],
+      "related": [
+        "spec-api",
+        "spec-app"
+      ],
+      "path": "docs/decisions/mods.md",
+      "title": "D-002 기존 PC 모드의 호환 범위",
+      "sha256": "4f4be32d4a9ac8a9fe7f8a86403ae9c76e2075c4ca5bbe5ff9a704a0de885426",
+      "outbound": [
+        "spec-api",
+        "spec-app",
+        "stable-mods"
+      ],
+      "inbound": [
+        "docs-home",
+        "spec-api"
+      ]
+    },
+    {
+      "id": "D-003",
+      "type": "decision",
+      "status": "active",
+      "authority": "source",
+      "summary": "Android 알파에서 사용자가 오류 보고를 활성화한 뒤에만 전송하는 기준이다.",
+      "owners": [
+        "src-tauri/gen/android/app/src/main/java/com/acrux/next/BugReport.java",
+        "src-tauri/gen/android/app/src/test/java/com/acrux/next/ReportConsentTest.java"
+      ],
+      "tags": [
+        "android",
+        "reporting"
+      ],
+      "related": [
+        "spec-app"
+      ],
+      "path": "docs/decisions/report-consent.md",
+      "title": "D-003 Android 오류 보고 동의",
+      "sha256": "915900f16ca940e7f20415ceafec0994b1ff4524a8479e7222b64281dae93de9",
+      "outbound": [
+        "spec-app"
+      ],
+      "inbound": [
+        "docs-home",
+        "spec-app"
+      ]
+    },
+    {
+      "id": "D-001",
+      "type": "decision",
+      "status": "active",
+      "authority": "source",
+      "summary": "알파의 실행 중 알림과 시작 시 설치를 분리하고 실패 시 기존 버전을 유지한다.",
+      "owners": [
+        "docs/next.md",
+        "src-tauri/src/updates.rs",
+        "src-tauri/src/updates/install.rs",
+        "src-tauri/gen/android/app/src/main/java/com/acrux/next/AlphaUpdates.kt"
+      ],
+      "tags": [
+        "alpha",
+        "updates"
+      ],
+      "related": [
+        "spec-app"
+      ],
+      "path": "docs/decisions/updates.md",
+      "title": "D-001 알파를 업데이트하는 시점",
+      "sha256": "ba9217a18a9f32c1f4c181815ce116f8009d886ffc9750c17928834ce8362708",
+      "outbound": [
+        "alpha-guide",
+        "flow-desktop-update",
+        "spec-app",
+        "tasks"
+      ],
+      "inbound": [
+        "current-now",
+        "docs-home",
+        "docsdb",
+        "flow-desktop-update",
+        "meta-schema",
+        "verify-alpha-104"
+      ]
+    },
+    {
+      "id": "flow-desktop-update",
+      "type": "flow",
+      "status": "active",
+      "authority": "derived",
+      "summary": "시작 시 설치, UI 상태 조회, 실행 중 알림의 연결 지점을 추적한다.",
+      "owners": [
+        "frontend/desktop.ts",
+        "src-tauri/src/lib.rs",
+        "src-tauri/src/updates.rs",
+        "src-tauri/src/updates/install.rs"
+      ],
+      "tags": [
+        "alpha",
+        "updates"
+      ],
+      "related": [
+        "D-001"
+      ],
+      "path": "docs/flows/desktop-update.md",
+      "title": "PC 알파 업데이트 호출 경로",
+      "sha256": "36cbe35b2180d79fcec06fdc09aa9f8e88c40b1047c3c22fe83b2def979fd9cc",
+      "outbound": [
+        "D-001",
+        "docsdb"
+      ],
+      "inbound": [
+        "D-001",
+        "docs-home"
+      ]
+    },
+    {
+      "id": "domains",
+      "type": "moc",
+      "status": "active",
+      "authority": "reference",
+      "summary": "기능 ID별로 정식판과 알파판에서 조사할 소스 위치를 연결한다.",
+      "owners": [
+        "docs/spec/README.md"
+      ],
+      "tags": [
+        "code",
+        "spec"
+      ],
+      "related": [
+        "current-now"
+      ],
+      "path": "docs/mocs/domains.md",
+      "title": "기능별 소스 위치",
+      "sha256": "210d5214888b281706e892f82223b72ae936d8f183d17ebcf444b5b75d0a68c9",
+      "outbound": [
+        "current-now",
+        "docsdb",
+        "spec-acceptance",
+        "spec-home",
+        "verify-alpha-104"
+      ],
+      "inbound": [
+        "current-now",
+        "docs-home",
+        "docsdb",
+        "meta-schema",
+        "spec-home"
+      ]
+    },
+    {
+      "id": "stable-mods",
+      "type": "reference",
+      "status": "active",
+      "authority": "reference",
+      "summary": "정식 PC 앱의 기존 Python 모드와 플러그인 작성법이다.",
+      "owners": [
+        "src/mods.py",
+        "mods/build.py"
+      ],
+      "tags": [
+        "stable",
+        "mods"
+      ],
+      "related": [],
+      "path": "docs/mods.md",
+      "title": "Acrux 모드 · 플러그인 만들기 (PC)",
+      "sha256": "bea925782b353e2161ca377af4e4459ca3791fec9cd3377a775b8b1f0235abc8",
+      "outbound": [],
+      "inbound": [
+        "D-002",
+        "docs-home",
+        "spec-api",
+        "spec-app",
+        "spec-home"
+      ]
+    },
+    {
+      "id": "alpha-guide",
+      "type": "reference",
+      "status": "active",
+      "authority": "source",
+      "summary": "알파 설치, 자동 업데이트, 빌드 및 이식 이력을 설명한다.",
+      "owners": [
+        ".github/workflows/alpha.yml",
+        "src-tauri/src/updates.rs"
+      ],
+      "tags": [
+        "alpha"
+      ],
+      "related": [
+        "current-now"
+      ],
+      "path": "docs/next.md",
+      "title": "Acrux 알파 (Tauri)",
+      "sha256": "2d45256ae5985fbe8c2873c1ab0d177b2def7756348fb98a7eedddb2b32b117a",
+      "outbound": [
+        "current-now"
+      ],
+      "inbound": [
+        "D-001",
+        "current-now",
+        "docs-home",
+        "spec-app",
+        "spec-home"
+      ]
+    },
+    {
+      "id": "spec-home",
+      "type": "moc",
+      "status": "active",
+      "authority": "derived",
+      "summary": "정식과 알파의 명세 기준 시점과 분야별 문서를 안내한다.",
+      "owners": [
+        "docs/spec/acceptance.md"
+      ],
+      "tags": [
+        "spec"
+      ],
+      "related": [
+        "domains"
+      ],
+      "path": "docs/spec/README.md",
+      "title": "Acrux 매크로 기능 명세",
+      "sha256": "2cf6de83730a0fabeddcffc7b1ffe099fb1ce4f569bca5dd7e6000bc6752798f",
+      "outbound": [
+        "alpha-guide",
+        "docs-home",
+        "domains",
+        "spec-acceptance",
+        "spec-api",
+        "spec-app",
+        "spec-automation",
+        "spec-connections",
+        "spec-fishing",
+        "stable-mods"
+      ],
+      "inbound": [
+        "current-now",
+        "docs-home",
+        "domains",
+        "spec-acceptance",
+        "spec-app",
+        "spec-automation",
+        "spec-connections",
+        "spec-fishing"
+      ]
+    },
+    {
+      "id": "spec-acceptance",
+      "type": "domain",
+      "status": "active",
+      "authority": "source",
+      "summary": "기능별 검증 상황과 합격 기준, 비교 시점의 정식·알파 차이를 정의한다.",
+      "owners": [
+        "docs/spec/README.md"
+      ],
+      "tags": [
+        "acceptance",
+        "spec"
+      ],
+      "related": [
+        "tasks"
+      ],
+      "path": "docs/spec/acceptance.md",
+      "title": "인수 기준과 결정 사항",
+      "sha256": "b412702de57653741b46d8713f9671c8987c03b65e6aac817b5f13611ecba65f",
+      "outbound": [
+        "spec-home",
+        "tasks"
+      ],
+      "inbound": [
+        "docs-home",
+        "docsdb",
+        "domains",
+        "meta-schema",
+        "spec-api",
+        "spec-app",
+        "spec-automation",
+        "spec-connections",
+        "spec-fishing",
+        "spec-home",
+        "tasks"
+      ]
+    },
+    {
+      "id": "spec-api",
+      "type": "domain",
+      "status": "active",
+      "authority": "source",
+      "summary": "내장 기능과 모드 API, 인증과 UI 확장의 설계 범위를 정의한다.",
+      "owners": [
+        "src-tauri/src/mods.rs"
+      ],
+      "tags": [
+        "spec",
+        "mods"
+      ],
+      "related": [
+        "spec-acceptance"
+      ],
+      "path": "docs/spec/api.md",
+      "title": "내장 기능과 모드의 공통 API",
+      "sha256": "627907c47d171dff8c9fa116f9eef2a782ed888c8a05bb391a03bc1410881cf0",
+      "outbound": [
+        "D-002",
+        "spec-acceptance",
+        "spec-app",
+        "stable-mods"
+      ],
+      "inbound": [
+        "D-002",
+        "spec-home"
+      ]
+    },
+    {
+      "id": "spec-app",
+      "type": "domain",
+      "status": "active",
+      "authority": "source",
+      "summary": "앱의 시작과 정지, 설정, 플랫폼, 타일과 입력 규격을 정의한다.",
+      "owners": [
+        "src-tauri/src/lib.rs",
+        "frontend/desktop.ts",
+        "frontend/main.ts"
+      ],
+      "tags": [
+        "spec",
+        "app"
+      ],
+      "related": [
+        "spec-acceptance"
+      ],
+      "path": "docs/spec/app.md",
+      "title": "앱과 공통 동작",
+      "sha256": "b3b9c9eb37f32c012e669d6fba5cafe0a4a1f4d6d245b8b9dda5c4d0e3c4d6a2",
+      "outbound": [
+        "D-003",
+        "alpha-guide",
+        "spec-acceptance",
+        "spec-home",
+        "stable-mods"
+      ],
+      "inbound": [
+        "D-001",
+        "D-002",
+        "D-003",
+        "spec-api",
+        "spec-home"
+      ]
+    },
+    {
+      "id": "spec-automation",
+      "type": "domain",
+      "status": "active",
+      "authority": "source",
+      "summary": "아이템과 상점, 제작, 메모리 매치의 동작을 정의한다.",
+      "owners": [
+        "src-tauri/src/items.rs",
+        "src-tauri/src/activities.rs"
+      ],
+      "tags": [
+        "spec",
+        "automation"
+      ],
+      "related": [
+        "spec-acceptance"
+      ],
+      "path": "docs/spec/automation.md",
+      "title": "아이템과 PC 자동화",
+      "sha256": "7a2d6dc4c4c603fd81189b94a764410e53b1ae9b20344242ea73989155fd7aa2",
+      "outbound": [
+        "spec-acceptance",
+        "spec-home"
+      ],
+      "inbound": [
+        "spec-connections",
+        "spec-home"
+      ]
+    },
+    {
+      "id": "spec-connections",
+      "type": "domain",
+      "status": "active",
+      "authority": "source",
+      "summary": "바이옴 감시, Discord 연동과 비공개 서버 복귀 조건을 정의한다.",
+      "owners": [
+        "src-tauri/src/biome.rs",
+        "src-tauri/src/discord.rs",
+        "src-tauri/src/server_check.rs"
+      ],
+      "tags": [
+        "spec",
+        "connections"
+      ],
+      "related": [
+        "spec-acceptance"
+      ],
+      "path": "docs/spec/connections.md",
+      "title": "바이옴·Discord·서버 복귀",
+      "sha256": "4278aec7a3ebde19161edc56e89a2e2589c86e8619c596156c14651aad6a99ac",
+      "outbound": [
+        "spec-acceptance",
+        "spec-automation",
+        "spec-home"
+      ],
+      "inbound": [
+        "spec-home"
+      ]
+    },
+    {
+      "id": "spec-fishing",
+      "type": "domain",
+      "status": "active",
+      "authority": "source",
+      "summary": "낚시 보정, 이동 경로와 복구, 판매 및 디버깅 기준을 정의한다.",
+      "owners": [
+        "src-tauri/src/fishing.rs",
+        "src-tauri/src/navigation.rs",
+        "src-tauri/src/activities.rs"
+      ],
+      "tags": [
+        "spec",
+        "fishing"
+      ],
+      "related": [
+        "spec-acceptance"
+      ],
+      "path": "docs/spec/fishing.md",
+      "title": "낚시·이동·판매",
+      "sha256": "08a5d643572dc631a3fdd1782b89db3f2fff4cec171eb83d0b8904d61f2ad0c6",
+      "outbound": [
+        "spec-acceptance",
+        "spec-home"
+      ],
+      "inbound": [
+        "spec-home"
+      ]
+    },
+    {
+      "id": "tasks",
+      "type": "current",
+      "status": "active",
+      "authority": "source",
+      "summary": "후속 검증의 선행 조건과 산출물, 완료 기준을 관리한다.",
+      "owners": [
+        "docs/spec/acceptance.md"
+      ],
+      "tags": [
+        "tasks",
+        "verification"
+      ],
+      "related": [
+        "verify-alpha-104"
+      ],
+      "path": "docs/tasks/README.md",
+      "title": "후속 검증 작업",
+      "sha256": "e5dc892508d7cc4c25989c4d5e36096abb0d0e948a569c2c4a4c76186534b7d2",
+      "outbound": [
+        "current-now",
+        "spec-acceptance",
+        "verify-alpha-104"
+      ],
+      "inbound": [
+        "D-001",
+        "current-now",
+        "docs-home",
+        "docsdb",
+        "meta-schema",
+        "spec-acceptance",
+        "verify-alpha-104"
+      ]
+    },
+    {
+      "id": "verify-alpha-104",
+      "type": "history",
+      "status": "historical",
+      "authority": "historical",
+      "summary": "알파",
+      "owners": [
+        ".github/workflows/alpha.yml"
+      ],
+      "tags": [
+        "alpha",
+        "verification"
+      ],
+      "related": [
+        "D-001"
+      ],
+      "path": "docs/verification/alpha-104.md",
+      "title": "알파 #102–104 검증 기록",
+      "sha256": "aec75dbf86ec8955e22a8fb474fc0a5fca46a6ea3b3119c747e163c94ed1fb4d",
+      "outbound": [
+        "D-001",
+        "tasks"
+      ],
+      "inbound": [
+        "current-now",
+        "docs-home",
+        "docsdb",
+        "domains",
+        "tasks"
+      ]
+    }
+  ]
+}

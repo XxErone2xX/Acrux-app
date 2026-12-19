@@ -1,3 +1,14 @@
+---
+id: spec-home
+type: moc
+status: active
+authority: derived
+summary: 정식과 알파의 명세 기준 시점과 분야별 문서를 안내한다.
+owners: [docs/spec/acceptance.md]
+tags: [spec]
+related: [domains]
+---
+
 # Acrux 매크로 기능 명세
 
 저자: Shebern_Park / Maintainer
@@ -5,6 +16,8 @@
 Acrux는 Roblox의 Sol’s RNG에서 지정한 화면과 게임 로그를 읽어 낚시, 이동, 판매, 아이템 사용과 기타 매크로 기능을 실행한다. 이 문서는 사용자가 기능을 켰을 때 어떤 일이 일어나고, 어떤 조건에서 입력·저장·알림이 발생하는지 정의한다.
 
 이 작업에서 작성하거나 수정하는 모든 문서는 제목 아래에 같은 저자 표기를 사용한다.
+
+[개발 기록](../README.md)에서 최신 검증 결과와 남은 작업을 찾을 수 있다.
 
 ## 읽는 순서
 

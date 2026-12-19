@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="author" content="Shebern_Park / Maintainer">
+<title>Acrux · 함수 맵</title>
+<style>
+  :root { color-scheme:dark; font:15px/1.55 system-ui,sans-serif; color:#eef2fa; background:#121418 }
+  body { max-width:1180px; padding:clamp(14px,4vw,54px); margin:auto }
+  h1 { margin:0; font-size:1.9rem; letter-spacing:-.04em }
+  h2 { font-size:1.02rem; margin:0 0 12px; color:#a9b9ff }
+  header,nav { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap }
+  header { border-bottom:1px solid #30343c; padding-bottom:18px }
+  small, p, label { color:#acb4c4 }
+  input,button { font:inherit; border-radius:6px; color:inherit }
+  button { cursor:pointer; background:#20242d; border:1px solid #343a49; padding:10px 14px }
+  button:hover, button[aria-current] { background:#303b66; border-color:#8397f7 }
+  input[type=search] { width:100%; background:#161a22; border:1px solid #56617b; padding:12px; margin:8px 0 }
+  input[type=file] { max-width:100% }
+  :focus-visible { outline:2px solid #ffda71 }
+  [hidden] { display:none }
+  main,article { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2.3fr); gap:22px }
+  article { grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:20px }
+  #results { max-height:65vh; overflow:auto }
+  code, strong, small { display:block; overflow-wrap:anywhere }
+  code { color:#c5ceeb; font-size:.88rem }
+  .entry { display:block; text-align:left; width:100%; margin-bottom:6px }
+  #selected { display:block; font-size:1.3rem; margin-top:8px }
+  #focus { background:#1c2029; padding:18px; border-radius:10px; border-left:4px solid #9eacff }
+  @media(max-width:720px) { main,article { grid-template-columns:1fr } #results { max-height:24vh } }
+</style>
+<header>
+  <h1>Acrux · 함수 맵</h1>
+  <label>색인 불러오기 <input id="load" type="file" accept=".json,application/json"></label>
+</header>
+<p id="stats" role="status">함수 색인을 읽는 중입니다.</p>
+<main hidden id="content">
+  <section>
+    <label for="query">파일 경로 또는 함수 검색</label>
+    <input id="query" type="search" placeholder="desktop_update_status" autocomplete="off">
+    <small id="matches"></small>
+    <div id="results"></div>
+  </section>
+  <section>
+    <div id="focus">
+      <nav><h2>선택한 함수</h2><button id="back" type="button">이전 함수</button></nav>
+      <strong id="selected"></strong><code id="definition"></code>
+    </div>
+    <article>
+      <section><h2>이 함수를 부르는 곳</h2><div id="incoming"></div></section>
+      <section><h2>이 함수가 부르는 곳</h2><div id="outgoing"></div></section>
+    </article>
+    <p>호출 줄은 호출자 파일 기준입니다. 동적 호출과 외부 라이브러리 등 대상이 불확실한 호출은 생략합니다.</p>
+  </section>
+</main>
+<script id="data" type="application/json"><!--data--></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let graph, names, incoming, selected, trail;
+function entry(container, key, lines) {
+  const [file, fn] = key.split("::");
+  const button = document.createElement("button");
+  button.className = "entry";
+  if (key === selected) button.setAttribute("aria-current", "true");
+  button.onclick = () => show(key);
+  for (const [tag, value] of [["strong",fn],["code",file],["small",lines && "호출 줄 " + lines.join(", ")]]) {
+    if (!value) continue;
+    const item = document.createElement(tag);
+    item.textContent = value;
+    button.append(item);
+  }
+  container.append(button);
+}
+function filter() {
+  if (!graph) return;
+  const search = $("query").value.toLowerCase().trim();
+  const matches = names.filter(key => key.toLowerCase().includes(search));
+  $("matches").textContent = matches.length + "개 검색됨" + (matches.length > 100 ? " · 처음 100개 표시" : "");
+  $("results").replaceChildren();
+  for (const key of matches.slice(0,100)) entry($("results"), key);
+}
+function show(key, remember=true) {
+  if (remember && selected && selected !== key) trail.push(selected);
+  selected = key;
+  $("back").disabled = !trail.length;
+  const [file, fn] = key.split("::");
+  $("selected").textContent = fn;
+  $("definition").textContent = file + " · 정의 줄 " + graph.functions[key];
+  for (const [id, edges] of [["incoming",incoming.get(key)],["outgoing",Object.entries(graph.calls[key] || {})]]) {
+    $(id).textContent = edges.length ? "" : "연결된 함수가 없습니다.";
+    for (const [other, lines] of edges) entry($(id), other, lines);
+  }
+  filter();
+}
+function init(data) {
+  const keys = Object.keys(data.functions);
+  if (!keys.length || data.version !== 1) throw Error("format");
+  const reverse = new Map(keys.map(key => [key,[]]));
+  for (const [caller, targets] of Object.entries(data.calls)) {
+    if (!reverse.has(caller)) throw Error("caller");
+    for (const [target, lines] of Object.entries(targets)) reverse.get(target).push([caller, lines]);
+  }
+  graph = data; names = keys; incoming = reverse; trail = []; selected = null;
+  $("stats").textContent = "파일 " + data.counts.files + "개 · 함수 " + keys.length +
+    "개 · 호출 위치 " + data.counts.resolved_sites + "곳";
+  $("content").hidden = false;
+  $("query").value = "";
+  show(keys.find(key => key.endsWith("::desktop_update_status")) || keys[0]);
+}
+function failure() { $("stats").textContent = "색인 불러오기에서 function-map.json을 선택하세요."; }
+$("query").oninput = filter;
+$("back").onclick = () => { if (trail.length) show(trail.pop(), false); };
+$("load").onchange = async event => {
+  try { init(JSON.parse(await event.target.files[0].text())); } catch { failure(); }
+};
+const data = $("data").textContent.trim();
+if (data.startsWith("{")) init(JSON.parse(data));
+else if (location.protocol.startsWith("http")) fetch("function-map.json").then(r => r.json()).then(init).catch(failure);
+else failure();
+</script>
+</html>

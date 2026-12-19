@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "blocks": [
+    {
+      "id": "blk-f168b7500104",
+      "revision": 1,
+      "path": "docs/decisions/updates.md",
+      "note": "D-001",
+      "first_line": 21,
+      "last_line": 23,
+      "sha256": "b1b319f3270729fb26467f8f9e7b498f50afce4ad160e0dc3b0bafccae97eaf7"
+    }
+  ]
+}
