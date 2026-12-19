@@ -100,7 +100,7 @@
       "id": "WP-008",
       "status": "active",
       "depends_on": [],
-      "entry": "[스폰 타일 이동](../decisions/spawn-tiles.md)을 PC와 Android에서 실행하고 줌 변경·장애물·스폰 불일치를 재현",
+      "entry": "[알파 #107의 스폰 타일 이동](../verification/alpha-107.md)을 PC와 Android에서 실행하고 줌 변경·장애물·스폰 불일치를 재현",
       "deliverable": "P1 · 도감 없이 스폰에서 출발한 결과",
       "exit": "도감 입력 0회, 이전 경로 실행 0회. 스폰이 확인된 경우에만 출발한다. 방향과 타일 로그를 대조하고 정체 또는 화면 이탈 시 입력 해제를 확인한다."
     },

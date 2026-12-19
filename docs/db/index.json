@@ -26,7 +26,7 @@
       "id": "current-now",
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "5837624a95df4869fc3aca060c24b5194ca9cfccb8d9f3f934f6946679055ce4",
+      "sha256": "709bfa3e5355f06aaf41dd3d1b0f4a6bcf4c6eec575fb4c2503c135fe80a576f",
       "status": "active",
       "requirement_refs": []
     },
@@ -281,7 +281,7 @@
       "id": "tasks",
       "path": "docs/tasks/README.md",
       "title": "후속 검증 작업",
-      "sha256": "f790fa48dab4ad3e40532fbd181c97086749836a7a866765f8d0feb26f9c1b59",
+      "sha256": "542309dfc5d365f82de06355af58e269a6fa0f09ff671219a92b7480f0c8f27b",
       "status": "active",
       "requirement_refs": [
         "API-01",
@@ -315,6 +315,19 @@
         "FISH-02",
         "FISH-03",
         "PS-02"
+      ]
+    },
+    {
+      "id": "verify-alpha-107",
+      "path": "docs/verification/alpha-107.md",
+      "title": "알파 #107 스폰 이동 검증",
+      "sha256": "da009ea9dfdff29ade0bedc42d73b9facf8951bc1ac4e8e3e3c3ed353ac8578a",
+      "status": "historical",
+      "requirement_refs": [
+        "APP-02",
+        "APP-05",
+        "APP-06",
+        "MOVE-01"
       ]
     },
     {
@@ -1525,6 +1538,53 @@
       "evidence": "[f168b75](https://github.com/XxErone2xX/Acrux-app/commit/f168b75563d1072d40f7e3919afa361207c754f9) · [빌드](https://github.com/XxErone2xX/Acrux-app/actions/runs/50289676997)"
     },
     {
+      "path": "docs/verification/alpha-107.md",
+      "line": 28,
+      "requirements": [
+        "MOVE-01",
+        "APP-02"
+      ],
+      "build": "#107 · Linux",
+      "verified": "Rust 단위 테스트 87개 통과. 스폰 확인 전과 화면을 받지 못한 상태에서 방향 입력이 차단됐다. 판매 후 복귀도 재설정과 지형 대조를 거쳤다.",
+      "pending": "실제 탑뷰에서 지형을 다시 찾는지 확인",
+      "evidence": "[타일 탐색](../../src-tauri/src/trail.rs) · [이동 제어](../../src-tauri/src/navigation.rs)"
+    },
+    {
+      "path": "docs/verification/alpha-107.md",
+      "line": 29,
+      "requirements": [
+        "MOVE-01",
+        "APP-02"
+      ],
+      "build": "#107 · PC",
+      "verified": "화면 빌드와 테스트 15개 통과. 이전 경로의 이동 버튼을 비활성화하고 재지정 안내를 표시했다. 새 기록은 도착 버튼으로 저장할 수 있었다.",
+      "pending": "플랫폼별 포커스와 실제 입력 전달",
+      "evidence": "[데스크톱 화면 테스트](../../frontend/desktop.test.cjs)"
+    },
+    {
+      "path": "docs/verification/alpha-107.md",
+      "line": 30,
+      "requirements": [
+        "MOVE-01",
+        "APP-05"
+      ],
+      "build": "#107 · Android",
+      "verified": "arm64 Rust 검사와 Kotlin·Java 컴파일 성공. Android 단위 테스트 4개 통과.",
+      "pending": "조작 창·점프·이동, 취소 후 손 떼기",
+      "evidence": "[빌드](https://github.com/XxErone2xX/Acrux-app/actions/runs/50443507220)"
+    },
+    {
+      "path": "docs/verification/alpha-107.md",
+      "line": 31,
+      "requirements": [
+        "APP-06"
+      ],
+      "build": "#107 · 배포",
+      "verified": "4개 플랫폼 배포 파일과 3개 버전 표시 확인. DocsDB 단위 테스트 13개와 색인 검사 통과.",
+      "pending": "기기별 설치와 재실행",
+      "evidence": "[배포본](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-e29a9c1de6437372ff7059daf1c2d2d5335a1c22) · [DocsDB](https://github.com/XxErone2xX/Acrux-app/actions/runs/50443507241)"
+    },
+    {
       "path": "docs/verification/alpha-feedback-2026-12-19.md",
       "line": 24,
       "requirements": [
@@ -1711,7 +1771,7 @@
       "id": "WP-008",
       "status": "active",
       "depends_on": [],
-      "entry": "[스폰 타일 이동](../decisions/spawn-tiles.md)을 PC와 Android에서 실행하고 줌 변경·장애물·스폰 불일치를 재현",
+      "entry": "[알파 #107의 스폰 타일 이동](../verification/alpha-107.md)을 PC와 Android에서 실행하고 줌 변경·장애물·스폰 불일치를 재현",
       "deliverable": "P1 · 도감 없이 스폰에서 출발한 결과",
       "exit": "도감 입력 0회, 이전 경로 실행 0회. 스폰이 확인된 경우에만 출발한다. 방향과 타일 로그를 대조하고 정체 또는 화면 이탈 시 입력 해제를 확인한다."
     },

@@ -81,6 +81,7 @@
       "owners": [
         "docs/next.md",
         "docs/verification/alpha-104.md",
+        "docs/verification/alpha-107.md",
         "docs/tasks/README.md",
         "docs/verification/alpha-feedback-2026-12-19.md"
       ],
@@ -91,7 +92,7 @@
       "related": [],
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "5837624a95df4869fc3aca060c24b5194ca9cfccb8d9f3f934f6946679055ce4",
+      "sha256": "709bfa3e5355f06aaf41dd3d1b0f4a6bcf4c6eec575fb4c2503c135fe80a576f",
       "outbound": [
         "D-001",
         "D-004",
@@ -100,7 +101,8 @@
         "feedback-alpha-2026-12-19",
         "spec-home",
         "tasks",
-        "verify-alpha-104"
+        "verify-alpha-104",
+        "verify-alpha-107"
       ],
       "inbound": [
         "alpha-guide",
@@ -247,7 +249,7 @@
         "spec-acceptance",
         "spec-app",
         "spec-fishing",
-        "tasks"
+        "verify-alpha-107"
       ]
     },
     {
@@ -669,13 +671,13 @@
       ],
       "path": "docs/tasks/README.md",
       "title": "후속 검증 작업",
-      "sha256": "f790fa48dab4ad3e40532fbd181c97086749836a7a866765f8d0feb26f9c1b59",
+      "sha256": "542309dfc5d365f82de06355af58e269a6fa0f09ff671219a92b7480f0c8f27b",
       "outbound": [
-        "D-004",
         "current-now",
         "feedback-alpha-2026-12-19",
         "spec-acceptance",
-        "verify-alpha-104"
+        "verify-alpha-104",
+        "verify-alpha-107"
       ],
       "inbound": [
         "D-001",
@@ -686,7 +688,8 @@
         "feedback-alpha-2026-12-19",
         "meta-schema",
         "spec-acceptance",
-        "verify-alpha-104"
+        "verify-alpha-104",
+        "verify-alpha-107"
       ]
     },
     {
@@ -718,6 +721,41 @@
         "docsdb",
         "domains",
         "feedback-alpha-2026-12-19",
+        "tasks"
+      ]
+    },
+    {
+      "id": "verify-alpha-107",
+      "type": "history",
+      "status": "historical",
+      "authority": "historical",
+      "summary": "알파",
+      "owners": [
+        ".github/workflows/alpha.yml",
+        "src-tauri/src/trail.rs",
+        "src-tauri/src/navigation.rs",
+        "frontend/desktop.test.cjs"
+      ],
+      "tags": [
+        "alpha",
+        "verification",
+        "navigation"
+      ],
+      "related": [
+        "D-004",
+        "feedback-alpha-2026-12-19",
+        "tasks"
+      ],
+      "path": "docs/verification/alpha-107.md",
+      "title": "알파 #107 스폰 이동 검증",
+      "sha256": "da009ea9dfdff29ade0bedc42d73b9facf8951bc1ac4e8e3e3c3ed353ac8578a",
+      "outbound": [
+        "D-004",
+        "feedback-alpha-2026-12-19",
+        "tasks"
+      ],
+      "inbound": [
+        "current-now",
         "tasks"
       ]
     },
@@ -755,7 +793,8 @@
       ],
       "inbound": [
         "current-now",
-        "tasks"
+        "tasks",
+        "verify-alpha-107"
       ]
     }
   ]
