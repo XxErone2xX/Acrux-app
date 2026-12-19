@@ -87,7 +87,8 @@
         "docs/verification/alpha-107-feedback.md",
         "docs/verification/biome-sessions.md",
         "docs/verification/device-input.md",
-        "docs/verification/alpha-109-feedback.md"
+        "docs/verification/alpha-109-feedback.md",
+        "docs/verification/route-arrival.md"
       ],
       "tags": [
         "dev",
@@ -99,7 +100,7 @@
       ],
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "d2e83b8d0f64c23f4cd83568e4ac246eaae054455e00ee6add22b48ba4567ef6",
+      "sha256": "88e02d64fc34ed4f3d4f0d4a6d18a0a5524176541dd3c9985238ac2f2e0282bc",
       "outbound": [
         "D-001",
         "D-004",
@@ -1055,7 +1056,7 @@
       ],
       "path": "docs/verification/route-arrival.md",
       "title": "경로 저장과 스폰 대조 검증",
-      "sha256": "34fae657e326508262152ce01beacc5b3811143b286e04ee8ced4f50bae5cde3",
+      "sha256": "62d653ff98f50008d8935d12f5ad676080338bb7c440725886c67d8dc2af7186",
       "outbound": [
         "D-004",
         "current-now",

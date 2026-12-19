@@ -26,7 +26,7 @@
       "id": "current-now",
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "d2e83b8d0f64c23f4cd83568e4ac246eaae054455e00ee6add22b48ba4567ef6",
+      "sha256": "88e02d64fc34ed4f3d4f0d4a6d18a0a5524176541dd3c9985238ac2f2e0282bc",
       "status": "active",
       "requirement_refs": []
     },
@@ -415,7 +415,7 @@
       "id": "verify-route-arrival",
       "path": "docs/verification/route-arrival.md",
       "title": "경로 저장과 스폰 대조 검증",
-      "sha256": "34fae657e326508262152ce01beacc5b3811143b286e04ee8ced4f50bae5cde3",
+      "sha256": "62d653ff98f50008d8935d12f5ad676080338bb7c440725886c67d8dc2af7186",
       "status": "historical",
       "requirement_refs": [
         "APP-02",
@@ -1974,7 +1974,7 @@
         "MOVE-01",
         "APP-02"
       ],
-      "build": "dev · PC",
+      "build": "#110 · PC",
       "verified": "WP-016. 0.71초 지난 화면에서는 도착 처리를 보류하고 정상 화면을 다시 받은 뒤 확정했다. 3초가 지난 요청과 이동 입력으로 취소한 요청은 남지 않았다. 임시 저장소를 사용할 수 없을 때 기존 경로가 유지됐고 재시도 후 파일에서 판매 경로를 다시 읽었다.",
       "pending": "Windows와 Mac에서 F6 누름, 앱 전환 중 도착 버튼, 실제 재실행",
       "evidence": "[저장 검사](../../src-tauri/src/navigation.rs) · [저장 처리](../../src-tauri/src/lib.rs)"
@@ -1986,7 +1986,7 @@
         "MOVE-01",
         "APP-05"
       ],
-      "build": "dev · 공통",
+      "build": "#110 · 공통",
       "verified": "WP-008·009. 1024×768 합성 화면에서 RGB를 각 20씩 낮춰도 가로 변위 0·48·64px의 스폰 대조와 첫 방향 입력이 성공했다. 112px 차이는 거절했다.",
       "pending": "비 효과, 가림과 카메라 회전이 섞인 실제 화면에서 연속 조작",
       "evidence": "[지형과 입력 검사](../../src-tauri/src/trail.rs)"
@@ -1998,7 +1998,7 @@
         "MOVE-01",
         "SELL-01"
       ],
-      "build": "dev · PC",
+      "build": "#110 · PC",
       "verified": "WP-012. 낚시·판매 경로를 하나씩 뺐을 때 누락된 장소를 구분했다. 판매 경로 이동 후 시야 조정과 대화 입력 순서를 확인했고 복귀 경로에 같은 조정이 없었다.",
       "pending": "시야 조정량, NPC 버튼 표시와 대화 진입, 실제 판매 후 낚시터 복귀",
       "evidence": "[판매 순서](../../src-tauri/src/navigation.rs)"
@@ -2010,7 +2010,7 @@
         "MOVE-01",
         "APP-05"
       ],
-      "build": "dev · Android",
+      "build": "#110 · Android",
       "verified": "WP-013. 합성 화면의 중앙과 오른쪽 가장자리를 서로 다른 사유로 거절하고 같은 기록에서 유효한 바닥을 다시 선택했다.",
       "pending": "기기별 화면 여백과 선택 안내의 일치, 조작 패드 복귀",
       "evidence": "[위치 지정](../../src-tauri/gen/android/app/src/main/java/com/acrux/next/PositionPicker.kt) · [패드](../../src-tauri/gen/android/app/src/main/java/com/acrux/next/RouteDriver.kt)"
@@ -2022,7 +2022,7 @@
         "APP-02",
         "MOVE-01"
       ],
-      "build": "dev · PC UI",
+      "build": "#110 · PC UI",
       "verified": "WP-006·016. Tauri 응답을 대체한 검사에서 도착 대기·실패·성공과 Mac 권한 요청 후 여전히 미허용일 때의 설정 열기를 구분했다.",
       "pending": "실제 시스템 권한 창과 포커스 복원",
       "evidence": "[화면 테스트](../../frontend/desktop.test.cjs)"
