@@ -19,10 +19,32 @@ related: [feedback-alpha-107, verify-biome-sessions, D-004, alpha-guide, tasks]
 
 | 빌드 | 관련 기능 | 확인한 내용 | 남은 확인 | 근거 |
 | --- | --- | --- | --- | --- |
-| dev · Linux | APP-02, FISH-01, MOVE-01 | Rust 테스트 98개 통과. Mac 권한 네 조합, 스폰 대조와 기록 중단·복구, 방향·점프별 단계를 검사했다. | 실제 Mac에서 새 설치와 업데이트 후 권한 판정, Retina 클릭 | [권한 판정](../../src-tauri/src/mac_access.rs) · [기록](../../src-tauri/src/trail.rs) |
-| dev · 데스크톱 | APP-02, APP-05, MOVE-01 | TypeScript 빌드와 테스트 16개 통과. 권한이 없는 항목에만 요청 버튼을 표시했다. 포커스 복귀 시 상태만 읽고 게임 동작을 다시 실행하지 않았다. | macOS 설정 앱과 Finder 이동 및 게임 포커스 | [화면 테스트](../../frontend/desktop.test.cjs) |
-| dev · Android arm64 | APP-01, APP-02, MOVE-01 | Rust 대상 검사, Kotlin·Java 컴파일, 단위 테스트 11개 통과. 조이스틱 4방향의 800ms 경로, 이동 점프, 입력 취소 시 대기 중인 점프와 눌린 두 입력의 해제를 포함한다. | 기기별 접근성 재연결과 실제 캐릭터의 이동·점프, 조작 창에 가린 화면 | [제스처](../../src-tauri/gen/android/app/src/test/java/com/acrux/next/StickPathTest.kt) · [해제](../../src-tauri/gen/android/app/src/test/java/com/acrux/next/PilotCancelTest.java) |
-| dev · Chromium | APP-03, APP-05, APP-06, MOVE-01 | 임시로 Tauri 응답을 대체한 빌드에서 Mac 권한 창 350·500·780px, 모바일 이동 메뉴·안내 360px의 한국어·영어·일본어, 저장된 길과 없는 길을 검사했다. 가로 넘침은 0px였다. | 실제 WebKit과 Android WebView의 표시 배율, 시스템 설정 화면 | [PC](../../frontend/desktop.ts) · [모바일](../../frontend/main.ts) |
+| #109 · Linux | APP-02, FISH-01, MOVE-01 | Rust 테스트 98개 통과. Mac 권한 네 조합, 스폰 대조와 기록 중단·복구, 방향·점프별 단계를 검사했다. | 실제 Mac에서 새 설치와 업데이트 후 권한 판정, Retina 클릭 | [권한 판정](../../src-tauri/src/mac_access.rs) · [기록](../../src-tauri/src/trail.rs) |
+| #109 · 데스크톱 | APP-02, APP-05, MOVE-01 | TypeScript 빌드와 테스트 16개 통과. 권한이 없는 항목에만 요청 버튼을 표시했다. 포커스 복귀 시 상태만 읽고 게임 동작을 다시 실행하지 않았다. | macOS 설정 앱과 Finder 이동 및 게임 포커스 | [화면 테스트](../../frontend/desktop.test.cjs) |
+| #109 · Android arm64 | APP-01, APP-02, MOVE-01 | Rust 대상 검사, Kotlin·Java 컴파일, 단위 테스트 11개 통과. 조이스틱 4방향의 800ms 경로, 이동 점프, 입력 취소 시 대기 중인 점프와 눌린 두 입력의 해제를 포함한다. | 기기별 접근성 재연결과 실제 캐릭터의 이동·점프, 조작 창에 가린 화면 | [제스처](../../src-tauri/gen/android/app/src/test/java/com/acrux/next/StickPathTest.kt) · [해제](../../src-tauri/gen/android/app/src/test/java/com/acrux/next/PilotCancelTest.java) |
+| #109 · Chromium | APP-03, APP-05, APP-06, MOVE-01 | 임시로 Tauri 응답을 대체한 빌드에서 Mac 권한 창 350·500·780px, 모바일 이동 메뉴·안내 360px에서 저장된 길과 없는 길을 검사했다. 두 화면 모두 한국어·영어·일본어로 전환했다. 가로 넘침은 0px였다. | 실제 WebKit과 Android WebView의 표시 배율, 시스템 설정 화면 | [PC](../../frontend/desktop.ts) · [모바일](../../frontend/main.ts) |
+
+## 배포 검사
+
+[알파 #109](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-a71747dd0daa7900b99a528008b761c63d599e14) · [커밋 a71747d](https://github.com/XxErone2xX/Acrux-app/commit/a71747dd0daa7900b99a528008b761c63d599e14) · [빌드 작업 7개](https://github.com/XxErone2xX/Acrux-app/actions/runs/50456648655)와 [문서 검사](https://github.com/XxErone2xX/Acrux-app/actions/runs/50456648664)가 모두 통과했다.
+
+[알파 #109의 macOS 작업](https://github.com/XxErone2xX/Acrux-app/actions/runs/50456648655/job/155686598106)에서 Rust 테스트, 통합 앱 빌드, arm64와 x86_64 확인, Apple Silicon에서 앱 시작을 통과했다. Android의 [APK 빌드](https://github.com/XxErone2xX/Acrux-app/actions/runs/50456648655/job/155686598190)와 [Linux 패키지 검사](https://github.com/XxErone2xX/Acrux-app/actions/runs/50456648655/job/155686658671)도 통과했다. CI에서는 게임이 실행되는 상태의 권한 전환과 터치 전달을 확인하지 않는다.
+
+기존 모바일 번역 1,169행과 PC 번역 1,451행의 원문과 번역을 대조했다. 두 사전을 다시 생성한 뒤에도 기존 행이 빠지지 않았고, 같은 생성기를 한 번 더 실행해도 파일 내용은 동일했다.
+
+### 게시된 파일
+
+- 7개 파일을 내려받아 `SHA256SUMS`와 대조했다. 소스 묶음의 170개 파일이 해당 커밋의 배포 대상 파일과 일치했다. Windows EXE는 x64이고, 최신 배포 주소의 EXE와 APK는 각각 커밋별 파일과 바이트 단위로 동일했다.
+- Windows·Android·공용 데스크톱 표식은 모두 `109 a71747d…`였다. Windows·macOS·Linux 자동 업데이트 정보에 앱의 공개 키로 서명을 검증하고 압축 파일 및 내부 실행 파일의 크기 또는 해시를 대조했다. Mac ZIP에 Intel·Apple Silicon 코드와 권한 조회 명령이, DEB와 RPM에 `usr/bin/acrux`가 들어 있었다.
+- #108과 #109의 APK 서명이 유효하고 인증서와 패키지명 `com.acrux.next`가 같았다. 버전 코드는 `1000108`에서 `1000109`로 증가했고, 표시 이름은 `Acrux Mobile Alpha`로 바뀌었다. 선언된 권한은 동일했다. APK 안의 번역 파일 2개가 소스와 일치했고 길 기록과 터치에 쓰는 네이티브 함수 7개의 이름이 Android 코드와 라이브러리에 모두 들어 있었다. 실제 설치 승인은 기기에서 확인한다.
+
+### Arch Linux 업데이트
+
+Xvfb와 임시 사용자 폴더에서 #108 배포본을 실행했다. 언어는 한국어, 재설정 대기는 4.25초, 이동 후 여유는 0.5초로 설정했다. 두 지점이 있는 예제 스폰 경로와 구형 이동 기록을 함께 넣고 #108에서 저장한 PC 설정을 기준으로 삼았다.
+
+1. 원래 #108 실행 파일을 열자 앱이 공개 배포 주소에서 #109를 받아 실행했다. 창의 `#109` 표시와 새 프로세스를 확인했다.
+2. 업데이트 서버에 연결할 수 없도록 임시 프로필의 프록시를 설정한 뒤 같은 #108 실행 파일을 다시 열었다. 저장된 #109가 열렸고 실행 파일과 서명된 배포 정보는 공개본과 동일했다.
+3. 두 실행 모두 PC 설정 전체와 저장된 경로 데이터가 같았다. 구형 경로는 보존되며 다시 지정하기 전까지 실행할 수 없다. Windows·macOS의 실제 업데이트와 Android 기기의 설치는 이번 검사에 포함하지 않았다.
 
 ## 확인 절차
 

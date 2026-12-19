@@ -26,7 +26,7 @@
       "id": "current-now",
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "b8b423b0a61ee5e99f1840649bf1ad97425ac9e9190e425c85bef0a58fff8747",
+      "sha256": "48023e8c9b8f329e0c463dab9b50d578a241453baa09f564195a003311b28165",
       "status": "active",
       "requirement_refs": []
     },
@@ -281,7 +281,7 @@
       "id": "tasks",
       "path": "docs/tasks/README.md",
       "title": "후속 검증 작업",
-      "sha256": "e2ec5e075e415f55b54544fd5603ec1200a6980d46575b7e52f17414a8f6bf9f",
+      "sha256": "690902499801e16a35c2623b4589c1bdb2be740d786f04b3e8013c0ca085477b",
       "status": "active",
       "requirement_refs": [
         "API-01",
@@ -373,7 +373,7 @@
       "id": "verify-biome-sessions",
       "path": "docs/verification/biome-sessions.md",
       "title": "바이옴 알림과 서버 전환 검증",
-      "sha256": "c72b3696c0f74b5e28118d7a031b64660522a077ac90f5a456f6c211eae3591c",
+      "sha256": "c7d6acc247217502aa04528ef7b6d2882ec0a4b91e17181f919e8c61428e5f25",
       "status": "historical",
       "requirement_refs": [
         "BIO-01",
@@ -384,7 +384,7 @@
       "id": "verify-device-input",
       "path": "docs/verification/device-input.md",
       "title": "기기별 권한과 스폰 경로 입력 검증",
-      "sha256": "7efa13e4212485f91c13131a350ebfe3dbc195050e0a7168a5dbcce4a95df487",
+      "sha256": "3dadb87d3c329f0a89262492aff8079cabdfe43e7ecd2675ae15d7a5135c238a",
       "status": "historical",
       "requirement_refs": [
         "APP-01",
@@ -1793,24 +1793,24 @@
     },
     {
       "path": "docs/verification/biome-sessions.md",
-      "line": 22,
+      "line": 28,
       "requirements": [
         "BIO-01",
         "BIO-02"
       ],
-      "build": "dev · Linux",
+      "build": "#108 · Linux",
       "verified": "59초까지 보류, 60초에 시작 1건을 확인했다. 서버 이탈과 교체, 계정 변경, 감시 종료, 알림 껐다 켜기 이후 이전 멘션은 0건이었다.",
       "pending": "실제 로그에서 계정 확인과 서버 전환 순서",
       "evidence": "[상태와 회귀 검사](../../src-tauri/src/biome.rs)"
     },
     {
       "path": "docs/verification/biome-sessions.md",
-      "line": 23,
+      "line": 29,
       "requirements": [
         "BIO-01",
         "BIO-02"
       ],
-      "build": "dev · Android",
+      "build": "#108 · Android",
       "verified": "로그의 마지막 접속 경계와 그 뒤의 바이옴만 복원했다. 새 접속 이전의 기록과 복원 시각의 중복 이벤트를 걸렀다.",
       "pending": "실기기에서 장시간 감시와 무선 연결 복구 확인",
       "evidence": "[로그 경계 검사](../../src-tauri/gen/android/app/src/test/java/com/acrux/next/BiomeLogTest.kt)"
@@ -1823,7 +1823,7 @@
         "FISH-01",
         "MOVE-01"
       ],
-      "build": "dev · Linux",
+      "build": "#109 · Linux",
       "verified": "Rust 테스트 98개 통과. Mac 권한 네 조합, 스폰 대조와 기록 중단·복구, 방향·점프별 단계를 검사했다.",
       "pending": "실제 Mac에서 새 설치와 업데이트 후 권한 판정, Retina 클릭",
       "evidence": "[권한 판정](../../src-tauri/src/mac_access.rs) · [기록](../../src-tauri/src/trail.rs)"
@@ -1836,7 +1836,7 @@
         "APP-05",
         "MOVE-01"
       ],
-      "build": "dev · 데스크톱",
+      "build": "#109 · 데스크톱",
       "verified": "TypeScript 빌드와 테스트 16개 통과. 권한이 없는 항목에만 요청 버튼을 표시했다. 포커스 복귀 시 상태만 읽고 게임 동작을 다시 실행하지 않았다.",
       "pending": "macOS 설정 앱과 Finder 이동 및 게임 포커스",
       "evidence": "[화면 테스트](../../frontend/desktop.test.cjs)"
@@ -1849,7 +1849,7 @@
         "APP-02",
         "MOVE-01"
       ],
-      "build": "dev · Android arm64",
+      "build": "#109 · Android arm64",
       "verified": "Rust 대상 검사, Kotlin·Java 컴파일, 단위 테스트 11개 통과. 조이스틱 4방향의 800ms 경로, 이동 점프, 입력 취소 시 대기 중인 점프와 눌린 두 입력의 해제를 포함한다.",
       "pending": "기기별 접근성 재연결과 실제 캐릭터의 이동·점프, 조작 창에 가린 화면",
       "evidence": "[제스처](../../src-tauri/gen/android/app/src/test/java/com/acrux/next/StickPathTest.kt) · [해제](../../src-tauri/gen/android/app/src/test/java/com/acrux/next/PilotCancelTest.java)"
@@ -1863,8 +1863,8 @@
         "APP-06",
         "MOVE-01"
       ],
-      "build": "dev · Chromium",
-      "verified": "임시로 Tauri 응답을 대체한 빌드에서 Mac 권한 창 350·500·780px, 모바일 이동 메뉴·안내 360px의 한국어·영어·일본어, 저장된 길과 없는 길을 검사했다. 가로 넘침은 0px였다.",
+      "build": "#109 · Chromium",
+      "verified": "임시로 Tauri 응답을 대체한 빌드에서 Mac 권한 창 350·500·780px, 모바일 이동 메뉴·안내 360px에서 저장된 길과 없는 길을 검사했다. 두 화면 모두 한국어·영어·일본어로 전환했다. 가로 넘침은 0px였다.",
       "pending": "실제 WebKit과 Android WebView의 표시 배율, 시스템 설정 화면",
       "evidence": "[PC](../../frontend/desktop.ts) · [모바일](../../frontend/main.ts)"
     }
@@ -1922,7 +1922,7 @@
         "BIO-02"
       ],
       "id": "WP-005",
-      "status": "active",
+      "status": "complete",
       "depends_on": [],
       "entry": "안전 모드에서 이탈·서버 변경·재연결에 알림 끄기와 다시 켜기를 조합",
       "deliverable": "P0 · [바이옴 오발송](../verification/alpha-feedback-2026-12-19.md#바이옴-알림-재생)과 [복원 로그 검사](../verification/alpha-107-feedback.md#바이옴-알림과-재연결) · [수정 후 검증](../verification/biome-sessions.md)",
@@ -2067,10 +2067,10 @@
         "API-01"
       ],
       "id": "WP-015",
-      "status": "active",
+      "status": "complete",
       "depends_on": [],
       "entry": "설치 파일 선택과 빌드 번호 확인 과정 점검",
-      "deliverable": "P2 · 알파 설치·버전 확인 안내",
+      "deliverable": "[알파 설치와 버전 확인](../next.md#알파-설치-후-확인) · [빌드 검증](../verification/device-input.md)",
       "exit": "플랫폼별 파일, 정식 앱과 별도 설치, 기존 모드 호환 범위, macOS 권한, PC #103 이하의 수동 갱신과 빌드 확인 방법을 한 곳에서 찾을 수 있다. #107에서는 일반 설정 유지와 이전 경로 재지정을 구분한다."
     },
     {

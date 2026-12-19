@@ -84,16 +84,21 @@
         "docs/verification/alpha-107.md",
         "docs/tasks/README.md",
         "docs/verification/alpha-feedback-2026-12-19.md",
-        "docs/verification/alpha-107-feedback.md"
+        "docs/verification/alpha-107-feedback.md",
+        "docs/verification/biome-sessions.md",
+        "docs/verification/device-input.md"
       ],
       "tags": [
         "dev",
         "alpha"
       ],
-      "related": [],
+      "related": [
+        "verify-biome-sessions",
+        "verify-device-input"
+      ],
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "b8b423b0a61ee5e99f1840649bf1ad97425ac9e9190e425c85bef0a58fff8747",
+      "sha256": "48023e8c9b8f329e0c463dab9b50d578a241453baa09f564195a003311b28165",
       "outbound": [
         "D-001",
         "D-004",
@@ -104,7 +109,9 @@
         "spec-home",
         "tasks",
         "verify-alpha-104",
-        "verify-alpha-107"
+        "verify-alpha-107",
+        "verify-biome-sessions",
+        "verify-device-input"
       ],
       "inbound": [
         "alpha-guide",
@@ -685,7 +692,7 @@
       ],
       "path": "docs/tasks/README.md",
       "title": "후속 검증 작업",
-      "sha256": "e2ec5e075e415f55b54544fd5603ec1200a6980d46575b7e52f17414a8f6bf9f",
+      "sha256": "690902499801e16a35c2623b4589c1bdb2be740d786f04b3e8013c0ca085477b",
       "outbound": [
         "alpha-guide",
         "current-now",
@@ -891,13 +898,14 @@
       ],
       "path": "docs/verification/biome-sessions.md",
       "title": "바이옴 알림과 서버 전환 검증",
-      "sha256": "c72b3696c0f74b5e28118d7a031b64660522a077ac90f5a456f6c211eae3591c",
+      "sha256": "c7d6acc247217502aa04528ef7b6d2882ec0a4b91e17181f919e8c61428e5f25",
       "outbound": [
         "feedback-alpha-107",
         "spec-connections",
         "tasks"
       ],
       "inbound": [
+        "current-now",
         "spec-connections",
         "tasks",
         "verify-device-input"
@@ -941,7 +949,7 @@
       ],
       "path": "docs/verification/device-input.md",
       "title": "기기별 권한과 스폰 경로 입력 검증",
-      "sha256": "7efa13e4212485f91c13131a350ebfe3dbc195050e0a7168a5dbcce4a95df487",
+      "sha256": "3dadb87d3c329f0a89262492aff8079cabdfe43e7ecd2675ae15d7a5135c238a",
       "outbound": [
         "D-004",
         "alpha-guide",
@@ -951,6 +959,7 @@
       ],
       "inbound": [
         "D-004",
+        "current-now",
         "tasks"
       ]
     }

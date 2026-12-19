@@ -54,7 +54,7 @@
         "BIO-02"
       ],
       "id": "WP-005",
-      "status": "active",
+      "status": "complete",
       "depends_on": [],
       "entry": "안전 모드에서 이탈·서버 변경·재연결에 알림 끄기와 다시 켜기를 조합",
       "deliverable": "P0 · [바이옴 오발송](../verification/alpha-feedback-2026-12-19.md#바이옴-알림-재생)과 [복원 로그 검사](../verification/alpha-107-feedback.md#바이옴-알림과-재연결) · [수정 후 검증](../verification/biome-sessions.md)",
@@ -199,10 +199,10 @@
         "API-01"
       ],
       "id": "WP-015",
-      "status": "active",
+      "status": "complete",
       "depends_on": [],
       "entry": "설치 파일 선택과 빌드 번호 확인 과정 점검",
-      "deliverable": "P2 · 알파 설치·버전 확인 안내",
+      "deliverable": "[알파 설치와 버전 확인](../next.md#알파-설치-후-확인) · [빌드 검증](../verification/device-input.md)",
       "exit": "플랫폼별 파일, 정식 앱과 별도 설치, 기존 모드 호환 범위, macOS 권한, PC #103 이하의 수동 갱신과 빌드 확인 방법을 한 곳에서 찾을 수 있다. #107에서는 일반 설정 유지와 이전 경로 재지정을 구분한다."
     },
     {
