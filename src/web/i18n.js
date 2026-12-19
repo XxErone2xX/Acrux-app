@@ -12,6 +12,17 @@ const I18N = (() => {
 
   // ---------------------------------------------------------------- 사전: [한국어, English, 日本語]
   const E = [
+    ["스폰에서 바닥을 똑바로 내려다보고 방향과 줌을 유지하세요. 보이는 바닥은 이동 전에 클릭하세요. 캐릭터 주변과 화면 가장자리는 피하세요. 화면 밖이면 WASD와 Space로 걸어가세요. 멈춘 뒤 F6 또는 [도착]으로 저장하세요.","Look straight down at spawn. Keep the camera direction and zoom fixed. Click the destination before moving, away from the character and screen edges. For off-screen destinations, use WASD and Space. Stop and press F6 or [Arrived] to save.","スポーン地点で真下を向き、向きとズームを保ちます。移動前にキャラクター付近と画面端を避けて目的地の地面をクリックします。画面外なら WASD と Space で歩き、止まって F6 または [到着] で保存します。"],
+    ["캐릭터와 너무 가깝습니다. 목적지의 바닥을 선택하세요.","Too close to your character. Choose the ground at your destination.","キャラクターに近すぎます。目的地の地面を選んでください。"],
+    ["화면 가장자리는 선택할 수 없습니다. 직접 걸어가 도착을 누르세요.","Screen edges are excluded. Walk there and press Arrived.","画面端は選択できません。歩いてから [到着] を押してください。"],
+    ["이동이 확인되지 않았습니다. 목적지를 선택하거나 직접 걸어간 뒤 도착을 누르세요.","No movement detected. Choose a destination or walk there, then press Arrived.","移動を確認できません。目的地を選ぶか、歩いてから [到着] を押してください。"],
+    ["도착 확인 중 · 움직이지 말고 게임 화면을 유지하세요.","Checking arrival. Stand still and keep the game visible.","到着を確認しています。ゲーム画面を表示したまま動かずにお待ちください。"],
+    ["도착 확인 시간이 지났습니다. 게임에서 멈춘 뒤 F6을 다시 누르세요.","Arrival check timed out. Stand still in the game and press F6 again.","到着確認がタイムアウトしました。ゲーム内で立ち止まり、もう一度 F6 を押してください。"],
+    ["낚시 장소의 길을 먼저 기록하세요.","Record a route to the fishing spot first.","先に釣り場へのルートを記録してください。"],
+    ["물고기 판매 장소의 길을 먼저 기록하세요.","Record a route to the fish seller first.","先に魚の売り場へのルートを記録してください。"],
+    ["스폰 지형 대조 완료 · 첫 경유 지점을 찾는 중","Spawn matched. Looking for the first waypoint.","スポーン地点を確認しました。最初の経由地点を探しています。"],
+    ["지형을 다시 찾은 뒤 도착을 누르세요.","Wait for terrain tracking to resume before tapping Arrived.","地形を再検出してから [到着] を押してください。"],
+    ["어두운 영역을 피해 목적지의 바닥을 선택하세요","Choose the ground at your destination outside the shaded areas","暗い部分を避けて目的地の地面を選んでください"],
     ["오른쪽 알림 카드 자리를 넉넉히 드래그", "Drag generously over where notification cards appear on the right", "右側の通知カードの場所を広めにドラッグ"],
     ["스폰에서 카메라가 바닥을 똑바로 내려다보게 맞추세요. 방향과 줌은 그대로 유지하세요. 보이는 바닥은 이동 전에 클릭하세요. 화면 밖이면 WASD와 Space로 걸어가세요. F6 또는 [도착]으로 저장합니다.", "Look straight down at spawn and keep the direction and zoom fixed. Click visible ground before moving. For a point off screen, walk with WASD and Space. Save with F6 or [Arrived].", "スポーン地点でカメラを真下に向け、向きとズームを保ちます。見える床は移動前にクリックし、画面外なら WASD と Space で歩きます。F6 または [到着] で保存します。"],
     ["이동은 항상 스폰에서 시작합니다. 도감은 필요 없습니다. 지형을 확인할 수 없으면 이동을 멈춥니다.", "All routes start at spawn. No Collection menu is needed. Movement stops if terrain cannot be identified.", "移動は必ずスポーン地点から始まります。図鑑は不要です。地形を確認できない場合は移動を止めます。"],

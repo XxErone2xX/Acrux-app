@@ -56,7 +56,11 @@ function desktop(options = {}) {
       current.featureStatuses.mfish.running = current.macroRunning && config.mfish.enabled;
       return structuredClone(current);
     }
-    if (name === 'desktop_navigation' || name === 'desktop_cancel_pick' || name === 'desktop_record' || name === 'desktop_move_place' || name === 'desktop_arrive' || name === 'desktop_route_clear') return;
+    if (name === 'desktop_arrive') {
+      if (options.arrivalError) throw new Error(options.arrivalError);
+      return options.arrived ?? true;
+    }
+    if (name === 'desktop_navigation' || name === 'desktop_cancel_pick' || name === 'desktop_record' || name === 'desktop_move_place' || name === 'desktop_route_clear') return;
     throw new Error(`Unexpected command ${name}`);
   };
   const modules = {
@@ -290,13 +294,22 @@ test('poll returns real tile logs with the native cursor, including identical co
   assert.equal(page.stats.all.crafted,19);
 });
 
+test('arrival distinguishes a pending terrain check from a rejected save', async () => {
+  const waiting = await desktop({ arrived: false }).api('move_arrive', {});
+  assert.equal(waiting.saved, false);
+  assert.equal(waiting.pending, true);
+  const rejected = await desktop({ arrivalError: '길 기록을 저장하지 못했습니다.' }).api('move_arrive', {});
+  assert.match(rejected.error, /저장하지 못했습니다/);
+  assert.equal(rejected.saved, undefined);
+});
+
 test('spawn recording shows the active place and finishes without a timed waypoint', async () => {
   const app = desktop();
   Object.assign(app.current, { phase: 'recording', recording: { place: 2, elapsed: 3.5 } });
   const { move } = await app.api('poll', {});
   assert.equal(move.running, true);
   assert.equal(move.measuring.place, 2);
-  await app.api('move_arrive', {});
+  assert.equal((await app.api('move_arrive', {})).saved, true);
   assert.ok(app.calls.some(([name]) => name === 'desktop_arrive'));
   assert.ok(!app.calls.some(([name]) => name === 'desktop_waypoint'));
 });
@@ -344,6 +357,7 @@ test('Mac permission panel shows only missing grants and never retries game inpu
   app.elements.find(e => e.textContent === '허용 요청' && !e.hidden).emit('click');
   await flush();
   assert.equal(app.calls.filter(([cmd, a]) => cmd === 'desktop_mac_access' && a.action === 'capture').length, 1);
+  assert.equal(app.calls.filter(([cmd, a]) => cmd === 'desktop_mac_access' && a.action === 'screenSettings').length, 1);
   await app.api('game_view', {});
   assert.equal(dialogs().length, 1);
   access.capture = true;

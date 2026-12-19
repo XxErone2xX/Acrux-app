@@ -1265,7 +1265,7 @@ const tileMode = !!window.acruxDesktopApi;
 const routeOk = pl => tileMode
   ? pl?.route?.origin === 'spawn-tiles-v1' && Array.isArray(pl.route.marks) && pl.route.marks.length >= 2 && pl.route.marks.length <= 160
   : !!pl?.route?.ev?.length;
-const tileGuide = '스폰에서 카메라가 바닥을 똑바로 내려다보게 맞추세요. 방향과 줌은 그대로 유지하세요. 보이는 바닥은 이동 전에 클릭하세요. 화면 밖이면 WASD와 Space로 걸어가세요. F6 또는 [도착]으로 저장합니다.';
+const tileGuide = '스폰에서 바닥을 똑바로 내려다보고 방향과 줌을 유지하세요. 보이는 바닥은 이동 전에 클릭하세요. 캐릭터 주변과 화면 가장자리는 피하세요. 화면 밖이면 WASD와 Space로 걸어가세요. 멈춘 뒤 F6 또는 [도착]으로 저장하세요.';
 const craftPlaceOk = () => (move().places || []).some(pl => pl.feat === 'mcraft' && routeOk(pl));
 // 제작할 포션: 직접 입력한 이름 → 게임에서 찾을 이름 (서버 crafter.typed_name 과 같게: 띄어쓰기 정리 · 끝 숫자 1~5 → 로마 숫자)
 const ROMAN_NUM = { 1: 'I', 2: 'II', 3: 'III', 4: 'IV', 5: 'V' };
@@ -1797,7 +1797,7 @@ const MPOS_CUSTOM = {
     const fixed = MOVE_FIXED.includes(feat);              // 정해진 장소만 쓰는 기능 (장소를 만들거나 지우지 않음)
     const from = tileMode ? '스폰' : feat === 'mcraft' ? '반대쪽 기준 장소' : '기준 장소';
     el.innerHTML = `
-      ${meas ? `<div class="row move-measure"><span>길 기록 중<small>${tileMode ? tileGuide : "WASD · Space 로 걸어가고 도착하면 F6 또는 [도착] · 화면은 돌리지 마세요"}</small></span>
+      ${meas ? `<div class="row move-measure"><span>길 기록 중${tileMode ? `<small class="move-state">${esc(st.msg || '')}</small>` : ''}<small>${tileMode ? tileGuide : "WASD · Space 로 걸어가고 도착하면 F6 또는 [도착] · 화면은 돌리지 마세요"}</small></span>
         <span class="pos"><b data-move-timer>0.0초</b><button class="btn mini" type="button" data-move-arrive>도착</button>
         <button class="btn mini ghost" type="button" data-move-stop>취소</button></span></div>` : ''}
       <div class="row"><span>장소<small>${tileMode ? tileGuide : `[길 기록] → 매크로가 ${from}로 간 뒤, 직접 WASD · Space 로 걸어가서 도착하면 F6 · 그 입력을 그대로 다시 누름`}</small></span>
@@ -1815,7 +1815,11 @@ const MPOS_CUSTOM = {
           ${tileMode && pl.route ? `<button class="btn mini ghost" type="button" data-move-clear="${i}" ${busy ? 'disabled' : ''}>길 지우기</button>` : ''}
           ${pl.key ? '' : `<button class="btn mini ghost" type="button" data-move-del-place="${i}">장소 삭제</button>`}</span></div>
       </div>`).join('');
-    el.querySelector('[data-move-arrive]')?.addEventListener('click', () => api('move_arrive'));
+    el.querySelector('[data-move-arrive]')?.addEventListener('click', async () => {
+      const result = await api('move_arrive');
+      if (result?.error) toast(result.error);
+      else if (result?.pending) toast('도착 확인 중 · 움직이지 말고 게임 화면을 유지하세요.');
+    });
     el.querySelector('[data-move-stop]')?.addEventListener('click', () => api('move_stop'));
     el.querySelector('[data-move-add-place]')?.addEventListener('click', () => editMovePlace('add', feat));
     el.querySelectorAll('[data-move-name]').forEach(i => i.addEventListener('change', () =>
@@ -1860,6 +1864,7 @@ async function editMovePlace(action, feat, place, name) {
 async function updateMove(st) {
   const was = !!(lastMove && lastMove.running), now = !!(st && st.running);
   const measChanged = !!(lastMove && lastMove.measuring) !== !!(st && st.measuring);
+  if (tileMode && was && !now && st?.msg) toast(st.msg);
   lastMove = st;
   const refresh = st?.routes_version != null ? st.routes_version !== routesVersion : was && !now;
   if (refresh) loadMovePlaces(await api('move_get', {}, 15000));

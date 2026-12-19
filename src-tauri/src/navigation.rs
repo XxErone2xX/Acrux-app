@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, VecDeque};
 
 use crate::trail::{Decision, Follower, Recording, Spawn, TileRoute};
 
+const ARRIVAL_TIMEOUT: &str = "도착 확인 시간이 지났습니다. 게임에서 멈춘 뒤 F6을 다시 누르세요.";
 const RESET: [&str; 3] = ["menu_btn", "reset_btn", "reset_confirm"];
 pub const SELL: [&str; 6] = [
     "dialog_pos",
@@ -262,7 +263,31 @@ impl Navigation {
         } else {
             self.path(place)
         };
-        self.follow(route, steps)
+        if route.is_none() {
+            return Err(match place {
+                Place::Fish => "낚시 장소의 길을 먼저 기록하세요.",
+                Place::Sell => "물고기 판매 장소의 길을 먼저 기록하세요.",
+            });
+        }
+        self.follow(route, steps)?;
+        if matches!(place, Place::Sell) {
+            self.seller_view(steps);
+        }
+        Ok(())
+    }
+
+    // Leave top-down only after confirmed arrival. The return route
+    // re-establishes the recording angle at spawn.
+    fn seller_view(&self, steps: &mut VecDeque<Step>) {
+        if let Some(desktop) = self.desktop.as_ref().filter(|d| d.tilt_px > 0) {
+            steps.push_back(Step::Input(
+                Motion::Tilt {
+                    pixels: -desktop.tilt_px.min(160),
+                    ms: 0,
+                },
+                0.35,
+            ));
+        }
     }
 
     pub fn desktop_move_place(&self, index: usize, now: f64) -> Result<Job, &'static str> {
@@ -273,6 +298,9 @@ impl Navigation {
             .ok_or("이동할 장소를 찾을 수 없습니다.")?;
         let mut job = Job::new(Task::Navigate, now, false);
         self.follow(place.route.as_ref(), &mut job.steps)?;
+        if place.key == "sell_spot" {
+            self.seller_view(&mut job.steps);
+        }
         Ok(job)
     }
 
@@ -553,6 +581,8 @@ pub struct Job {
     sale_draft: Option<BTreeMap<String, Point>>,
     resume: bool,
     desktop_record: Option<usize>,
+    arrival_until: Option<f64>,
+    record_error: Option<&'static str>,
     recording: Option<Recording>,
     pub control_areas: Vec<Rect>,
     test_step: Option<&'static str>,
@@ -579,6 +609,8 @@ impl Job {
             sale_draft: None,
             resume,
             desktop_record: None,
+            arrival_until: None,
+            record_error: None,
             recording: None,
             control_areas: vec![],
             test_step: None,
@@ -595,6 +627,12 @@ impl Job {
     pub fn message(&self) -> &'static str {
         if let Some(step) = self.test_step {
             return step;
+        }
+        if self.arrival_pending() {
+            return "도착 확인 중 · 움직이지 말고 게임 화면을 유지하세요.";
+        }
+        if let Some(error) = self.record_error {
+            return error;
         }
         if self.picking {
             return "스폰에서 보이는 바닥을 선택하세요.";
@@ -640,11 +678,11 @@ impl Job {
 
     pub fn record_desktop(&mut self, keys: &[u16], left: bool, point: Point, now: f64) {
         if let Some(rec) = self.recording.as_mut() {
-            if left && !self.left && valid_point(&point) && keys.is_empty() {
-                rec.target = Some(point);
-            }
-            if !keys.is_empty() {
-                rec.target = None;
+            let select = left && !self.left && valid_point(&point);
+            if select || !keys.is_empty() {
+                rec.target = keys.is_empty().then_some(point);
+                self.arrival_until = None;
+                self.record_error = None;
             }
             let space = keys.contains(&0x20);
             if space && !self.space {
@@ -654,18 +692,43 @@ impl Job {
             self.left = left;
         }
     }
+    pub fn arrival_failed(&mut self, reason: &'static str) {
+        self.arrival_until = None;
+        self.record_error = Some(reason);
+    }
+
+    pub fn arrival_pending(&self) -> bool {
+        self.arrival_until.is_some()
+    }
+
+    pub fn expire_arrival(&mut self, now: f64) -> bool {
+        if self.arrival_until.is_some_and(|end| now >= end) {
+            self.arrival_failed(ARRIVAL_TIMEOUT);
+            return true;
+        }
+        false
+    }
+
     pub fn finish_desktop_record(
-        &self,
+        &mut self,
         now: f64,
     ) -> Result<Option<(usize, serde_json::Value)>, &'static str> {
         if !self.desktop_recording() {
+            return Err("스폰에서 경로를 기록하는 중에 눌러 주세요.");
+        }
+        if self.expire_arrival(now) {
+            return Err(ARRIVAL_TIMEOUT);
+        }
+        self.record_error = None;
+        let recording = self.recording.as_ref().ok_or("스폰 타일이 없습니다.")?;
+        if !recording.has_recent_view(now) {
+            // Focus can leave the game while clicking Arrived. Never commit
+            // a stale last position or extend the deadline on each poll.
+            self.arrival_until.get_or_insert(now + 3.);
             return Ok(None);
         }
-        let path = self
-            .recording
-            .as_ref()
-            .ok_or("스폰 타일이 없습니다.")?
-            .finish(now)?;
+        self.arrival_until = None;
+        let path = recording.finish(now)?;
         Ok(Some((
             self.desktop_record.unwrap(),
             serde_json::to_value(path).map_err(|_| "길을 저장할 수 없습니다.")?,
@@ -891,6 +954,10 @@ impl Job {
                         return Tick::Wait;
                     }
                     Ok(Decision::Wait) => {
+                        if index == 0 && path.progress().0 > 0 {
+                            self.tile_log =
+                                Some("스폰 지형 대조 완료 · 첫 경유 지점을 찾는 중".into());
+                        }
                         self.ready_at = now + 0.10;
                         Tick::Wait
                     }
@@ -1553,6 +1620,165 @@ mod tests {
         let opened = Frame::new(&pixels, 100, 100, 400, 4, false).unwrap();
         assert!(confirmed(&opened, point, 0.0));
         assert!(!confirmed(&opened, point, opened.sale_color(point, true)));
+    }
+
+    fn recording_at_spawn() -> Job {
+        use crate::trail::tests::{frame, terrain};
+        let bytes = terrain(0);
+        let mut job = Job::new(Task::RecordPlace, 0., false);
+        job.desktop_record = Some(1);
+        job.steps.push_back(Step::Register);
+        for t in [0., 0.2] {
+            assert!(matches!(job.tick(t, &frame(&bytes)), Tick::Wait));
+        }
+        assert!(job.desktop_recording());
+        job
+    }
+
+    #[test]
+    fn delayed_arrival_rechecks_terrain_and_expires_without_late_writes() {
+        use crate::trail::tests::{frame, terrain};
+        let mut job = recording_at_spawn();
+        job.tick(0.4, &frame(&terrain(6)));
+        assert!(job.finish_desktop_record(1.11).unwrap().is_none());
+        assert!(job.arrival_pending());
+        job.tick(1.2, &frame(&vec![0; 1024 * 768 * 4]));
+        assert!(job.finish_desktop_record(1.21).unwrap().is_none());
+        job.tick(1.4, &frame(&terrain(6)));
+        let (i, route) = job.finish_desktop_record(1.41).unwrap().unwrap();
+        assert_eq!(i, 1);
+        assert!(TileRoute::available(&route));
+        assert!(!job.arrival_pending());
+
+        assert!(job.finish_desktop_record(3.).unwrap().is_none());
+        assert!(job.finish_desktop_record(5.9).unwrap().is_none());
+        job.tick(6.1, &frame(&terrain(6)));
+        assert!(job.finish_desktop_record(6.1).is_err());
+        assert!(!job.arrival_pending());
+        assert!(job.desktop_recording());
+        assert!(job.finish_desktop_record(7.).unwrap().is_none());
+        job.record_desktop(&[0x57], false, Point(0., 0.), 7.2);
+        assert!(!job.arrival_pending());
+    }
+
+    #[test]
+    fn desktop_arrival_preserves_other_places_and_recovers_after_save_failure() {
+        use crate::trail::tests::{frame, terrain};
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("profile.json");
+        let original = crate::trail::fixture();
+        let mut state = crate::Runtime {
+            macro_settings: serde_json::json!({"move":{"places":[
+                {"key":"fish_spot","route":original},{"key":"sell_spot","route":null}
+            ]}}),
+            job: Some(recording_at_spawn()),
+            ..Default::default()
+        };
+        let previous = state.macro_settings.clone();
+        let observe = |state: &mut crate::Runtime, bytes: &[u8]| {
+            let job = state.job.as_mut().unwrap();
+            job.ready_at = 0.;
+            state.frame(&frame(bytes));
+        };
+        let spawn = terrain(0);
+        observe(&mut state, &spawn);
+        assert!(state.save_arrival().is_err());
+        assert!(state.job.is_some());
+        state.record_desktop_sample(&[], true, Point(0.59375, 0.5), crate::now());
+        // No settings store. Exercise the rollback and keep the recording.
+        observe(&mut state, &spawn);
+        assert!(state.save_arrival().is_err());
+        assert!(state.settings_error.is_some());
+        assert_eq!(state.routes_version, 0);
+        assert_eq!(state.macro_settings, previous);
+        assert!(state.job.is_some());
+        state.settings = Some(path.clone());
+        observe(&mut state, &vec![0; spawn.len()]);
+        assert!(!state.save_arrival().unwrap());
+        assert!(!path.exists());
+        observe(&mut state, &spawn);
+        assert_eq!(state.routes_version, 1);
+        assert!(state.settings_error.is_none());
+        assert!(state.job.is_none());
+        assert!(!state.arrive_desktop());
+        let profile: crate::Profile =
+            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        let places = &profile.macro_settings["move"]["places"];
+        assert_eq!(places[0]["route"], original);
+        assert!(TileRoute::available(&places[1]["route"]));
+        assert!(Navigation::from_saved(&profile.macro_settings)
+            .unwrap()
+            .desktop_move_place(1, 0.)
+            .is_ok());
+    }
+
+    #[test]
+    fn desktop_sale_requires_both_routes_and_leaves_top_view_only_at_the_seller() {
+        for (fish, sell) in [(true, false), (false, true), (true, true)] {
+            let route = crate::trail::fixture();
+            let mut nav = Navigation::from_saved(&serde_json::json!({"move":{"places":[
+                {"key":"fish_spot","route":fish.then_some(&route)},
+                {"key":"sell_spot","route":sell.then_some(&route)}
+            ]}}))
+            .unwrap();
+            for key in SELL {
+                nav.set_point(key, Point(0.5, 0.5)).unwrap();
+            }
+            let job = nav.job(Task::Sell, 0., false);
+            if !fish || !sell {
+                let err = job.err().unwrap();
+                assert!(err.contains(if fish {
+                    "판매 장소"
+                } else {
+                    "낚시 장소"
+                }));
+                continue;
+            }
+            let job = job.unwrap();
+            let direct = nav.desktop_move_place(1, 0.).unwrap();
+            assert!(matches!(
+                direct.steps.back(),
+                Some(Step::Input(
+                    Motion::Tilt {
+                        pixels: -160,
+                        ms: 0
+                    },
+                    _
+                ))
+            ));
+            assert!(!job
+                .sale
+                .as_ref()
+                .unwrap()
+                .back
+                .iter()
+                .any(|step| matches!(step,Step::Input(Motion::Tilt{pixels,..},_) if *pixels < 0)));
+            let adjust = job
+                .steps
+                .iter()
+                .position(|s| {
+                    matches!(
+                        s,
+                        Step::Input(
+                            Motion::Tilt {
+                                pixels: -160,
+                                ms: 0
+                            },
+                            _
+                        )
+                    )
+                })
+                .unwrap();
+            assert!(matches!(job.steps[adjust - 2], Step::Follow(..)));
+            assert!(matches!(
+                job.steps[adjust + 1],
+                Step::Input(Motion::Keys(&[0x45], _), _)
+            ));
+            assert!(matches!(
+                job.steps[adjust + 2],
+                Step::Check(Check::Dialog(0))
+            ));
+        }
     }
 
     #[test]

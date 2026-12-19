@@ -414,8 +414,16 @@ function showMacAccess() {
   async function check(action: string) {
     const token = ++revision;
     try {
-      const access = await invoke<MacAccess>("desktop_mac_access", { action });
+      let access = await invoke<MacAccess>("desktop_mac_access", { action });
       if (token !== revision || !dialog.open) return;
+      // macOS may silently decline a repeated request. Only a direct click
+      // may open Settings. Status checks on focus must stay read-only.
+      if ((action === "capture" || action === "input") && !access[action]) {
+        access = await invoke<MacAccess>("desktop_mac_access", {
+          action: action === "capture" ? "screenSettings" : "inputSettings",
+        });
+        if (token !== revision || !dialog.open) return;
+      }
       capture(access);
       input(access);
       message.textContent = access.capture && access.input
@@ -645,9 +653,10 @@ async function request(name: string, payload: Bag) {
       if (r.routes_version >= routeVersion) { routeVersion = r.routes_version; config.move = r.move; }
       return r;
     }
-    case "move_arrive":
-      await invoke("desktop_arrive");
-      return { ok: true };
+    case "move_arrive": {
+      const saved = await invoke<boolean>("desktop_arrive");
+      return { saved, pending: !saved };
+    }
     case "move_stop":
       cancelFrame?.();
       await invoke("desktop_cancel_pick");

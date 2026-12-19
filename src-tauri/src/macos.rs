@@ -344,14 +344,15 @@ impl Input {
                 Motion::Tilt { pixels, ms } => {
                     let w = self.window;
                     let (x, y) = (w.x + w.w / 2., w.y + w.h / 2.);
-                    if pixels > 0 {
+                    if pixels != 0 {
                         if !unsafe { acrux_mouse(w.pid, 5, x, y) }
                             || !self.wait(25)
                             || !unsafe { acrux_mouse(w.pid, 2, x, y) }
                         {
                             return false;
                         }
-                        let end = y + (pixels as f64).min(w.h / 2. - 1.);
+                        let limit = (w.h / 2. - 1.).max(0.);
+                        let end = y + (pixels as f64).clamp(-limit, limit);
                         let moved = self.wait(20) && unsafe { acrux_mouse(w.pid, 4, x, end) };
                         unsafe { acrux_mouse(w.pid, 3, x, end) };
                         if !moved {

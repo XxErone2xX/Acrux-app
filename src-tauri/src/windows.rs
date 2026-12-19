@@ -685,16 +685,16 @@ fn tilt(
         return false;
     }
     let zoom = ms > 0 && key_input(0x4f, false);
-    let mut dragging = pixels > 0 && mouse(MOUSEEVENTF_RIGHTDOWN, 0);
-    let mut ok = (ms == 0 || zoom) && (pixels <= 0 || dragging);
+    let mut dragging = pixels != 0 && mouse(MOUSEEVENTF_RIGHTDOWN, 0);
+    let mut ok = (ms == 0 || zoom) && (pixels == 0 || dragging);
     let start = Instant::now();
     let duration = Duration::from_millis(ms.into());
     let mut next_key = start + Duration::from_millis(33);
     let mut moved = 0;
     while ok && (start.elapsed() < duration || dragging) && keep_input(hwnd, generation) {
         if dragging {
-            if moved < pixels {
-                let step = (pixels - moved).min(20);
+            if moved != pixels {
+                let step = (pixels - moved).clamp(-20, 20);
                 ok &= mouse(MOUSEEVENTF_MOVE, step);
                 moved += step;
             } else {

@@ -12,6 +12,9 @@ const RADIUS: i32 = 19;
 const PAUSE_AFTER: f64 = 0.7;
 const RECOVER_FOR: f64 = 12.;
 const SEARCH: i32 = 12;
+// One camera-relative unit is 1/48 of the capture height. Keep the same
+// limit for registration and playback, including the first movement.
+const SPAWN_DRIFT: i32 = 4;
 const LOST: &str = "스폰 또는 목적지 주변 지형을 확인할 수 없습니다. 탑뷰와 줌을 확인하세요.";
 const STUCK: &str = "이동 가능한 타일을 확인하지 못해 멈췄습니다. 경로와 장애물을 확인하세요.";
 const MISSING: &str = "스폰에서 출발하는 타일 경로를 새로 지정하세요.";
@@ -378,24 +381,36 @@ impl Landmark {
     // rotation, occlusion or repeated pattern makes the fit ambiguous, wait.
     fn locate(&self, view: &View, (cx, cy): Offset) -> Option<Offset> {
         let mut candidates = Vec::new();
+        let mut deltas = Vec::with_capacity(self.samples.len());
         for y in cy - SEARCH..=cy + SEARCH {
             for x in cx - SEARCH..=cx + SEARCH {
-                let mut error = 0;
-                let mut visible = 0;
+                deltas.clear();
+                let mut total = 0;
                 for &Sample(a, b, c) in &self.samples {
                     let p = (a as i32 + x, b as i32 + y);
                     if !view.interior(p) || p.0.abs().max(p.1.abs()) <= 3 {
                         continue;
                     }
                     if let Some(current) = view.sample(p) {
-                        visible += 1;
-                        error += distance(current, c).min(140) as i32;
+                        let delta: [i32; 3] =
+                            std::array::from_fn(|i| current[i] as i32 - c[i] as i32);
+                        total += delta.iter().sum::<i32>().clamp(-96, 96);
+                        deltas.push(delta);
                     }
                 }
+                let visible = deltas.len() as i32;
                 if visible * 2 < self.samples.len() as i32 {
                     continue;
                 }
+                // Compensate only a common change in light, never a separate
+                // offset per pixel or channel. Preserve colour and contrast.
+                let light = total / (3 * visible);
+                let error: i32 = deltas
+                    .iter()
+                    .map(|d| d.iter().map(|v| (v - light).abs()).sum::<i32>().min(140))
+                    .sum();
                 let score = error / visible
+                    + light.abs() / 3
                     + (self.samples.len() as i32 - visible) * 12 / self.samples.len() as i32;
                 candidates.push((score, (x, y)));
             }
@@ -423,7 +438,7 @@ impl Spawn {
     pub fn matches(&self, rec: &Recording) -> bool {
         self.0
             .locate(&rec.origin, (0, 0))
-            .is_some_and(|(x, y)| x.abs().max(y.abs()) <= 3)
+            .is_some_and(|(x, y)| x.abs().max(y.abs()) <= SPAWN_DRIFT)
     }
 }
 
@@ -486,6 +501,10 @@ impl Recording {
             jumps: vec![],
         })
     }
+    pub fn has_recent_view(&self, now: f64) -> bool {
+        self.missing_since.is_none() && !self.paused(now)
+    }
+
     pub fn paused(&self, now: f64) -> bool {
         now - self.last_seen > PAUSE_AFTER
     }
@@ -508,9 +527,32 @@ impl Recording {
         if !self.at_spawn() {
             return Err("이미 이동했습니다. 목적지까지 걸어간 뒤 [도착]을 누르세요.");
         }
+        // Validate before closing the Android record pad. A rejected tap
+        // must leave the user free to choose another tile or walk there.
+        self.selected_goal(p)?;
         self.target = Some(p);
         Ok(())
     }
+
+    fn selected_goal(&self, p: Point) -> Result<Landmark, &'static str> {
+        let (at, residual) = self.origin.relative(p);
+        if at.0.abs().max(at.1.abs()) < 2 {
+            return Err("캐릭터와 너무 가깝습니다. 목적지의 바닥을 선택하세요.");
+        }
+        if !self.origin.interior(at) {
+            return Err("화면 가장자리는 선택할 수 없습니다. 직접 걸어가 도착을 누르세요.");
+        }
+        if self.origin.next(at, residual, &[], false).is_none() {
+            return Err("화면 안에서 걸어서 닿을 수 있는 바닥 타일을 선택하세요.");
+        }
+        let mut goal = self.origin.landmark(at).ok_or(LOST)?;
+        goal.residual = residual;
+        if goal.locate(&self.origin, at) != Some(at) {
+            return Err(LOST);
+        }
+        Ok(goal)
+    }
+
     pub fn agrees(&self, other: &Self) -> bool {
         self.marks[0]
             .1
@@ -553,28 +595,18 @@ impl Recording {
     }
 
     pub fn finish(&self, now: f64) -> Result<TileRoute, &'static str> {
-        if self.missing_since.is_some() || self.paused(now) {
+        if !self.has_recent_view(now) {
             return Err(LOST);
         }
         let mut marks = self.marks.clone();
         if let Some(p) = self.target.filter(|_| self.at_spawn()) {
-            let (at, residual) = self.origin.relative(p);
-            let dist = at.0.abs().max(at.1.abs());
-            if dist < 2 || self.origin.next(at, residual, &[], false).is_none() {
-                return Err("화면 안에서 걸어서 닿을 수 있는 바닥 타일을 선택하세요.");
-            }
-            let mut goal = self.origin.landmark(at).ok_or(LOST)?;
-            goal.residual = residual;
-            if goal.locate(&self.origin, at) != Some(at) {
-                return Err(LOST);
-            }
-            marks.push((now, goal));
+            marks.push((now, self.selected_goal(p)?));
         } else {
             if let Some(last) = self.current.clone() {
                 marks.push(last);
             }
             if marks.len() < 2 {
-                return Err(MISSING);
+                return Err("이동이 확인되지 않았습니다. 목적지를 선택하거나 직접 걸어간 뒤 도착을 누르세요.");
             }
         }
         let mut previous = marks[0].0;
@@ -656,7 +688,7 @@ impl Follower {
         self.valid_at = Some(now);
         self.hint = Some(offset);
         let distance = offset.0.abs().max(offset.1.abs());
-        if self.index == 0 && distance > 3 {
+        if self.index == 0 && distance > SPAWN_DRIFT {
             return Err("스폰 지형이 다릅니다. 카메라와 스폰 위치를 확인하세요.");
         }
         if distance <= 1
@@ -945,6 +977,56 @@ pub(crate) mod tests {
         assert!(json.get("ev").is_none() && json.get("len").is_none());
         assert!(rec.finish(2.5).is_err());
     }
+    #[test]
+    fn lighting_changes_preserve_position_but_a_different_spawn_is_rejected() {
+        let start = terrain(0);
+        let route = nearby(&frame(&start));
+        let reference = route.spawn_reference().unwrap();
+        for shift in [0, 3, 4, 7] {
+            let mut bytes = terrain(shift);
+            for pixel in bytes.chunks_exact_mut(4) {
+                for channel in &mut pixel[..3] {
+                    *channel -= 20;
+                }
+            }
+            let dark = frame(&bytes);
+            let rec = Recording::begin(&dark, 0., &[]).unwrap();
+            assert_eq!(reference.matches(&rec), shift <= 4);
+            let mut follower = Follower::new(route.clone()).unwrap();
+            if shift > 4 {
+                assert!(follower.observe(&dark, 0.).is_err());
+                continue;
+            }
+            for t in [0., 0.2] {
+                assert!(matches!(follower.observe(&dark, t), Ok(Decision::Wait)));
+            }
+            assert!(matches!(
+                follower.observe(&dark, 0.4),
+                Ok(Decision::Move(_))
+            ));
+            let mut walk = Recording::begin(&frame(&start), 0., &[]).unwrap();
+            walk.sample(&dark, 0.9, &[]).unwrap();
+            assert!(walk.has_recent_view(0.91));
+        }
+    }
+
+    #[test]
+    fn choosing_an_edge_or_the_avatar_does_not_end_the_walk() {
+        let bytes = terrain(0);
+        let mut rec = Recording::begin(&frame(&bytes), 0., &[]).unwrap();
+        assert!(rec
+            .select_spawn_tile(Point(0.5, 0.5))
+            .unwrap_err()
+            .contains("캐릭터"));
+        assert!(rec
+            .select_spawn_tile(Point(0.95, 0.5))
+            .unwrap_err()
+            .contains("가장자리"));
+        assert!(rec.target.is_none());
+        rec.select_spawn_tile(Point(0.59375, 0.5)).unwrap();
+        assert_eq!(rec.finish(0.3).unwrap().len(), 2);
+    }
+
     #[test]
     fn edge_cells_keep_their_native_bounds() {
         let (width, height) = (861, 479);

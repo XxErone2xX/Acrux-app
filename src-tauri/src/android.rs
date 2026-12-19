@@ -486,14 +486,9 @@ extern "system" fn Java_com_acrux_next_Native_finishRoute(
         }
         let job = state.job.as_ref().ok_or("길 기록 중이 아닙니다.")?;
         let place = job.action.record().ok_or("길 기록 중이 아닙니다.")?;
-        let path = match job.finish_mobile(crate::now()) {
-            Ok(path) => path,
-            Err(reason) => {
-                state.stop(reason);
-                state.record();
-                return Err(reason.into());
-            }
-        };
+        let path = job.finish_mobile(crate::now()).inspect_err(|reason| {
+            state.push_log((*reason).into());
+        })?;
         state.edit_navigation(|nav| {
             nav.set_path(place, Some(path));
             Ok(())

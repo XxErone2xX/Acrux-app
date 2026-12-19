@@ -469,7 +469,7 @@ class Overlay(private val service: TapService) {
         }
         view.visibility = View.GONE
         try {
-            picker = PositionPicker(service, t(label) + " — " + t("화면을 끌어서 포인터를 옮기세요"), at) { point ->
+            picker = PositionPicker(service, t(label) + " — " + t("화면을 끌어서 포인터를 옮기세요"), at, tileGoal) { point ->
                 if (tileGoal) service.routes.pickingGoal(false)
                 picker = null
                 view.visibility = View.VISIBLE
@@ -494,7 +494,7 @@ class Overlay(private val service: TapService) {
         try { service.routes.beginRecord() }
         catch (error: RuntimeException) { feedback(error.message); Native.control(0); return }
         pad.addView(button("목적지 타일", ACCENT) {
-            pick("tile_goal", "화면에 보이는 바닥 타일을 선택하세요") { service.routes.arrive() }
+            pick("tile_goal", "어두운 영역을 피해 목적지의 바닥을 선택하세요") { service.routes.arrive() }
         }, rowParams(6))
         pad.addView(button("도착", ACCENT) { service.routes.arrive() }, rowParams(6))
         view.addView(pad, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })

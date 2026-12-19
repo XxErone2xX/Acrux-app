@@ -508,6 +508,10 @@ impl Runtime {
         }
         if let Some(job) = self.job.as_mut() {
             let tick = job.tick(now(), frame);
+            if matches!(tick, Tick::Wait) && job.arrival_pending() {
+                let _ = self.save_arrival();
+                return None;
+            }
             return self.navigation_tick(tick);
         }
         if self.coordinator.has_job() && self.coordinator.is_ready() {
@@ -1089,6 +1093,13 @@ impl Runtime {
             self.generation = self.generation.wrapping_add(1);
             self.macro_updates();
         }
+        if self
+            .job
+            .as_mut()
+            .is_some_and(|job| job.expire_arrival(now()))
+        {
+            self.record();
+        }
         if let Some(job) = self.job.as_ref() {
             if job.desktop_recording()
                 && job.recording_at.is_some_and(|start| now() - start < 300.0)
@@ -1206,39 +1217,49 @@ impl Runtime {
     }
 
     fn arrive_desktop(&mut self) -> bool {
-        if let Some(job) = self.job.as_mut() {
-            match job.finish_desktop_record(now()) {
-                Ok(Some((index, route))) => {
-                    let mut config = self.macro_config();
-                    let Some(place) = config["move"]["places"]
-                        .as_array_mut()
-                        .and_then(|places| places.get_mut(index))
-                    else {
-                        self.stop("길을 저장할 장소가 없습니다.");
-                        return true;
-                    };
-                    place["route"] = route;
-                    let previous = std::mem::replace(&mut self.macro_settings, config);
-                    if let Err(error) = self.save(self.fishing.tuning) {
-                        self.macro_settings = previous;
-                        self.settings_error = Some(error);
-                        self.stop("길 기록을 저장하지 못했습니다.");
-                    } else {
-                        self.routes_version += 1;
-                        self.stop("스폰 타일 경로를 저장했습니다.");
-                    }
-                    self.record();
-                    return true;
-                }
-                Err(error) => {
-                    self.stop(error);
-                    self.record();
-                    return true;
-                }
-                Ok(None) => {}
+        if !self.job.as_ref().is_some_and(Job::desktop_recording) {
+            return false;
+        }
+        let _ = self.save_arrival();
+        true
+    }
+
+    // True means the selected place was actually written. False keeps the
+    // request alive until a fresh frame arrives or its deadline expires.
+    fn save_arrival(&mut self) -> Result<bool, &'static str> {
+        let job = self
+            .job
+            .as_mut()
+            .filter(|j| j.desktop_recording())
+            .ok_or("스폰에서 경로를 기록하는 중에 눌러 주세요.")?;
+        let result = job.finish_desktop_record(now()).and_then(|record| {
+            let Some((index, route)) = record else {
+                return Ok(false);
+            };
+            let mut config = self.macro_config();
+            let place = config["move"]["places"]
+                .as_array_mut()
+                .and_then(|places| places.get_mut(index))
+                .ok_or("길을 저장할 장소가 없습니다.")?;
+            place["route"] = route;
+            let previous = std::mem::replace(&mut self.macro_settings, config);
+            if let Err(error) = self.save(self.fishing.tuning) {
+                self.macro_settings = previous;
+                self.settings_error = Some(error);
+                return Err("길 기록을 저장하지 못했습니다.");
+            }
+            self.settings_error = None;
+            self.routes_version += 1;
+            self.stop("스폰 타일 경로를 저장했습니다.");
+            Ok(true)
+        });
+        if let Err(error) = result {
+            if let Some(job) = self.job.as_mut() {
+                job.arrival_failed(error);
             }
         }
-        false
+        self.record();
+        result
     }
 
     fn task(&mut self, task: Task) -> Result<(), &'static str> {
@@ -1976,12 +1997,27 @@ fn desktop_task(task: Task) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn desktop_arrive() -> Result<(), String> {
-    if runtime().arrive_desktop() {
-        Ok(())
-    } else {
-        Err("스폰에서 경로를 기록하는 중에 눌러 주세요.".into())
+fn desktop_arrive() -> Result<bool, String> {
+    let mut state = runtime();
+    if state.save_arrival()? {
+        return Ok(true);
     }
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
+    {
+        let generation = state.generation;
+        drop(state);
+        if let Err(error) = desktop::focus_game() {
+            let mut state = runtime();
+            if state.generation == generation {
+                if let Some(job) = state.job.as_mut().filter(|j| j.arrival_pending()) {
+                    job.arrival_failed("게임 창에 연결하지 못했습니다.");
+                    state.record();
+                }
+            }
+            return Err(error);
+        }
+    }
+    Ok(false)
 }
 
 #[tauri::command]

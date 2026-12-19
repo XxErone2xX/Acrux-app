@@ -83,7 +83,22 @@ class RouteDriver(private val service: TapService) {
         recorder = Thread({
             try {
                 var paused = false
-                while (!Thread.currentThread().isInterrupted && !finishing) {
+                while (!Thread.currentThread().isInterrupted) {
+                    if (finishing) {
+                        Joy.pilot.cancel()
+                        Joy.settle(500)
+                        if (!finishing || !Native.inputCurrent(generation)) break
+                        val error = Native.finishRoute(generation) ?: break
+                        if (!Native.inputCurrent(generation)) break
+                        finishing = false
+                        paused = true
+                        main.post {
+                            if (pad === input) {
+                                Toast.makeText(service, LogService.tr(service, error), Toast.LENGTH_LONG).show()
+                            }
+                        }
+                        continue
+                    }
                     val state = Native.recordingState(generation)
                     if (state == 0) break
                     if (paused != (state == 2)) {
@@ -114,15 +129,10 @@ class RouteDriver(private val service: TapService) {
                     Joy.pilot.cancel()
                     Joy.settle(500)
                 }
-                val error = if (finishing && Native.inputCurrent(generation)) Native.finishRoute(generation) else null
                 main.post {
                     if (pad === input) {
                         input.hide()
                         pad = null
-                        if (error != null) {
-                            if (Native.inputCurrent(generation)) Native.control(0)
-                            Toast.makeText(service, LogService.tr(service, error), Toast.LENGTH_LONG).show()
-                        }
                     }
                     if (recorder === worker) recorder = null
                 }
@@ -131,7 +141,12 @@ class RouteDriver(private val service: TapService) {
     }
 
     fun arrive() {
-        if (Native.recordingState(Joy.generation) != 1) return
+        if (finishing) return
+        if (Native.recordingState(Joy.generation) != 1) {
+            Toast.makeText(service, LogService.tr(service, "지형을 다시 찾은 뒤 도착을 누르세요."), Toast.LENGTH_SHORT).show()
+            return
+        }
+        pad?.pause(true)
         finishing = true
         Joy.pilot.cancel()
     }
