@@ -6,7 +6,7 @@ authority: source
 summary: 후속 검증의 선행 조건과 산출물, 완료 기준을 관리한다.
 owners: [docs/spec/acceptance.md]
 tags: [tasks, verification]
-related: [verify-alpha-104, feedback-alpha-2026-12-19, feedback-alpha-107]
+related: [verify-alpha-104, feedback-alpha-2026-12-19, feedback-alpha-107, verify-biome-sessions, verify-device-input]
 ---
 
 # 후속 검증 작업
@@ -25,6 +25,8 @@ related: [verify-alpha-104, feedback-alpha-2026-12-19, feedback-alpha-107]
 | P0 · WP-006 | macOS 권한 안내 반복 | #107에서 설정 진행이 막혀 클릭과 이동 검증을 시작할 수 없다. 화면 기록과 손쉬운 사용을 각각 확인한다. |
 | P1 · WP-007~011 | Android 접근성, 보정, 스폰 이동, 낚시, 화면 | 접근성 재연결과 방향·점프 입력부터 확인한다. 길 기록은 패드가 뜨기 전과 후로 나눈다. 결과창과 화면 압축은 별도로 재현한다. |
 | P2 · WP-012~015 | 판매 보정, 설정 안내, 캡처 제어, 설치 안내 | OCR별 차이를 구분하고 설정·버전 혼선을 줄인다. 캡처 연동은 제안 단계다. |
+
+WP-005는 [바이옴 세션 검사](../verification/biome-sessions.md), WP-006~009·013·015는 [기기별 입력 검사](../verification/device-input.md)와 [설치 후 확인](../next.md#알파-설치-후-확인)에 결과를 기록했다. 실제 기기에서 아직 확인하지 못한 동작은 진행 중으로 유지한다.
 
 기존 WP-003은 #103에서 수정한 동작의 실기기 재검증으로 유지한다. WP-002와 WP-004는 새 빌드가 나올 때 확인한다.
 

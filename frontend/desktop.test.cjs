@@ -42,6 +42,8 @@ function desktop(options = {}) {
       config = structuredClone(payload.config); ++current.generation; return structuredClone(config);
     }
     if (name === 'online_status') { if (options.onlineError) throw new Error(options.onlineError); return { share: true, online: 12 }; }
+    if (name === 'desktop_mac_access' && options.access) return structuredClone(options.access);
+    if (name === 'desktop_snapshot' && options.snapshotError) throw new Error(options.snapshotError);
     if (name === 'desktop_snapshot') return options.snapshot;
     if (name === 'desktop_link' && payload.site === 'update') return;
     if (name === 'desktop_open_game') { current.gameAvailable = true; return structuredClone(current); }
@@ -72,7 +74,11 @@ function desktop(options = {}) {
     },
     './biome': { biomeStatus: async () => { if (options.biomeError) throw new Error(options.biomeError); return { settings: {}, history: [], current: null, owner: '', watching: false }; } },
   };
-  const window = { dispatchEvent: event => errors.push(event.detail) };
+  const focus = new Set();
+  const window = { dispatchEvent: event => errors.push(event.detail),
+    addEventListener: (key, fn) => { if (key === 'focus') focus.add(fn); },
+    removeEventListener: (key, fn) => { if (key === 'focus') focus.delete(fn); },
+  };
   if (options.startup) window.__TAURI_INTERNALS__ = {};
   const storage = new Map();
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText, {
@@ -83,7 +89,7 @@ function desktop(options = {}) {
     CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
     ImageData: class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } }, setTimeout: options.timer ?? setTimeout,
   });
-  return { get api() { return window.acruxDesktopApi; }, calls, current, errors, elements, stored: () => structuredClone(config) };
+  return { get api() { return window.acruxDesktopApi; }, calls, current, errors, elements, focus, stored: () => structuredClone(config) };
 }
 
 const flush = async () => { for (let i=0;i<24;i++) await Promise.resolve(); };
@@ -312,12 +318,40 @@ test('shared desktop movement panel distinguishes spawn routes and stable input 
   ui.movebase(el);
   assert.doesNotMatch(el.innerHTML, /기준 장소|data-move-base|wa_time|w_time/);
   assert.match(el.innerHTML, /reset_wait/);
+  assert.match(el.innerHTML, /일반 설정과 스폰 경로는 유지/);
   ui.places(el, 'mfish');
   assert.match(el.innerHTML, /이전 경로/);
+  assert.match(el.innerHTML, /보이는 바닥은 이동 전에 클릭/);
+  assert.match(el.innerHTML, /화면 밖이면 WASD와 Space/);
   assert.match(el.innerHTML, /data-move-go="0" disabled/);
   assert.match(el.innerHTML, /스폰 경로/);
   assert.doesNotMatch(el.innerHTML, /data-move-go="1" disabled|기준 장소/);
   const stable = vm.runInNewContext(panel, { ...env, window: {} });
   assert.equal(stable.routeOk(old), true);
   assert.equal(stable.routeOk(current), false);
+});
+
+test('Mac permission panel shows only missing grants and never retries game input on focus', async () => {
+  const access = { capture: false, input: true };
+  const app = desktop({ access, snapshotError: 'macOS 권한 확인 · 화면 기록' });
+  assert.match((await app.api('game_view', {})).error, /화면 기록/);
+  await flush();
+  const dialogs = () => app.elements.filter(e => e.className === 'card mac-access' && e.open);
+  assert.equal(dialogs().length, 1);
+  assert.ok(app.elements.some(e => e.textContent === '화면 기록 · 확인 필요'));
+  assert.ok(app.elements.some(e => e.textContent === '손쉬운 사용 · 허용됨'));
+  assert.equal(app.elements.filter(e => e.textContent === '허용 요청' && !e.hidden).length, 1);
+  app.elements.find(e => e.textContent === '허용 요청' && !e.hidden).emit('click');
+  await flush();
+  assert.equal(app.calls.filter(([cmd, a]) => cmd === 'desktop_mac_access' && a.action === 'capture').length, 1);
+  await app.api('game_view', {});
+  assert.equal(dialogs().length, 1);
+  access.capture = true;
+  for (const listener of app.focus) listener();
+  await flush();
+  assert.ok(app.elements.some(e => e.textContent === '화면 기록 · 허용됨'));
+  assert.equal(app.calls.filter(([cmd]) => cmd === 'desktop_snapshot').length, 2);
+  assert.equal(app.calls.some(([cmd]) => cmd === 'macro_action'), false);
+  dialogs()[0].close();
+  assert.equal(app.focus.size, 0);
 });

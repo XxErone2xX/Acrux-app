@@ -354,8 +354,93 @@ function bindFrameSelection(canvas: HTMLCanvasElement, shot: HTMLElement, mode: 
   canvas.addEventListener("lostpointercapture", () => { start = undefined; mark.hidden = true; });
 }
 
+type MacAccess = { capture: boolean; input: boolean };
+let accessDialog: HTMLDialogElement | undefined;
+let accessButton: HTMLButtonElement | undefined;
+let macDesktop = false;
+function showMacAccess() {
+  if (accessDialog?.open) return;
+  const dialog = document.createElement("dialog");
+  accessDialog = dialog;
+  dialog.className = "card mac-access";
+  dialog.setAttribute("aria-label", "macOS 권한 확인");
+  const title = document.createElement("h3");
+  title.textContent = "macOS 권한 확인";
+  const info = document.createElement("p");
+  info.className = "hint";
+  info.textContent = "현재 실행 중인 Acrux가 사용할 수 있는 권한입니다.";
+  const message = document.createElement("p");
+  message.className = "hint";
+  message.setAttribute("role", "status");
+  const button = (label: string, action: string, primary = false) => {
+    const node = document.createElement("button");
+    node.className = primary ? "btn mini" : "btn mini ghost";
+    node.type = "button";
+    node.textContent = label;
+    node.addEventListener("click", () => {
+      if (action === "close") dialog.close();
+      else void check(action);
+    });
+    return node;
+  };
+  const permission = (key: keyof MacAccess, label: string, detail: string, settings: string) => {
+    const row = document.createElement("div");
+    row.className = "access-row";
+    const copy = document.createElement("div");
+    const state = document.createElement("b");
+    state.textContent = label + " · 확인 중";
+    const hint = document.createElement("p");
+    hint.className = "hint";
+    hint.textContent = detail;
+    const ask = button("허용 요청", key, true);
+    const open = button("설정 열기", settings);
+    copy.append(state, hint);
+    row.append(copy, ask, open);
+    dialog.append(row);
+    return (grant: MacAccess) => {
+      state.textContent = label + (grant[key] ? " · 허용됨" : " · 확인 필요");
+      ask.hidden = grant[key];
+      open.hidden = grant[key];
+    };
+  };
+  dialog.append(title, info);
+  const capture = permission("capture", "화면 기록", "게임 화면 확인과 위치 지정", "screenSettings");
+  const input = permission("input", "손쉬운 사용", "자동 클릭과 키 입력", "inputSettings");
+  const actions = document.createElement("div");
+  actions.className = "confirm-btns";
+  actions.append(button("Finder에서 앱 보기", "reveal"), button("다시 확인", "status"), button("닫기", "close", true));
+  dialog.append(message, actions);
+  let revision = 0;
+  async function check(action: string) {
+    const token = ++revision;
+    try {
+      const access = await invoke<MacAccess>("desktop_mac_access", { action });
+      if (token !== revision || !dialog.open) return;
+      capture(access);
+      input(access);
+      message.textContent = access.capture && access.input
+        ? "권한 확인이 끝났습니다. 창을 닫고 작업을 다시 실행하세요."
+        : "설정에 이미 켜져 있다면 Finder에서 현재 앱을 확인하고, 해당 권한에 이 앱을 다시 등록한 뒤 Acrux를 완전히 종료하고 다시 여세요.";
+    } catch (error) {
+      if (token === revision) message.textContent = String(error);
+    }
+  }
+  const recheck = () => void check("status");
+  window.addEventListener("focus", recheck);
+  dialog.addEventListener("close", () => {
+    window.removeEventListener("focus", recheck);
+    dialog.remove();
+    if (accessDialog === dialog) accessDialog = undefined;
+  });
+  document.body.append(dialog);
+  dialog.showModal();
+  recheck();
+}
+
 let connectionState: HTMLElement | undefined;
 function updateConnection(s: Status) {
+  macDesktop = s.platform === "macos";
+  if (accessButton) accessButton.hidden = !macDesktop;
   if (connectionState) connectionState.textContent = s.connectionMessage || (s.gameAvailable ? "게임 창이 연결됐습니다." : "실행 중인 Roblox 창을 기다립니다.");
 }
 
@@ -376,6 +461,11 @@ function addConnectionRow() {
     });
     buttons.append(button);
   }
+  accessButton = document.createElement("button");
+  accessButton.type = "button"; accessButton.className = "btn ghost";
+  accessButton.textContent = "macOS 권한"; accessButton.hidden = !macDesktop;
+  accessButton.addEventListener("click", showMacAccess);
+  buttons.append(accessButton);
   card.append(heading, hint, connectionState, buttons);
   const trigger = document.getElementById("robloxState");
   if (!trigger) return;
@@ -418,8 +508,12 @@ async function installSelectedMod(): Promise<Bag> {
 }
 
 async function desktopApi(name: string, payload: Bag) {
-  try { return await request(name, payload); }
-  catch (error) { return { error: error instanceof Error ? error.message : String(error) }; }
+  const result = await request(name, payload).catch((error: unknown) => ({
+    error: error instanceof Error ? error.message : String(error),
+  }));
+  if (result && typeof result === "object" && "error" in result &&
+      /^(?:Error: )?macOS 권한 확인 ·/.test(String(result.error))) showMacAccess();
+  return result;
 }
 
 async function request(name: string, payload: Bag) {

@@ -1,4 +1,28 @@
 # PC 버전 src/web/i18n.js 에서 자동으로 뽑음 — 고치지 말고 PC 사전을 고칠 것 (android/tools/export_pc_i18n.py)
+오른쪽 알림 카드 자리를 넉넉히 드래그	Drag generously over where notification cards appear on the right	右側の通知カードの場所を広めにドラッグ
+스폰에서 카메라가 바닥을 똑바로 내려다보게 맞추세요. 방향과 줌은 그대로 유지하세요. 보이는 바닥은 이동 전에 클릭하세요. 화면 밖이면 WASD와 Space로 걸어가세요. F6 또는 [도착]으로 저장합니다.	Look straight down at spawn and keep the direction and zoom fixed. Click visible ground before moving. For a point off screen, walk with WASD and Space. Save with F6 or [Arrived].	スポーン地点でカメラを真下に向け、向きとズームを保ちます。見える床は移動前にクリックし、画面外なら WASD と Space で歩きます。F6 または [到着] で保存します。
+이동은 항상 스폰에서 시작합니다. 도감은 필요 없습니다. 지형을 확인할 수 없으면 이동을 멈춥니다.	All routes start at spawn. No Collection menu is needed. Movement stops if terrain cannot be identified.	移動は必ずスポーン地点から始まります。図鑑は不要です。地形を確認できない場合は移動を止めます。
+일반 설정과 스폰 경로는 유지됩니다. 이전 방식으로 저장한 길만 다시 지정하세요. 16px 마이너 타일 8×8개가 메이저 타일 하나를 이룹니다.	Settings and spawn routes are kept. Record only legacy routes again. Each major tile holds an 8×8 grid of 16px minor tiles.	一般設定とスポーン経路は引き継がれます。旧方式のルートだけを記録し直してください。16px の小タイル 8×8 個で大タイル 1 個になります。
+macOS 권한	macOS permissions	macOS の権限
+macOS 권한 확인	Check macOS permissions	macOS の権限を確認
+현재 실행 중인 Acrux가 사용할 수 있는 권한입니다.	These permissions apply to the running copy of Acrux.	現在起動中の Acrux が使える権限です。
+화면 기록	Screen Recording	画面収録
+손쉬운 사용	Accessibility	アクセシビリティ
+허용됨	Allowed	許可済み
+확인 필요	Needs attention	要確認
+게임 화면 확인과 위치 지정	View the game and select positions	ゲームの表示と位置指定
+자동 클릭과 키 입력	Automatic clicks and keystrokes	自動クリックとキー入力
+허용 요청	Request access	許可をリクエスト
+설정 열기	Open Settings	設定を開く
+Finder에서 앱 보기	Show app in Finder	Finder でアプリを表示
+다시 확인	Check again	再確認
+권한 확인이 끝났습니다. 창을 닫고 작업을 다시 실행하세요.	Permissions verified. Close this window and start the action again.	権限を確認しました。画面を閉じ、操作をもう一度実行してください。
+설정에 이미 켜져 있다면 Finder에서 현재 앱을 확인하고, 해당 권한에 이 앱을 다시 등록한 뒤 Acrux를 완전히 종료하고 다시 여세요.	If Settings already shows access, locate this copy in Finder, add it to the relevant permission list again, then quit and reopen Acrux.	設定で許可済みの場合は、Finder で現在のアプリを確認して権限に再登録し、Acrux を終了して開き直してください。
+현재 실행 중인 Acrux에 화면 기록 권한이 필요합니다.	The running copy of Acrux needs Screen Recording access.	起動中の Acrux に画面収録の権限が必要です。
+현재 실행 중인 Acrux에 손쉬운 사용 권한이 필요합니다.	The running copy of Acrux needs Accessibility access.	起動中の Acrux にアクセシビリティの権限が必要です。
+현재 실행 중인 Acrux에 화면 기록과 손쉬운 사용 권한이 필요합니다.	The running copy of Acrux needs Screen Recording and Accessibility access.	起動中の Acrux に画面収録とアクセシビリティの権限が必要です。
+지형을 다시 찾는 중 · 이동을 멈추고 탑뷰 방향과 줌을 맞추세요.	Looking for terrain. Stop moving and restore the top-down direction and zoom.	地形を再検出中。移動を止め、真上からの向きとズームを戻してください。
+12초 동안 지형을 찾지 못해 기록을 중단했습니다. 스폰에서 탑뷰와 줌을 다시 맞추세요.	Terrain lost for 12 seconds. Recording stopped. Restore the top-down view and zoom at spawn.	12秒間地形を検出できず、記録を中断しました。スポーン地点で真上からの視点とズームを戻してください。
 스폰	Spawn	スポーン
 스폰과 카메라	Spawn and camera	スポーンとカメラ
 스폰에서 출발	Start at spawn	スポーンから出発
@@ -103,6 +127,9 @@ Fish / Exit 버튼 가운데 (같은 자리)	Center of the Fish / Exit button (s
 로블록스 창 없음 — 화면 비율을 직접 고르세요	No Roblox window — pick the screen ratio yourself	Robloxウィンドウなし — 画面比率を直接選んでください
 알 수 없는 화면 비율	Unknown screen ratio	不明な画面比率
 업데이트 로그	Update log	アップデートログ
+새 버전이 있습니다	An update is available	新しいバージョンがあります
+매크로는 계속 실행됩니다. 앱을 닫고 다시 열면 자동으로 업데이트합니다.	The macro will keep running. Close and reopen the app to update automatically.	マクロは実行を続けます。アプリを閉じて再度開くと自動で更新されます。
+릴리스 보기	View release	リリースを見る
 지금까지 바뀐 점	What has changed so far	これまでの変更点
 지금까지 올라온 업데이트에서 바뀐 점	What changed in each update so far	これまでのアップデートの変更点
 맨 위가 최신	newest at the top	一番上が最新
@@ -330,7 +357,11 @@ E 누른 뒤 대기	Wait after E	E を押した後の待機
 매크로가 켜져 있는 동안 계속 낚시	Keeps fishing while the macro is on	マクロがオンの間ずっと釣り
 문제 확인용 기록 (데이터 폴더의 fishing_log.csv)	Log for troubleshooting (fishing_log.csv in the data folder)	問題確認用の記録（データフォルダの fishing_log.csv）
 NPC 대화를 넘길 곳 (Click to skip.)	Where to click to skip NPC dialogs (Click to skip.)	NPCの会話を進める場所（Click to skip.）
-오른쪽 알림 카드 자리를 넉넉히 드래그	Drag generously over where notification cards appear on the right	右側の通知カードの場所を広めにドラッグ
+게임 오른쪽에 Cannot Fish 또는 Auto Crafted 알림이 뜨는 영역 전체를 드래그하세요.	Drag across the entire area on the right of the game where Cannot Fish or Auto Crafted appears.	ゲーム画面右側で Cannot Fish または Auto Crafted の通知が表示される範囲全体をドラッグしてください。
+캡처 화면에서 지정할 영역을 드래그하세요.	Drag to select an area on the screenshot.	キャプチャ画面で指定する範囲をドラッグしてください。
+캡처 화면에서 지정할 위치를 클릭하세요.	Click a position on the screenshot.	キャプチャ画面で指定する位置をクリックしてください。
+지정을 취소했습니다.	Selection cancelled.	指定をキャンセルしました。
+열려 있는 게임 화면을 먼저 닫아 주세요.	Close the open game preview first.	開いているゲーム画面を閉じてください。
 모든 이동의 출발점 (리셋 → 카메라 정렬 → 걷기 → 줌)	Starting point for all movement (reset → camera align → walk → zoom)	すべての移動の出発点（リセット → カメラ合わせ → 歩行 → ズーム）
 Fish 버튼이 보일 때 창 테두리까지 드래그	Drag to the window border while the Fish button shows	Fishボタンが見えるときウィンドウの枠までドラッグ
 미니게임 중에 창 테두리까지 드래그	Drag to the window border during the minigame	ミニゲーム中にウィンドウの枠までドラッグ
@@ -913,6 +944,7 @@ Play 버튼 위치 · 대기	Play button position · Wait	Playボタン位置・
 직접 지정 필요	Must be set manually	手動で指定が必要
 로블록스 창 기준이라 창 크기가 바뀌어도 그대로	Relative to the Roblox window, so resizing is fine	Robloxウィンドウ基準なのでサイズが変わってもそのまま
 위치 지정	Set position	位置を指定
+영역 지정	Select area	範囲を指定
 Play 버튼과 번갈아 클릭	Clicked alternately with Play	Playボタンと交互にクリック
 클릭 간격	Click interval	クリック間隔
 Play ↔ Click to skip 번갈아 누르는 간격 (초)	Gap between alternating Play ↔ Click to skip clicks (s)	Play ↔ Click to skip を交互に押す間隔（秒）

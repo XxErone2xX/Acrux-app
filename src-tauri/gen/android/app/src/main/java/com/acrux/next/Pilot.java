@@ -66,6 +66,16 @@ public final class Pilot {
         }
     }
 
+    /** Cancel a latched direction, queued jump and minimum jump hold together. */
+    public void cancel() {
+        synchronized (lock) {
+            want = wantJump = false;
+            jumpDone = jumpAsked;
+            jumpUntil = 0;
+            lock.notifyAll();
+        }
+    }
+
     public boolean idle() {
         return !hs && !hj;
     }

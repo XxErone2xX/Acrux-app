@@ -49,9 +49,26 @@ class AndroidSetup(private val activity: Activity) : Plugin(activity) {
             catch (error: RuntimeException) { invoke.reject(error.toString()) }
         }
     }
+    // This check is informational. Only a bound service makes input ready.
+    private fun inputStatus(): String {
+        if (TapService.current != null) return "connected"
+        return try {
+            val manager = activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+            val apps = manager.getEnabledAccessibilityServiceList(
+                android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK
+            ).map { it.resolveInfo.serviceInfo.packageName }
+            when {
+                activity.packageName in apps -> "connecting"
+                "com.acrux.mobile" in apps -> "stable"
+                else -> "off"
+            }
+        } catch (_: RuntimeException) { "unknown" }
+    }
+
     @Command
     fun biomeTransport(invoke: Invoke) {
         invoke.resolve(app.tauri.plugin.JSObject().apply {
+            put("access", inputStatus())
             put("connection", LogService.adbState)
             put("testOutput", LogService.testOutput)
             put("testUntil", LogService.testUntil)
@@ -306,12 +323,14 @@ object Native {
     @JvmStatic external fun gameVisible(visible: Boolean)
     @JvmStatic external fun gestureAck(generation: Int, ok: Boolean)
     @JvmStatic external fun noTarget()
-    @JvmStatic external fun inputRejected()
+    @JvmStatic external fun inputRejected(generation: Int, reason: Int)
     @JvmStatic external fun message(): String
     @JvmStatic external fun task(task: String): String?
     @JvmStatic external fun saveStick(x: Double, y: Double, edgeX: Double): String?
     @JvmStatic external fun setPoint(key: String, x: Double, y: Double): String?
     @JvmStatic external fun navigation(): String
+    @JvmStatic external fun recordingState(generation: Int): Int
+    @JvmStatic external fun recordingAreas(generation: Int, areas: DoubleArray)
     @JvmStatic external fun pickingGoal(active: Boolean)
     @JvmStatic external fun recordJump(generation: Int)
     @JvmStatic external fun finishRoute(generation: Int): String?

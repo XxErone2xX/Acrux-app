@@ -54,12 +54,14 @@ bool acrux_focus(int32_t pid) {
         return [[NSRunningApplication runningApplicationWithProcessIdentifier:pid] activateWithOptions:NSApplicationActivateIgnoringOtherApps];
     }
 }
-bool acrux_ready(bool prompt) {
+// Query exactly what the app uses. A screen preview does not post events.
+// Only the user's action in the permissions dialog requests a system prompt.
+uint32_t acrux_access(uint32_t request) {
     @autoreleasepool {
-        bool capture=CGPreflightScreenCaptureAccess();
-        if (!capture && prompt) capture=CGRequestScreenCaptureAccess();
-        NSDictionary *options=@{(__bridge id)kAXTrustedCheckOptionPrompt:@(prompt)};
-        return AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options) && capture;
+        if (request == 1 && !CGPreflightScreenCaptureAccess()) CGRequestScreenCaptureAccess();
+        if (request == 2 && !CGPreflightPostEventAccess()) CGRequestPostEventAccess();
+        return (CGPreflightScreenCaptureAccess() ? 1u : 0u)
+             | (CGPreflightPostEventAccess() ? 2u : 0u);
     }
 }
 bool acrux_snapshot(Target target, uint8_t *rgba, size_t w,size_t h) {
@@ -108,6 +110,7 @@ void acrux_cursor(double *x,double *y){
 bool acrux_pressed(uint16_t key){return CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState,key);}
 bool acrux_left(void){return CGEventSourceButtonState(kCGEventSourceStateCombinedSessionState,kCGMouseButtonLeft);}
 void acrux_key(int32_t pid,uint16_t key,bool down){
+    if (down && (!CGPreflightPostEventAccess() || ![NSRunningApplication runningApplicationWithProcessIdentifier:pid].active)) return;
     CGEventRef e=CGEventCreateKeyboardEvent(NULL,key,down); if(e){CGEventPostToPid(pid,e);CFRelease(e);}
 }
 bool acrux_mouse(int32_t pid,int kind,double x,double y){
@@ -116,7 +119,7 @@ bool acrux_mouse(int32_t pid,int kind,double x,double y){
         if (kind < 0 || kind >= 6) return false;
         bool release = kind == 1 || kind == 3;
         bool active = [NSRunningApplication runningApplicationWithProcessIdentifier:pid].active;
-        if (!release && (!active || !AXIsProcessTrusted())) return false;
+        if (!release && (!active || !CGPreflightPostEventAccess())) return false;
         // Roblox hit-tests the actual cursor. A process-local down/up pair alone
         // leaves that cursor on the previous button.
         CGPoint point = CGPointMake(x,y);
@@ -131,6 +134,7 @@ bool acrux_mouse(int32_t pid,int kind,double x,double y){
     }
 }
 void acrux_text(int32_t pid,const uint16_t *text,size_t n){
+    if (!CGPreflightPostEventAccess() || ![NSRunningApplication runningApplicationWithProcessIdentifier:pid].active) return;
     CGEventRef e=CGEventCreateKeyboardEvent(NULL,0,true);
     if(e){CGEventKeyboardSetUnicodeString(e,n,text);CGEventPostToPid(pid,e);CGEventSetType(e,kCGEventKeyUp);CGEventPostToPid(pid,e);CFRelease(e);}
 }

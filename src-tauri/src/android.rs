@@ -4,7 +4,7 @@ use crate::{
     Action, GameInput, Motion, Place, Task,
 };
 use jni::{
-    objects::{JByteBuffer, JClass, JObject, JString, JValue},
+    objects::{JByteBuffer, JClass, JDoubleArray, JObject, JString, JValue},
     sys::{jboolean, jdouble, jint, jintArray, jstring},
     JNIEnv,
 };
@@ -293,10 +293,30 @@ extern "system" fn Java_com_acrux_next_Native_noTarget(_: JNIEnv, _: JClass) {
 }
 
 #[no_mangle]
-extern "system" fn Java_com_acrux_next_Native_inputRejected(_: JNIEnv, _: JClass) {
+extern "system" fn Java_com_acrux_next_Native_inputRejected(
+    _: JNIEnv,
+    _: JClass,
+    generation: jint,
+    reason: jint,
+) {
     let mut state = runtime();
-    if state.phase().active() && !state.coordinator.screen_job() {
-        state.stop("안드로이드 터치가 취소됐습니다. 조작 창 위치를 확인하고 다시 시작하세요.");
+    if state.input_current(generation) && !state.coordinator.screen_job() {
+        let step = state
+            .job
+            .as_ref()
+            .filter(|j| matches!(j.action, Task::StickTest | Task::JumpTest))
+            .map(|j| j.message());
+        let explanation = match reason {
+            1 => "조작 창이 터치 위치를 가립니다. 창을 옮긴 뒤 다시 시작하세요.",
+            2 => "Android가 터치 요청을 거부했습니다. 접근성 연결을 확인하세요.",
+            3 => "터치 경로를 만들 수 없습니다. 조이스틱과 점프 위치를 확인하세요.",
+            _ => "Android가 터치를 취소했습니다. 화면에서 손을 뗀 뒤 다시 시도하세요.",
+        };
+        state.stop(explanation);
+        if let Some(step) = step {
+            state.push_log(format!("{step} · {explanation}"));
+        }
+        state.record();
     }
 }
 
@@ -378,6 +398,64 @@ extern "system" fn Java_com_acrux_next_Native_navigation(env: JNIEnv, _: JClass)
         .map_or(std::ptr::null_mut(), |s| s.into_raw())
 }
 
+// 0 = no matching session, 1 = accept manual input, 2 = release and wait.
+#[no_mangle]
+extern "system" fn Java_com_acrux_next_Native_recordingState(
+    _: JNIEnv,
+    _: JClass,
+    generation: jint,
+) -> jint {
+    let state = runtime();
+    if !state.input_current(generation) {
+        return 0;
+    }
+    match state
+        .job
+        .as_ref()
+        .and_then(|j| j.recording_paused(crate::now()))
+    {
+        Some(false) => 1,
+        Some(true) => 2,
+        None => 0,
+    }
+}
+
+#[no_mangle]
+extern "system" fn Java_com_acrux_next_Native_recordingAreas(
+    env: JNIEnv,
+    _: JClass,
+    generation: jint,
+    areas: JDoubleArray,
+) {
+    let Ok(size) = env.get_array_length(&areas) else {
+        return;
+    };
+    // Panel, directional pad and jump pad, in display-relative coordinates.
+    if !(0..=12).contains(&size) || size % 4 != 0 {
+        return;
+    }
+    let mut values = [0.; 12];
+    let coords = &mut values[..size as usize];
+    if env.get_double_array_region(&areas, 0, coords).is_err()
+        || coords.iter().any(|v| !v.is_finite())
+    {
+        return;
+    }
+    let mut state = runtime();
+    if state.input_current(generation) {
+        if let Some(job) = state
+            .job
+            .as_mut()
+            .filter(|job| job.action.record().is_some())
+        {
+            job.control_areas = coords
+                .chunks_exact(4)
+                .map(|p| crate::vision::Rect(p[0], p[1], p[2], p[3]))
+                .collect();
+        }
+    }
+}
+
 #[no_mangle]
 extern "system" fn Java_com_acrux_next_Native_pickingGoal(_: JNIEnv, _: JClass, active: jboolean) {
     if let Some(job) = runtime().job.as_mut() {
@@ -408,12 +486,20 @@ extern "system" fn Java_com_acrux_next_Native_finishRoute(
         }
         let job = state.job.as_ref().ok_or("길 기록 중이 아닙니다.")?;
         let place = job.action.record().ok_or("길 기록 중이 아닙니다.")?;
-        let path = job.finish_mobile(crate::now())?;
+        let path = match job.finish_mobile(crate::now()) {
+            Ok(path) => path,
+            Err(reason) => {
+                state.stop(reason);
+                state.record();
+                return Err(reason.into());
+            }
+        };
         state.edit_navigation(|nav| {
             nav.set_path(place, Some(path));
             Ok(())
         })?;
         state.stop("스폰 타일 경로를 저장했습니다.");
+        state.record();
         Ok(())
     })();
     reply(&env, result)

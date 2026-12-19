@@ -21,7 +21,9 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  *  · 점프: 동그라미 톡 = 한 번 뜀 · 오른쪽 아래 작은 [홀드] = 켜 둔 동안 점프 버튼을 계속 누르고 있음
  */
 final class RecPad {
-    final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final TapService owner;
+    volatile boolean paused;
+    RecPad(TapService owner) { this.owner = owner; }
     static double[] dir(boolean w, boolean a, boolean s, boolean d) {
         double x = (d ? 1 : 0) - (a ? 1 : 0), y = (s ? 1 : 0) - (w ? 1 : 0);
         double length = Math.hypot(x, y);
@@ -56,38 +58,47 @@ final class RecPad {
         return e == null ? 0 : e;
     }
 
+    // Only the owning service's main thread creates and removes these views.
     public void show() {
-        main.post(() -> {
-            TapService t = TapService.Companion.getCurrent();
-            if (t == null) return;
-            int[] sc = t.screen();
-            int W = sc[0], H = sc[1];
-            int b = (int) Math.max(H * 0.10, 56 * t.getResources().getDisplayMetrics().density);
-            keyView = new KeyView(t, b);
-            int jr = b * 3 / 4;
-            jumpView = new JumpView(t, b, jr);
-            add(t, keyView, (int) (W * 0.32) - b * 3 / 2, (int) (H * 0.62) - b * 3 / 2, b * 3, b * 3);
-            int js = jumpSize(b, jr);
-            int top = jumpTop(b, jr);
-            add(t, jumpView, (int) (W * 0.66) - jr, (int) (H * 0.62) - top, js, top + js - jr);
-        });
+        int[] sc = owner.screen();
+        int W = sc[0], H = sc[1];
+        int b = (int) Math.min(Math.min(H * 0.14, W * 0.08),
+                Math.max(H * 0.10, 48 * owner.getResources().getDisplayMetrics().density));
+        keyView = new KeyView(owner, b);
+        int jr = b * 3 / 4;
+        jumpView = new JumpView(owner, b, jr);
+        add(owner, keyView, (int) (W * 0.32) - b * 3 / 2, (int) (H * 0.65) - b * 3 / 2, b * 3, b * 3);
+        int js = jumpSize(b, jr);
+        int top = jumpTop(b, jr);
+        add(owner, jumpView, (int) (W * 0.66) - jr, (int) (H * 0.65) - top, js, top + js - jr);
+    }
+
+    public void pause(boolean value) {
+        if (value == paused) return;
+        paused = value;
+        if (value) {
+            keyDown = jumpDown = w = a = s = d = hold = false;
+            dashUntil = 0;
+            Joy.userDownAt = 0;
+            jumps.clear();
+            if (jumpView instanceof JumpView) {
+                JumpView j = (JumpView) jumpView;
+                j.dashArmed = j.dash = j.flash = false;
+            }
+        }
+        for (View v : new View[]{keyView, jumpView}) {
+            if (v != null) {
+                v.setAlpha(value ? 0.45f : 1f);
+                v.invalidate();
+            }
+        }
     }
 
     public void hide() {
-        main.post(() -> {
-            TapService t = TapService.Companion.getCurrent();
-            if (t == null) return;
-            if (keyView != null) t.removePad(keyView);
-            if (jumpView != null) t.removePad(jumpView);
-            keyView = jumpView = null;
-        });
-        keyDown = jumpDown = false;
-        Joy.userDownAt = 0;
-        w = a = s = d = false;
-        if (hold) {
-            hold = false;
-            jumps.add(-1);
-        }
+        pause(true);
+        if (keyView != null) owner.removePad(keyView);
+        if (jumpView != null) owner.removePad(jumpView);
+        keyView = jumpView = null;
     }
 
     static void add(TapService t, View view, int x, int y, int w, int h) {
@@ -162,6 +173,7 @@ final class RecPad {
 
         @Override
         public boolean onTouchEvent(MotionEvent e) {
+            if (paused) return true;
             int act = e.getActionMasked();
             if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) finger(true, false, e);
             if (act != MotionEvent.ACTION_DOWN && act != MotionEvent.ACTION_POINTER_DOWN) return true;
@@ -229,7 +241,7 @@ final class RecPad {
             jumps.add(1);
             flash = true;
             postDelayed(() -> {                              // 0.2초 뒤 뗌 (로블록스가 누름을 볼 시간)
-                if (!hold) jumps.add(-1);
+                if (!paused && flash && !hold) jumps.add(-1);
                 flash = false;
                 invalidate();
             }, 200);
@@ -237,6 +249,7 @@ final class RecPad {
 
         @Override
         public boolean onTouchEvent(MotionEvent e) {
+            if (paused) return true;
             int act = e.getActionMasked();
             if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
                 finger(false, false, e);

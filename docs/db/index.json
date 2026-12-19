@@ -65,7 +65,7 @@
       "id": "D-004",
       "path": "docs/decisions/spawn-tiles.md",
       "title": "D-004 스폰에서 시작하는 타일 이동",
-      "sha256": "9c5611fec0c25bb716da64ed9b55bc84e93144c506fee6262d58528cd2d1cda1",
+      "sha256": "6d0a4b49149732b4af0f5c524e6c573f71e1af7a8308edb513852b8f41c0fc19",
       "status": "active",
       "requirement_refs": [
         "MOVE-01",
@@ -145,7 +145,7 @@
       "id": "alpha-guide",
       "path": "docs/next.md",
       "title": "Acrux 알파 (Tauri)",
-      "sha256": "1fd9cb85db2fea955766e0184c207f0a7a4ba2385b911eea840c0e9b3dd40200",
+      "sha256": "1ab5120afdb0921edeb815c0071638e862f5355bedd504d3d404619df8a3717c",
       "status": "active",
       "requirement_refs": []
     },
@@ -281,7 +281,7 @@
       "id": "tasks",
       "path": "docs/tasks/README.md",
       "title": "후속 검증 작업",
-      "sha256": "583dcabe394b8f29fa1af8b2fb8059c807816f007ec33453472f66d7d7b01eec",
+      "sha256": "e2ec5e075e415f55b54544fd5603ec1200a6980d46575b7e52f17414a8f6bf9f",
       "status": "active",
       "requirement_refs": [
         "API-01",
@@ -379,6 +379,22 @@
         "BIO-01",
         "BIO-02"
       ]
+    },
+    {
+      "id": "verify-device-input",
+      "path": "docs/verification/device-input.md",
+      "title": "기기별 권한과 스폰 경로 입력 검증",
+      "sha256": "7efa13e4212485f91c13131a350ebfe3dbc195050e0a7168a5dbcce4a95df487",
+      "status": "historical",
+      "requirement_refs": [
+        "APP-01",
+        "APP-02",
+        "APP-03",
+        "APP-05",
+        "APP-06",
+        "FISH-01",
+        "MOVE-01"
+      ]
     }
   ],
   "decisions": [
@@ -417,7 +433,7 @@
       "id": "D-004",
       "path": "docs/decisions/spawn-tiles.md",
       "title": "D-004 스폰에서 시작하는 타일 이동",
-      "sha256": "9c5611fec0c25bb716da64ed9b55bc84e93144c506fee6262d58528cd2d1cda1",
+      "sha256": "6d0a4b49149732b4af0f5c524e6c573f71e1af7a8308edb513852b8f41c0fc19",
       "status": "active",
       "requirement_refs": [
         "MOVE-01",
@@ -1798,12 +1814,65 @@
       "verified": "로그의 마지막 접속 경계와 그 뒤의 바이옴만 복원했다. 새 접속 이전의 기록과 복원 시각의 중복 이벤트를 걸렀다.",
       "pending": "실기기에서 장시간 감시와 무선 연결 복구 확인",
       "evidence": "[로그 경계 검사](../../src-tauri/gen/android/app/src/test/java/com/acrux/next/BiomeLogTest.kt)"
+    },
+    {
+      "path": "docs/verification/device-input.md",
+      "line": 22,
+      "requirements": [
+        "APP-02",
+        "FISH-01",
+        "MOVE-01"
+      ],
+      "build": "dev · Linux",
+      "verified": "Rust 테스트 98개 통과. Mac 권한 네 조합, 스폰 대조와 기록 중단·복구, 방향·점프별 단계를 검사했다.",
+      "pending": "실제 Mac에서 새 설치와 업데이트 후 권한 판정, Retina 클릭",
+      "evidence": "[권한 판정](../../src-tauri/src/mac_access.rs) · [기록](../../src-tauri/src/trail.rs)"
+    },
+    {
+      "path": "docs/verification/device-input.md",
+      "line": 23,
+      "requirements": [
+        "APP-02",
+        "APP-05",
+        "MOVE-01"
+      ],
+      "build": "dev · 데스크톱",
+      "verified": "TypeScript 빌드와 테스트 16개 통과. 권한이 없는 항목에만 요청 버튼을 표시했다. 포커스 복귀 시 상태만 읽고 게임 동작을 다시 실행하지 않았다.",
+      "pending": "macOS 설정 앱과 Finder 이동 및 게임 포커스",
+      "evidence": "[화면 테스트](../../frontend/desktop.test.cjs)"
+    },
+    {
+      "path": "docs/verification/device-input.md",
+      "line": 24,
+      "requirements": [
+        "APP-01",
+        "APP-02",
+        "MOVE-01"
+      ],
+      "build": "dev · Android arm64",
+      "verified": "Rust 대상 검사, Kotlin·Java 컴파일, 단위 테스트 11개 통과. 조이스틱 4방향의 800ms 경로, 이동 점프, 입력 취소 시 대기 중인 점프와 눌린 두 입력의 해제를 포함한다.",
+      "pending": "기기별 접근성 재연결과 실제 캐릭터의 이동·점프, 조작 창에 가린 화면",
+      "evidence": "[제스처](../../src-tauri/gen/android/app/src/test/java/com/acrux/next/StickPathTest.kt) · [해제](../../src-tauri/gen/android/app/src/test/java/com/acrux/next/PilotCancelTest.java)"
+    },
+    {
+      "path": "docs/verification/device-input.md",
+      "line": 25,
+      "requirements": [
+        "APP-03",
+        "APP-05",
+        "APP-06",
+        "MOVE-01"
+      ],
+      "build": "dev · Chromium",
+      "verified": "임시로 Tauri 응답을 대체한 빌드에서 Mac 권한 창 350·500·780px, 모바일 이동 메뉴·안내 360px의 한국어·영어·일본어, 저장된 길과 없는 길을 검사했다. 가로 넘침은 0px였다.",
+      "pending": "실제 WebKit과 Android WebView의 표시 배율, 시스템 설정 화면",
+      "evidence": "[PC](../../frontend/desktop.ts) · [모바일](../../frontend/main.ts)"
     }
   ],
   "work_packages": [
     {
       "path": "docs/tasks/README.md",
-      "line": 35,
+      "line": 37,
       "requirements": [
         "APP-06"
       ],
@@ -1816,7 +1885,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 37,
+      "line": 39,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -1834,7 +1903,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 38,
+      "line": 40,
       "requirements": [
         "APP-06"
       ],
@@ -1847,7 +1916,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 39,
+      "line": 41,
       "requirements": [
         "BIO-01",
         "BIO-02"
@@ -1861,7 +1930,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 40,
+      "line": 42,
       "requirements": [
         "APP-02",
         "FISH-01",
@@ -1876,7 +1945,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 41,
+      "line": 43,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -1891,7 +1960,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 42,
+      "line": 44,
       "requirements": [
         "MOVE-01",
         "APP-02"
@@ -1905,7 +1974,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 43,
+      "line": 45,
       "requirements": [
         "MOVE-01",
         "APP-05"
@@ -1919,7 +1988,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 44,
+      "line": 46,
       "requirements": [
         "FISH-02",
         "FISH-03"
@@ -1933,7 +2002,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 45,
+      "line": 47,
       "requirements": [
         "APP-04",
         "DC-01",
@@ -1948,7 +2017,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 46,
+      "line": 48,
       "requirements": [
         "SELL-01",
         "SELL-02"
@@ -1962,7 +2031,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 47,
+      "line": 49,
       "requirements": [
         "APP-03",
         "APP-05",
@@ -1978,7 +2047,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 48,
+      "line": 50,
       "requirements": [
         "APP-02",
         "APP-05"
@@ -1992,7 +2061,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 49,
+      "line": 51,
       "requirements": [
         "APP-06",
         "API-01"
@@ -2006,7 +2075,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 36,
+      "line": 38,
       "requirements": [
         "APP-06"
       ],

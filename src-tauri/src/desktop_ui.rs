@@ -280,8 +280,7 @@ pub(crate) async fn desktop_diagnostic(
             if kind != "mpop_ocr_test" && kind != "mfish_check" {
                 return Err("알 수 없는 진단입니다.".into());
             }
-            crate::desktop::focus_game()?;
-            let pixels = crate::desktop::snapshot()?;
+            let pixels = crate::preview_snapshot()?;
             let frame = crate::vision::Frame::from_snapshot(&pixels)
                 .ok_or("캡처한 화면을 읽을 수 없습니다.")?;
             diagnostic_frame(&kind, &config, &frame)

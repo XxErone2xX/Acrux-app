@@ -100,6 +100,7 @@ class Overlay(private val service: TapService) {
             setTextColor(if (!enabled) MUTED else if (state.optBoolean("watching")) GREEN else YELLOW)
         }
         if (phase == 3 && recording == null && inGame) showRecorder()
+        if (phase in 2..3 && picker == null && inGame) panel?.let(service.routes::updateAreas)
         if (phase != 3 && recording != null) { service.routes.stop(); recording?.let { panel?.removeView(it) }; recording = null }
         run?.apply {
             setTextIfChanged(t(if (phase > 0) "정지" else "시작"))
@@ -234,7 +235,7 @@ class Overlay(private val service: TapService) {
         debug.update(null)
         guideBox = null
         guideKey = ""
-        if (picker != null && recording != null) Native.pickingGoal(false)
+        if (picker != null && recording != null) service.routes.pickingGoal(false)
         picker?.remove()
         picker = null
         recording = null
@@ -281,7 +282,6 @@ class Overlay(private val service: TapService) {
     }
 
     private fun operation(operation: Int) {
-        if (operation == 0 && Native.overlayPhase() == 3) { service.routes.arrive(); return }
         if (operation != 0 && !readyToRun()) return
         Native.control(operation)?.let { Toast.makeText(service, t(it), Toast.LENGTH_SHORT).show() }
         refresh()
@@ -355,7 +355,7 @@ class Overlay(private val service: TapService) {
         fun route(sell: Boolean) {
             heading(if (sell) "물고기 판매 장소" else "낚시 장소")
             val count = data.optInt(if (sell) "sell" else "fish")
-            item(if (count > 0) "✓ " + count + " " + t("경유 지점 저장됨") else "· " + t("스폰 경로를 지정하세요"))
+            item(if (count > 0) "✓ " + t("경유 지점 {0}개").replace("{0}", count.toString()) else "· " + t("스폰 경로를 지정하세요"))
             val row = LinearLayout(service)
             row.addView(button("길 기록", ACCENT) { task(if (sell) "recordSell" else "recordFish") })
             row.addView(button("지우기", MUTED) {
@@ -395,6 +395,9 @@ class Overlay(private val service: TapService) {
             3 -> {
                 route(false)
                 route(true)
+                item("도감은 필요 없습니다. 스폰에서 카메라가 바닥을 똑바로 내려다보게 맞추세요. 방향과 줌은 그대로 유지하세요.")
+                item("보이는 바닥은 이동 전에 [목적지 타일]로 선택하세요. 화면 밖은 직접 걸어가 [도착]을 누르세요.")
+                item("W 위 · A 왼쪽 · S 아래 · D 오른쪽. 한 번 눌러 이동하고 다시 눌러 멈춥니다. 가운데 ■는 이동 정지입니다.")
             }
             4 -> {
                 heading("대화")
@@ -457,11 +460,17 @@ class Overlay(private val service: TapService) {
         val view = panel ?: return
         val points = JSONObject(Native.navigation()).optJSONObject("positions")
         val at = points?.optJSONArray(key)?.let { Pair(it.getDouble(0), it.getDouble(1)) }
-        if (tileGoal) Native.pickingGoal(true)
+        if (tileGoal) {
+            if (Native.recordingState(Joy.generation) != 1) {
+                feedback("지형을 다시 찾은 뒤 목적지를 선택하세요.")
+                return
+            }
+            service.routes.pickingGoal(true)
+        }
         view.visibility = View.GONE
         try {
             picker = PositionPicker(service, t(label) + " — " + t("화면을 끌어서 포인터를 옮기세요"), at) { point ->
-                if (tileGoal) Native.pickingGoal(false)
+                if (tileGoal) service.routes.pickingGoal(false)
                 picker = null
                 view.visibility = View.VISIBLE
                 if (point != null) {
@@ -472,7 +481,7 @@ class Overlay(private val service: TapService) {
                 }
             }
         } catch (error: RuntimeException) {
-            if (tileGoal) Native.pickingGoal(false)
+            if (tileGoal) service.routes.pickingGoal(false)
             view.visibility = View.VISIBLE
             feedback("위치 지정 창을 띄우지 못했습니다.")
         }
@@ -490,6 +499,7 @@ class Overlay(private val service: TapService) {
         pad.addView(button("도착", ACCENT) { service.routes.arrive() }, rowParams(6))
         view.addView(pad, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         recording = pad
+        pad.post { if (recording === pad) service.routes.updateAreas(view) }
     }
 
     private inner class Panel : LinearLayout(service) {

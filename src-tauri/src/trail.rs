@@ -1,7 +1,7 @@
 //! Short, observed movements in a top-down view. Stored routes contain only
 //! visual landmarks, never an executable sequence of input timings.
 use crate::tiles::{Grid, Tile, MAJOR_PX, MINOR_PX};
-use crate::vision::{Frame, Point};
+use crate::vision::{Frame, Point, Rect};
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
@@ -9,6 +9,8 @@ use std::collections::BinaryHeap;
 const VERSION: &str = "spawn-tiles-v1";
 const MAX_MARKS: usize = 160;
 const RADIUS: i32 = 19;
+const PAUSE_AFTER: f64 = 0.7;
+const RECOVER_FOR: f64 = 12.;
 const SEARCH: i32 = 12;
 const LOST: &str = "스폰 또는 목적지 주변 지형을 확인할 수 없습니다. 탑뷰와 줌을 확인하세요.";
 const STUCK: &str = "이동 가능한 타일을 확인하지 못해 멈췄습니다. 경로와 장애물을 확인하세요.";
@@ -26,6 +28,7 @@ struct View {
     grid: Grid,
     columns: usize,
     cells: Vec<Color>,
+    covered: Vec<bool>,
     unit: f64,
 }
 
@@ -57,8 +60,33 @@ impl View {
             grid,
             columns,
             cells,
+            covered: Vec::new(),
             unit: height as f64 / 48.,
         })
+    }
+
+    // The projection can include our own controls. Ignore every intersected
+    // minor tile, including partially covered cells at the viewport edges.
+    fn mask(&mut self, areas: &[Rect]) {
+        if areas.is_empty() {
+            return;
+        }
+        self.covered.resize(self.cells.len(), false);
+        let span = |a: f64, b: f64, dimension: usize| {
+            let lo = (a.clamp(0., 1.) * dimension as f64).floor() as usize;
+            let hi = (b.clamp(0., 1.) * dimension as f64).ceil() as usize;
+            lo / MINOR_PX..hi.div_ceil(MINOR_PX)
+        };
+        for &Rect(x0, y0, x1, y1) in areas {
+            if !(x0 < x1 && y0 < y1) {
+                continue;
+            }
+            let xs = span(x0, x1, self.grid.width);
+            for y in span(y0, y1, self.grid.height) {
+                let row = y * self.columns;
+                self.covered[row + xs.start..row + xs.end].fill(true);
+            }
+        }
     }
 
     // Match terrain in camera-relative units. Keep the fractional part so the
@@ -95,7 +123,11 @@ impl View {
             .map(|(x, y)| y / MINOR_PX * self.columns + x / MINOR_PX)
     }
     fn sample(&self, offset: Offset) -> Option<Color> {
-        self.index(offset).map(|i| self.cells[i])
+        let i = self.index(offset)?;
+        if self.covered.get(i) == Some(&true) {
+            return None;
+        }
+        Some(self.cells[i])
     }
     fn tile(&self, i: usize) -> Tile {
         self.grid
@@ -225,6 +257,7 @@ impl View {
                     && y >= 1
                     && (x + 1) < columns as i32
                     && (y + 1) < self.grid.height.div_ceil(MINOR_PX) as i32
+                    && self.covered.get(i) != Some(&true)
                     && !water
                     && (avatar || distance(ground, color) < 115));
             if !open[i] {
@@ -429,13 +462,15 @@ pub struct Recording {
     marks: Vec<(f64, Landmark)>,
     current: Option<(f64, Landmark)>,
     last_seen: f64,
+    missing_since: Option<f64>,
     pub target: Option<Point>,
     pub jumps: Vec<f64>,
 }
 
 impl Recording {
-    pub fn begin(frame: &Frame<'_>, now: f64) -> Option<Self> {
-        let view = View::read(frame)?;
+    pub fn begin(frame: &Frame<'_>, now: f64, controls: &[Rect]) -> Option<Self> {
+        let mut view = View::read(frame)?;
+        view.mask(controls);
         let mark = view.landmark((0, 0))?;
         view.ground()?;
         if mark.locate(&view, (0, 0))? != (0, 0) {
@@ -446,13 +481,35 @@ impl Recording {
             marks: vec![(now, mark)],
             current: None,
             last_seen: now,
+            missing_since: None,
             target: None,
             jumps: vec![],
         })
     }
-    #[cfg(target_os = "android")]
+    pub fn paused(&self, now: f64) -> bool {
+        now - self.last_seen > PAUSE_AFTER
+    }
+    #[cfg(any(test, target_os = "android"))]
     pub fn resume_after_picker(&mut self, now: f64) {
-        self.last_seen = now;
+        // The full-screen picker isn't a terrain observation. It cannot
+        // repair a lost track or relabel an old position as a fresh one.
+        if self.missing_since.is_none() {
+            self.last_seen = now;
+        }
+    }
+    fn at_spawn(&self) -> bool {
+        self.marks.len() == 1 && self.current.is_none()
+    }
+    #[cfg(any(test, target_os = "android"))]
+    pub fn select_spawn_tile(&mut self, p: Point) -> Result<(), &'static str> {
+        if self.missing_since.is_some() {
+            return Err(LOST);
+        }
+        if !self.at_spawn() {
+            return Err("이미 이동했습니다. 목적지까지 걸어간 뒤 [도착]을 누르세요.");
+        }
+        self.target = Some(p);
+        Ok(())
     }
     pub fn agrees(&self, other: &Self) -> bool {
         self.marks[0]
@@ -460,21 +517,31 @@ impl Recording {
             .locate(&other.origin, (0, 0))
             .is_some_and(|(x, y)| x.abs().max(y.abs()) <= 1)
     }
-    pub fn sample(&mut self, frame: &Frame<'_>, now: f64) -> Result<(), &'static str> {
-        if now - self.last_seen > 3. {
-            return Err(LOST);
-        }
-        let Some(view) = View::read(frame) else {
+    pub fn sample(
+        &mut self,
+        frame: &Frame<'_>,
+        now: f64,
+        controls: &[Rect],
+    ) -> Result<(), &'static str> {
+        // Always try this frame first. A slow capture or a short obstruction
+        // must not reject the very frame that re-establishes the same track.
+        let observation = View::read(frame).and_then(|mut view| {
+            view.mask(controls);
+            let offset = self.marks.last()?.1.locate(&view, (0, 0))?;
+            Some((offset, view.landmark((0, 0))?))
+        });
+        let Some(((x, y), mark)) = observation else {
+            if now - *self.missing_since.get_or_insert(now) >= RECOVER_FOR {
+                return Err("12초 동안 지형을 찾지 못해 기록을 중단했습니다. 스폰에서 탑뷰와 줌을 다시 맞추세요.");
+            }
             return Ok(());
         };
-        let Some((x, y)) = self.marks.last().unwrap().1.locate(&view, (0, 0)) else {
-            return Ok(());
-        };
-        let Some(mark) = view.landmark((0, 0)) else {
-            return Ok(());
-        };
+        self.missing_since = None;
         self.last_seen = now;
         let dist = x.abs().max(y.abs());
+        if dist >= 2 {
+            self.target = None;
+        }
         self.current = (2..5).contains(&dist).then(|| (now, mark.clone()));
         if dist >= 5 {
             if self.marks.len() >= MAX_MARKS - 1 {
@@ -486,8 +553,11 @@ impl Recording {
     }
 
     pub fn finish(&self, now: f64) -> Result<TileRoute, &'static str> {
+        if self.missing_since.is_some() || self.paused(now) {
+            return Err(LOST);
+        }
         let mut marks = self.marks.clone();
-        if let Some(p) = self.target.filter(|_| marks.len() == 1) {
+        if let Some(p) = self.target.filter(|_| self.at_spawn()) {
             let (at, residual) = self.origin.relative(p);
             let dist = at.0.abs().max(at.1.abs());
             if dist < 2 || self.origin.next(at, residual, &[], false).is_none() {
@@ -500,9 +570,6 @@ impl Recording {
             }
             marks.push((now, goal));
         } else {
-            if now - self.last_seen > 0.7 {
-                return Err(LOST);
-            }
             if let Some(last) = self.current.clone() {
                 marks.push(last);
             }
@@ -664,11 +731,11 @@ pub(crate) fn fixture() -> serde_json::Value {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     const W: usize = 1024;
     const H: usize = 768;
-    fn terrain(shift: usize) -> Vec<u8> {
+    pub(crate) fn terrain(shift: usize) -> Vec<u8> {
         // A moving viewport on a fixed non-periodic, two-toned surface.
         let mut bytes = vec![0; W * H * 4];
         for y in 0..H / MINOR_PX {
@@ -690,13 +757,13 @@ mod tests {
         }
         bytes
     }
-    fn frame(bytes: &[u8]) -> Frame<'_> {
+    pub(crate) fn frame(bytes: &[u8]) -> Frame<'_> {
         Frame::new(bytes, W, H, W * 4, 4, false).unwrap()
     }
     fn nearby(start: &Frame<'_>) -> TileRoute {
-        let mut rec = Recording::begin(start, 0.).unwrap();
+        let mut rec = Recording::begin(start, 0., &[]).unwrap();
         rec.target = Some(Point(0.5 + 96. / W as f64, 0.5));
-        rec.finish(1.).unwrap()
+        rec.finish(0.5).unwrap()
     }
 
     #[test]
@@ -731,7 +798,7 @@ mod tests {
     fn visible_goal_can_be_picked_beyond_the_per_frame_tracking_window() {
         let bytes = terrain(0);
         let start = frame(&bytes);
-        let mut rec = Recording::begin(&start, 0.).unwrap();
+        let mut rec = Recording::begin(&start, 0., &[]).unwrap();
         rec.target = Some(Point(0.5 + 320. / W as f64, 0.5));
         let mut f = Follower::new(rec.finish(0.3).unwrap()).unwrap();
         f.observe(&start, 0.).unwrap();
@@ -781,14 +848,14 @@ mod tests {
         let start = frame(&bytes);
         let route = nearby(&start);
         let blank = vec![0; W * H * 4];
-        assert!(Recording::begin(&frame(&blank), 0.).is_none());
+        assert!(Recording::begin(&frame(&blank), 0., &[]).is_none());
         let mut f = Follower::new(route.clone()).unwrap();
         assert!(matches!(f.observe(&frame(&blank), 0.), Ok(Decision::Wait)));
         assert!(f.observe(&frame(&blank), 3.1).is_err());
         let other = terrain(7);
         let spawn = route.spawn_reference().unwrap();
-        assert!(spawn.matches(&Recording::begin(&start, 0.).unwrap()));
-        assert!(!spawn.matches(&Recording::begin(&frame(&other), 0.).unwrap()));
+        assert!(spawn.matches(&Recording::begin(&start, 0., &[]).unwrap()));
+        assert!(!spawn.matches(&Recording::begin(&frame(&other), 0., &[]).unwrap()));
         assert!(Follower::new(route.clone())
             .unwrap()
             .observe(&frame(&other), 0.)
@@ -801,14 +868,73 @@ mod tests {
     }
 
     #[test]
+    fn recovery_uses_the_next_matching_frame_and_never_saves_an_unseen_goal() {
+        let bytes = terrain(0);
+        let start = frame(&bytes);
+        let black = vec![0; W * H * 4];
+        let blank = frame(&black);
+        let goal = Point(0.5 + 96. / W as f64, 0.5);
+        let mut rec = Recording::begin(&start, 0., &[]).unwrap();
+        rec.select_spawn_tile(goal).unwrap();
+        rec.sample(&blank, 0.2, &[]).unwrap();
+        assert!(rec.finish(0.25).is_err());
+        assert!(rec.paused(0.71));
+        rec.resume_after_picker(1.);
+        assert!(rec.paused(1.));
+        assert!(rec.select_spawn_tile(goal).is_err());
+        rec.sample(&blank, 3.01, &[]).unwrap();
+        rec.sample(&start, 3.5, &[]).unwrap();
+        assert!(!rec.paused(3.51));
+        rec.resume_after_picker(25.);
+        rec.select_spawn_tile(goal).unwrap();
+        assert_eq!(rec.finish(25.1).unwrap().len(), 2);
+        rec.sample(&frame(&terrain(3)), 25.2, &[]).unwrap();
+        assert!(rec.target.is_none());
+        assert!(rec.select_spawn_tile(goal).is_err());
+        assert_eq!(rec.finish(25.3).unwrap().len(), 2);
+        rec.sample(&blank, 26., &[]).unwrap();
+        assert!(rec.sample(&blank, 38., &[]).unwrap_err().contains("12초"));
+        assert!(rec.finish(38.).is_err());
+    }
+
+    #[test]
+    fn controls_are_excluded_from_terrain_and_never_become_landmarks() {
+        let bytes = terrain(0);
+        let start = frame(&bytes);
+        let panel = Rect(-0.1, -0.1, 0.2, 0.18);
+        let mut rec = Recording::begin(&start, 0., &[panel]).unwrap();
+        let controls = [
+            panel,
+            Rect(0.19, 0.44, 0.42, 0.81),
+            Rect(0.62, 0.54, 0.74, 0.78),
+        ];
+        let mut view = View::read(&start).unwrap();
+        view.mask(&controls);
+        assert!(view.sample((-9, 6)).is_none());
+        assert!(view.sample((0, -10)).is_some());
+        let mark = view.landmark((0, 0)).unwrap();
+        for Sample(x, y, _) in &mark.samples {
+            assert!(view.sample((*x as i32, *y as i32)).is_some());
+        }
+        // Even with a delayed capture, partial coverage allows a unique match.
+        rec.sample(&start, 4., &controls).unwrap();
+        assert!(!rec.paused(4.));
+        rec.sample(&start, 4.5, &[Rect(0., 0., 1., 1.)]).unwrap();
+        assert!(rec.paused(5.));
+        assert!(rec.finish(5.).is_err());
+        rec.sample(&start, 5.1, &controls).unwrap();
+        assert!(!rec.paused(5.1));
+    }
+
+    #[test]
     fn distant_walk_saves_only_new_landmarks_and_jump_hints() {
         let start = terrain(0);
-        let mut rec = Recording::begin(&frame(&start), 0.).unwrap();
-        rec.sample(&frame(&start), 0.1).unwrap();
+        let mut rec = Recording::begin(&frame(&start), 0., &[]).unwrap();
+        rec.sample(&frame(&start), 0.1, &[]).unwrap();
         assert!(rec.finish(0.2).is_err());
         rec.jumps.push(0.25);
         for (i, shift) in [3, 6, 9, 12, 12].into_iter().enumerate() {
-            rec.sample(&frame(&terrain(shift)), 0.3 + i as f64 * 0.25)
+            rec.sample(&frame(&terrain(shift)), 0.3 + i as f64 * 0.25, &[])
                 .unwrap();
         }
         let route = rec.finish(1.4).unwrap();
@@ -849,7 +975,7 @@ mod tests {
     fn walk(w: usize, h: usize) -> Result<(), &'static str> {
         let bytes = pattern(w, h, 0);
         let view = Frame::new(&bytes, w, h, w * 3, 3, false).unwrap();
-        let mut r = Recording::begin(&view, 0.).ok_or("no spawn")?;
+        let mut r = Recording::begin(&view, 0., &[]).ok_or("no spawn")?;
         // Check both sides of a native tile boundary, including the half-pixel
         // viewport centers of odd-sized windows.
         let x0 = (w / 2 + 100) / MINOR_PX * MINOR_PX;

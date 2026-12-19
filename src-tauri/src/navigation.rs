@@ -554,6 +554,8 @@ pub struct Job {
     resume: bool,
     desktop_record: Option<usize>,
     recording: Option<Recording>,
+    pub control_areas: Vec<Rect>,
+    test_step: Option<&'static str>,
     signup: Option<f64>,
     candidate: Option<Recording>,
     reference: Option<Spawn>,
@@ -578,6 +580,8 @@ impl Job {
             resume,
             desktop_record: None,
             recording: None,
+            control_areas: vec![],
+            test_step: None,
             signup: None,
             candidate: None,
             reference: None,
@@ -589,6 +593,19 @@ impl Job {
     }
 
     pub fn message(&self) -> &'static str {
+        if let Some(step) = self.test_step {
+            return step;
+        }
+        if self.picking {
+            return "스폰에서 보이는 바닥을 선택하세요.";
+        }
+        if self
+            .recording
+            .as_ref()
+            .is_some_and(|rec| rec.paused(crate::now()))
+        {
+            return "지형을 다시 찾는 중 · 이동을 멈추고 탑뷰 방향과 줌을 맞추세요.";
+        }
         if self.desktop_recording() {
             return "스폰 타일 기록 · 보이는 바닥을 클릭하거나 직접 걸어간 뒤 F6을 누르세요.";
         }
@@ -599,7 +616,7 @@ impl Job {
             _ => {}
         }
         match (self.action, self.recording_at) {
-            (_, Some(_)) => "길 기록 중 · 이동 버튼을 누르고 도착하면 저장하세요.",
+            (_, Some(_)) => "길 기록 중 · 보이는 바닥은 [목적지 타일], 직접 걸어간 뒤에는 [도착]",
             (Task::Sell, _) => "판매 · 이동 또는 판매 중",
             (Task::CalibrateSale, _) => match self.steps.front() {
                 Some(Step::Check(Check::Calibrate(CalibrationStage::Dialog))) => {
@@ -654,7 +671,11 @@ impl Job {
             serde_json::to_value(path).map_err(|_| "길을 저장할 수 없습니다.")?,
         )))
     }
-    #[cfg(target_os = "android")]
+    #[cfg(any(test, target_os = "android"))]
+    pub fn recording_paused(&self, now: f64) -> Option<bool> {
+        Some(self.picking || self.recording.as_ref()?.paused(now))
+    }
+    #[cfg(any(test, target_os = "android"))]
     pub fn picking_goal(&mut self, active: bool, now: f64) {
         if let Some(rec) = self.recording.as_mut() {
             self.picking = active;
@@ -663,7 +684,7 @@ impl Job {
             }
         }
     }
-    #[cfg(target_os = "android")]
+    #[cfg(any(test, target_os = "android"))]
     pub fn mobile_target(&mut self, p: Point) -> Result<(), &'static str> {
         if !valid_point(&p) {
             return Err("화면 안의 타일을 선택하세요.");
@@ -671,8 +692,7 @@ impl Job {
         self.recording
             .as_mut()
             .ok_or("길 기록 중이 아닙니다.")?
-            .target = Some(p);
-        Ok(())
+            .select_spawn_tile(p)
     }
     #[cfg(target_os = "android")]
     pub fn mobile_jump(&mut self, now: f64) {
@@ -784,7 +804,7 @@ impl Job {
         }
         if let Some(rec) = self.recording.as_mut() {
             self.ready_at = now + 0.10;
-            return match rec.sample(frame.unwrap(), now) {
+            return match rec.sample(frame.unwrap(), now, &self.control_areas) {
                 Ok(()) => Tick::Wait,
                 Err(e) => Tick::Failed(e),
             };
@@ -796,12 +816,33 @@ impl Job {
                 message: match self.action {
                     Task::Sell => "판매 후 낚시 장소로 돌아왔습니다.",
                     Task::CalibrateSale => "판매 위치 보정을 완료했습니다.",
+                    Task::StickTest => "조이스틱 테스트 입력 완료 · W → A → S → D",
+                    Task::JumpTest => "점프 테스트 입력 완료 · 제자리 → 이동",
                     _ => "이동 동작이 끝났습니다.",
                 },
             };
         };
         match step {
             Step::Input(motion, after) => {
+                self.test_step = match (self.action, &motion) {
+                    (Task::StickTest, Motion::Stick { x: 0, y: -1, .. }) => {
+                        Some("조이스틱 1/4 · W 앞으로")
+                    }
+                    (Task::StickTest, Motion::Stick { x: -1, y: 0, .. }) => {
+                        Some("조이스틱 2/4 · A 왼쪽")
+                    }
+                    (Task::StickTest, Motion::Stick { x: 0, y: 1, .. }) => {
+                        Some("조이스틱 3/4 · S 뒤로")
+                    }
+                    (Task::StickTest, Motion::Stick { x: 1, y: 0, .. }) => {
+                        Some("조이스틱 4/4 · D 오른쪽")
+                    }
+                    (Task::JumpTest, Motion::Tap(..)) => Some("점프 1/2 · 제자리"),
+                    (Task::JumpTest, Motion::Stick { jump: Some(_), .. }) => {
+                        Some("점프 2/2 · 앞으로 이동")
+                    }
+                    _ => None,
+                };
                 self.ready_at = now + motion.seconds() + after;
                 Tick::Input(motion)
             }
@@ -823,7 +864,7 @@ impl Job {
                     );
                 }
                 self.ready_at = now + 0.12;
-                let next = Recording::begin(frame, now)
+                let next = Recording::begin(frame, now, &self.control_areas)
                     .filter(|rec| self.reference.as_ref().is_none_or(|r| r.matches(rec)));
                 if self
                     .candidate
@@ -1514,6 +1555,65 @@ mod tests {
         assert!(!confirmed(&opened, point, opened.sale_color(point, true)));
     }
 
+    #[test]
+    fn picker_blocks_recording_input_and_moving_invalidates_spawn_selection() {
+        use crate::trail::tests::{frame, terrain};
+        let bytes = terrain(0);
+        let spawn = frame(&bytes);
+        let mut job = Job::new(Task::RecordFish, 0., false);
+        assert_eq!(job.recording_paused(0.), None);
+        job.steps.push_back(Step::Register);
+        assert!(matches!(job.tick(0., &spawn), Tick::Wait));
+        assert!(matches!(job.tick(0.2, &spawn), Tick::Wait));
+        assert_eq!(job.recording_paused(0.2), Some(false));
+        job.picking_goal(true, 0.3);
+        assert_eq!(job.recording_paused(0.4), Some(true));
+        assert!(matches!(
+            job.tick(9., &frame(&vec![0; bytes.len()])),
+            Tick::Wait
+        ));
+        job.picking_goal(false, 10.);
+        let p = Point(0.6, 0.5);
+        assert!(job.mobile_target(p).is_ok());
+        assert_eq!(job.recording_paused(10.), Some(false));
+        assert!(matches!(job.tick(10.1, &frame(&terrain(6))), Tick::Wait));
+        assert!(job.mobile_target(p).is_err());
+        assert_eq!(job.recording_paused(11.), Some(true));
+    }
+
+    #[test]
+    fn tests_report_the_actual_stick_and_jump_step_before_acknowledgement() {
+        let mut nav = Navigation::default();
+        nav.set_point("stick_center", Point(0.12, 0.8)).unwrap();
+        nav.set_point("stick_edge", Point(0.18, 0.8)).unwrap();
+        nav.set_point("jump_btn", Point(0.84, 0.8)).unwrap();
+        let mut job = nav.job(Task::StickTest, 0., false).unwrap();
+        for (i, (dx, dy, key)) in [(0, -1, "W"), (-1, 0, "A"), (0, 1, "S"), (1, 0, "D")]
+            .into_iter()
+            .enumerate()
+        {
+            let tick = job.tick_inner(i as f64 * 1.3, (1280, 720), None, &[]);
+            assert!(
+                matches!(tick, Tick::Input(Motion::Stick { x,y,ms:800,jump:None,.. }) if x==dx && y==dy)
+            );
+            assert!(job.message().contains(key));
+        }
+        assert!(matches!(
+            job.tick_inner(5.3, (1280, 720), None, &[]),
+            Tick::Done { .. }
+        ));
+        let mut job = nav.job(Task::JumpTest, 0., false).unwrap();
+        assert!(matches!(
+            job.tick_inner(0., (1280, 720), None, &[]),
+            Tick::Input(Motion::Tap(..))
+        ));
+        assert!(job.message().contains("제자리"));
+        assert!(matches!(
+            job.tick_inner(1., (1280, 720), None, &[]),
+            Tick::Input(Motion::Stick { jump: Some(_), .. })
+        ));
+        assert!(job.message().contains("이동"));
+    }
     #[test]
     fn a_running_route_stops_when_the_capture_dimensions_change() {
         let mut nav = Navigation::default();

@@ -2,6 +2,8 @@ package com.acrux.next
 
 import android.os.Handler
 import android.os.Looper
+import android.view.View
+import android.widget.Toast
 import org.json.JSONObject
 
 /** Manual exploration pad. Rust samples the screen and saves the terrain along the walk. */
@@ -9,6 +11,9 @@ class RouteDriver(private val service: TapService) {
     private val main = Handler(Looper.getMainLooper())
     private var pad: RecPad? = null
     private var jumpReady = false
+    private var areas = DoubleArray(0)
+    private var areaSession: Int? = null
+    private var picking = false
     @Volatile private var recorder: Thread? = null
     @Volatile private var finishing = false
 
@@ -31,17 +36,66 @@ class RouteDriver(private val service: TapService) {
         Joy.start()
     }
 
+    fun updateAreas(panel: View) {
+        if (picking) return
+        val token = Native.generation()
+        val display = service.screen()
+        if (display[0] <= 0 || display[1] <= 0) return
+        val visible = listOfNotNull(panel, pad?.keyView, pad?.jumpView)
+            .filter { it.isShown && it.width > 0 && it.height > 0 }
+        val rects = DoubleArray(visible.size * 4)
+        val origin = IntArray(2)
+        visible.forEachIndexed { i, view ->
+            view.getLocationOnScreen(origin)
+            rects[i*4] = origin[0].toDouble() / display[0]
+            rects[i*4+1] = origin[1].toDouble() / display[1]
+            rects[i*4+2] = (origin[0] + view.width).toDouble() / display[0]
+            rects[i*4+3] = (origin[1] + view.height).toDouble() / display[1]
+        }
+        if (areaSession == token && areas.contentEquals(rects)) return
+        areaSession = token
+        areas = rects
+        Native.recordingAreas(token, rects)
+    }
+
+    fun pickingGoal(active: Boolean) {
+        picking = active
+        Native.pickingGoal(active)
+        val input = pad ?: return
+        if (active) {
+            input.pause(true)
+            Joy.pilot.cancel()
+        }
+        val visibility = if (active) View.INVISIBLE else View.VISIBLE
+        input.keyView?.visibility = visibility
+        input.jumpView?.visibility = visibility
+        if (!active && Native.recordingState(Joy.generation) == 1) input.pause(false)
+    }
+
     fun beginRecord() {
         if (pad != null || recorder?.isAlive == true) return
         configure()
-        val input = RecPad()
+        val input = RecPad(service)
         pad = input
         finishing = false
         val generation = Joy.generation
         input.show()
         recorder = Thread({
             try {
-                while (Native.inputCurrent(generation) && !Thread.currentThread().isInterrupted && !finishing) {
+                var paused = false
+                while (!Thread.currentThread().isInterrupted && !finishing) {
+                    val state = Native.recordingState(generation)
+                    if (state == 0) break
+                    if (paused != (state == 2)) {
+                        paused = state == 2
+                        val waitForTerrain = paused
+                        if (paused) Joy.pilot.cancel()
+                        main.post { if (pad === input && !picking) input.pause(waitForTerrain) }
+                    }
+                    if (paused || input.paused) {
+                        Thread.sleep(16)
+                        continue
+                    }
                     Joy.pilot.set(input.stick())
                     var jump = input.pollJump()
                     while (jump != 0) {
@@ -55,25 +109,40 @@ class RouteDriver(private val service: TapService) {
                 }
             } catch (_: InterruptedException) {
             } finally {
-                Joy.pilot.set(null)
-                Joy.pilot.jump(false)
-                Joy.settle(500)
-                if (finishing && Native.inputCurrent(generation)) {
-                    val error = Native.finishRoute(generation)
-                    if (error != null) { Native.platformLog(error, 'r'); Native.control(0) }
+                val worker = Thread.currentThread()
+                if (Joy.generation == generation) {
+                    Joy.pilot.cancel()
+                    Joy.settle(500)
                 }
-                main.post { input.hide(); if (pad === input) pad = null; recorder = null }
+                val error = if (finishing && Native.inputCurrent(generation)) Native.finishRoute(generation) else null
+                main.post {
+                    if (pad === input) {
+                        input.hide()
+                        pad = null
+                        if (error != null) {
+                            if (Native.inputCurrent(generation)) Native.control(0)
+                            Toast.makeText(service, LogService.tr(service, error), Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    if (recorder === worker) recorder = null
+                }
             }
         }, "acrux-route-record").also { it.start() }
     }
 
-    fun arrive() { finishing = true }
+    fun arrive() {
+        if (Native.recordingState(Joy.generation) != 1) return
+        finishing = true
+        Joy.pilot.cancel()
+    }
     fun stop() {
+        picking = false
+        finishing = false
         recorder?.interrupt()
-        Joy.pilot.set(null)
-        Joy.pilot.jump(false)
-        Joy.userDownAt = 0
-        pad?.hide()
-        pad = null
+        if (pad != null) {
+            Joy.pilot.cancel()
+            pad?.hide()
+            pad = null
+        }
     }
 }

@@ -1265,7 +1265,7 @@ const tileMode = !!window.acruxDesktopApi;
 const routeOk = pl => tileMode
   ? pl?.route?.origin === 'spawn-tiles-v1' && Array.isArray(pl.route.marks) && pl.route.marks.length >= 2 && pl.route.marks.length <= 160
   : !!pl?.route?.ev?.length;
-const tileGuide = '스폰에서 탑뷰를 유지하세요. 목적지가 보이면 바닥을 클릭하고, 화면 밖이면 WASD와 Space로 걸어가세요. F6 또는 [도착]으로 저장하세요.';
+const tileGuide = '스폰에서 카메라가 바닥을 똑바로 내려다보게 맞추세요. 방향과 줌은 그대로 유지하세요. 보이는 바닥은 이동 전에 클릭하세요. 화면 밖이면 WASD와 Space로 걸어가세요. F6 또는 [도착]으로 저장합니다.';
 const craftPlaceOk = () => (move().places || []).some(pl => pl.feat === 'mcraft' && routeOk(pl));
 // 제작할 포션: 직접 입력한 이름 → 게임에서 찾을 이름 (서버 crafter.typed_name 과 같게: 띄어쓰기 정리 · 끝 숫자 1~5 → 로마 숫자)
 const ROMAN_NUM = { 1: 'I', 2: 'II', 3: 'III', 4: 'IV', 5: 'V' };
@@ -1485,7 +1485,7 @@ const MPOS = {
                  ['notice', '알림', '쓰는 기능: 자동 낚시 (인벤토리 가득) · 포션 자동 제작 (Auto Crafted)', ['notice_region']],
                  ['ui', '대화창', '쓰는 기능: 자동 낚시 (판매) · 상인 자동 구매', ['dialog_pos']],
                  ['menu', '메뉴 버튼', '쓰는 기능: 서버 체크 (디스코드 봇) · 선택 — 비워 두면 기본 위치 (1920×1080 전체 화면 기준)', ['menu_pos']],
-                 ['move', tileMode ? '스폰과 카메라' : '이동 · 기준 장소', tileMode ? '모든 이동은 스폰에서 출발합니다. 지형을 확인할 수 없으면 이동을 멈춥니다.' : '모든 이동의 출발점 (리셋 → 카메라 정렬 → 걷기 → 줌) · 쓰는 기능: 자동 낚시 · 포션 자동 제작 · 오토 메모리 매치',
+                 ['move', tileMode ? '스폰과 카메라' : '이동 · 기준 장소', tileMode ? '이동은 항상 스폰에서 시작합니다. 도감은 필요 없습니다. 지형을 확인할 수 없으면 이동을 멈춥니다.' : '모든 이동의 출발점 (리셋 → 카메라 정렬 → 걷기 → 줌) · 쓰는 기능: 자동 낚시 · 포션 자동 제작 · 오토 메모리 매치',
                   moveBaseKeys, false, 'movebase']] },
   mfish: { box: 'mposFish',
            windows: [['panel_region', '낚시 대기 창 영역', 'Fish 버튼이 보일 때 창 테두리까지 드래그'],
@@ -1748,7 +1748,7 @@ const MPOS_CUSTOM = {
   movebase(el) {
     const m = move(), st = lastMove || {}, busy = !!st.running;
     const settings = tileMode ? MOVE_SET.filter(([k]) => ['reset_wait', 'tilt_px', 'o_time', 'margin'].includes(k)) : MOVE_SET;
-    el.innerHTML = (tileMode ? `<div class="row"><span>스폰 기준 타일 이동<small>16px 마이너 타일 8×8개가 메이저 타일 하나를 이룹니다. 한 걸음마다 새 화면에서 길을 다시 찾습니다.</small></span></div>` : `
+    el.innerHTML = (tileMode ? `<div class="row"><span>스폰 기준 타일 이동<small>일반 설정과 스폰 경로는 유지됩니다. 이전 방식으로 저장한 길만 다시 지정하세요. 16px 마이너 타일 8×8개가 메이저 타일 하나를 이룹니다.</small></span></div>` : `
       <div class="row"><span>기준 장소로 이동<small>위 순서대로 테스트</small></span>
         <span class="pos"><b class="move-state">${esc(busy ? (st.msg || '이동 중') : '대기')}</b>
         <button class="btn mini" type="button" data-move-base ${busy ? 'disabled' : ''}>기준 장소로 이동</button>

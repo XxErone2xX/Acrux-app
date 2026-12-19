@@ -29,7 +29,7 @@ extern "C" {
     fn acrux_update_notification(text: *const std::ffi::c_char);
     fn acrux_window(out: *mut Window, front: bool) -> bool;
     fn acrux_focus(pid: i32) -> bool;
-    fn acrux_ready(prompt: bool) -> bool;
+    fn acrux_access(request: u32) -> u32;
     fn acrux_snapshot(target: Window, rgba: *mut u8, w: usize, h: usize) -> bool;
     fn acrux_cursor(x: *mut f64, y: *mut f64);
     fn acrux_pressed(key: u16) -> bool;
@@ -61,11 +61,61 @@ pub fn game_available() -> bool {
 pub fn geometry() -> Option<(usize, usize)> {
     window(false).map(|w| (w.w as usize, w.h as usize))
 }
+fn permissions(request: u32) -> crate::mac_access::Access {
+    let access = crate::mac_access::Access::from_mask(unsafe { acrux_access(request) });
+    let mut state = runtime();
+    state.capture = access.capture;
+    state.input = access.input;
+    access
+}
+
+pub fn access_action(action: &str) -> Result<crate::mac_access::Access, String> {
+    let request = match action {
+        "status" => 0,
+        "capture" => 1,
+        "input" => 2,
+        "screenSettings" | "inputSettings" | "reveal" => {
+            let mut cmd = std::process::Command::new("/usr/bin/open");
+            if action == "reveal" {
+                let exe = std::env::current_exe().map_err(|_| "실행 중인 앱을 찾지 못했습니다.")?;
+                let bundle = exe
+                    .ancestors()
+                    .find(|p| p.extension().is_some_and(|ext| ext == "app"))
+                    .ok_or("실행 중인 앱 번들을 찾지 못했습니다.")?;
+                cmd.arg("-R").arg(bundle);
+            } else {
+                cmd.arg(if action == "screenSettings" {
+                    "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+                } else {
+                    "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+                });
+            }
+            if !cmd.status().is_ok_and(|status| status.success()) {
+                return Err("시스템 설정 또는 Finder를 열지 못했습니다.".into());
+            }
+            0
+        }
+        _ => return Err("알 수 없는 권한 작업입니다.".into()),
+    };
+    Ok(permissions(request))
+}
+
+pub fn check_input() -> Result<(), &'static str> {
+    permissions(0).require(true)
+}
+
 pub fn focus_game() -> Result<(), String> {
+    check_input()?;
+    activate_game()
+}
+
+pub fn focus_for_preview() -> Result<(), String> {
+    permissions(0).require(false)?;
+    activate_game()
+}
+
+fn activate_game() -> Result<(), String> {
     let w = window(false).ok_or("Roblox 창을 열어 주세요.")?;
-    if !unsafe { acrux_ready(true) } {
-        return Err("시스템 설정에서 Acrux의 화면 기록과 손쉬운 사용을 허용하세요.".into());
-    }
     if window(true).is_none() {
         unsafe {
             acrux_focus(w.pid);
@@ -93,7 +143,8 @@ fn capture(w: Window) -> Result<Vec<u8>, String> {
     pixels[..4].copy_from_slice(&(width as u32).to_le_bytes());
     pixels[4..8].copy_from_slice(&(height as u32).to_le_bytes());
     if !unsafe { acrux_snapshot(w, pixels[8..].as_mut_ptr(), width, height) } {
-        return Err("Roblox 화면을 읽지 못했습니다. 화면 기록 권한을 확인하세요.".into());
+        permissions(0).require(false)?;
+        return Err("Roblox 화면을 읽지 못했습니다. 게임 창이 화면에 보이는지 확인하세요.".into());
     }
     Ok(pixels)
 }
@@ -102,7 +153,7 @@ pub fn snapshot() -> Result<Vec<u8>, String> {
 }
 pub fn open_game() -> Result<(), String> {
     if game_available() {
-        return focus_game();
+        return activate_game();
     }
     open("roblox://placeId=15532962292")
 }
@@ -327,17 +378,14 @@ fn cursor(w: Window) -> Point {
     Point((x - w.x) / w.w, (y - w.y) / w.h)
 }
 pub fn start() -> io::Result<()> {
-    {
-        let mut state = runtime();
-        state.capture = true;
-        state.input = true;
-    }
+    permissions(0);
     thread::Builder::new()
         .name("acrux-macos".into())
         .spawn(|| {
             let mut stateful: Option<Input> = None;
             let mut arrive = false;
             let mut skip = false;
+            let mut last_access = Instant::now();
             loop {
                 let (phase, generation) = {
                     let s = runtime();
@@ -367,6 +415,17 @@ pub fn start() -> io::Result<()> {
                 if !phase.active() {
                     thread::sleep(Duration::from_millis(35));
                     continue;
+                }
+                if last_access.elapsed() >= Duration::from_secs(1) {
+                    last_access = Instant::now();
+                    if let Err(error) = permissions(0).require(true) {
+                        let mut state = runtime();
+                        if state.input_current(generation) {
+                            state.stop(error);
+                            state.record();
+                        }
+                        continue;
+                    }
                 }
                 if finish && runtime().arrive_desktop() {
                     continue;
@@ -413,7 +472,7 @@ pub fn start() -> io::Result<()> {
                         state.generation = generation;
                     }
                     state.window = w;
-                    let ok = state.send(cmd);
+                    let ok = permissions(0).require(true).is_ok() && state.send(cmd);
                     crate::desktop_input_ack(generation, ok);
                     if !ok {
                         state.release();
@@ -437,7 +496,7 @@ pub fn cancel_pick() {
 }
 fn select(region: bool) -> Result<(Point, Point), String> {
     let id = PICK.fetch_add(1, Ordering::AcqRel) + 1;
-    focus_game()?;
+    activate_game()?;
     let w = window(true).ok_or("게임 창이 없습니다.")?;
     let mut down = unsafe { acrux_left() };
     let mut start = None;

@@ -852,3 +852,16 @@ body:not(.in-page) .lang.in-card { display: none; }
 .store-pages:empty { display: none; }
 .mod-card .store-meta { color: var(--faint); font-size: 11.5px; }
 .mod-card .store-done { color: var(--green); font-size: 12px; }
+
+/* Desktop alpha permission check */
+dialog.mac-access { zoom: calc(1 / var(--app-scale, 1)); color: var(--fg); margin: auto;
+  background: var(--panel); border: 1px solid var(--line); box-shadow: 0 14px 52px #0006;
+  padding: 22px; width: min(490px, calc(100vw - 36px)); max-height: calc(100vh - 36px); overflow: auto; }
+.mac-access::backdrop { background: rgba(0, 0, 0, .65); }
+.mac-access .hint { white-space: normal; line-height: 1.55; margin: 6px 0 10px; }
+.mac-access .access-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+  padding: 12px 0; border-top: 1px solid var(--line, #41424a); }
+.mac-access .access-row div { flex: 1 1 175px; }
+.mac-access .access-row .hint { margin: 3px 0 0; }
+.mac-access .confirm-btns { flex-wrap: wrap; }
+.mac-access .btn[hidden] { display: none; }

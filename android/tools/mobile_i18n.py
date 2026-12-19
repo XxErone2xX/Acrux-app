@@ -776,21 +776,70 @@ E = [
     ["연결 기다리는 중", "Waiting to link", "連携待ち"],
     ["비공개 서버 확인 중", "Checking the private server", "プライベートサーバーを確認中"],
     ["비공개 서버로 복귀 중", "Returning to the private server", "プライベートサーバーに復帰中"],
+    # Alpha access, recording and gesture feedback
+    ["경유 지점 {0}개", "Landmarks: {0}", "地形の目印 {0} 個"],
+    ["설정 → 접근성 → 설치된 앱에서 Acrux Mobile Alpha를 선택하세요.", "Select Acrux Mobile Alpha under Settings → Accessibility → Installed apps.", "設定 → ユーザー補助 → インストール済みのアプリで Acrux Mobile Alpha を選んでください。"],
+    ["Android가 접근성 설정을 제한한 경우 · 알파 앱 정보 확인", "If Android restricts accessibility, check the Alpha app info", "ユーザー補助が制限されている場合は、アルファ版のアプリ情報を確認してください"],
+    ["도감은 필요 없습니다. 스폰에서 카메라가 바닥을 똑바로 내려다보게 맞추세요. 방향과 줌은 그대로 유지하세요.", "No Collection menu is needed. Look straight down at spawn and keep the camera direction and zoom fixed.", "図鑑は不要です。スポーン地点でカメラを真下に向け、向きとズームを保ってください。"],
+    ["⚙ → [조이스틱]에서 화면 속 조이스틱을 찾고 [스폰]에서 재설정 버튼을 지정한 뒤 [길] → [길 기록]을 누르세요.", "In ⚙ → [Joystick], locate the stick. Set the reset buttons in [Spawn], then open [Routes] → [Record route].", "⚙ → [ジョイスティック] で位置を検出し、[スポーン] でリセットボタンを設定したら、[道] → [道を記録] を押してください。"],
+    ["목적지 지정", "Choose a destination", "目的地の指定"],
+    ["보이는 바닥은 이동 전에 [목적지 타일]로 선택하세요. 화면 밖은 직접 걸어가 [도착]을 누르세요.", "For visible ground, choose [Destination tile] before moving. For a point off screen, walk there and tap [Arrived].", "見える床は移動前に [目的地のタイル] で選びます。画面外なら歩いてから [到着] を押します。"],
+    ["W 위 · A 왼쪽 · S 아래 · D 오른쪽. 한 번 눌러 이동하고 다시 눌러 멈춥니다. 가운데 ■는 이동 정지입니다.", "W up · A left · S down · D right. Tap to move and tap again to stop. The centre ■ stops all directions.", "W 上 · A 左 · S 下 · D 右。タップで移動し、もう一度タップすると止まります。中央の ■ は全方向の移動を止めます。"],
+    ["[정지]는 저장하지 않고 기록을 취소합니다. 지형을 다시 찾으면 방향을 새로 눌러 주세요.", "[Stop] cancels without saving. After tracking resumes, tap a direction again.", "[停止] で保存せずに記録を取り消します。地形を再検出したら、方向をもう一度押してください。"],
+    ["일반 설정과 스폰 경로는 유지됩니다. #106 이하에서 저장한 길만 다시 지정하세요.", "Settings and spawn routes are kept. Only legacy routes from build #106 or earlier need to be recorded again.", "一般設定とスポーン経路は引き継がれます。#106 までの旧方式のルートだけを記録し直してください。"],
+    ["제보할 때 버전 옆의 #빌드 번호를 함께 알려 주세요.", "Include the #build number beside the version when reporting an issue.", "不具合の報告にはバージョンの横の #ビルド番号も添えてください。"],
+    ["정식판만 켜짐 · Alpha를 확인하세요", "Only the stable app is enabled. Check Alpha.", "正式版のみ有効です。Alpha を確認してください。"],
+    ["Alpha 연결 대기 중", "Waiting for Alpha to connect", "Alpha の接続待ち"],
+    ["연결 상태 확인 필요", "Check the connection", "接続状態を確認してください"],
+    ["게임 화면을 터치하려면 접근성 서비스가 필요합니다.\n\n설정 → 접근성 → 설치된 앱에서 Acrux Mobile Alpha를 선택하세요. 정식판과 알파는 각각 설정합니다.\n\n권한을 허용한 뒤 앱으로 돌아와 연결 상태를 확인하세요.", "Accessibility is required to tap the game screen.\n\nSelect Acrux Mobile Alpha under Settings → Accessibility → Installed apps. Stable and Alpha have separate permissions.\n\nReturn to the app to check the connection.", "ゲーム画面のタップにはユーザー補助が必要です。\n\n設定 → ユーザー補助 → インストール済みのアプリで Acrux Mobile Alpha を選びます。正式版とアルファ版の設定は別です。\n\n許可したらアプリに戻り、接続状態を確認してください。"],
+    ["도감은 필요 없습니다. 스폰에서 카메라가 바닥을 똑바로 내려다보게 맞추세요. 방향과 줌은 그대로 유지하세요.\n\n조이스틱 → 스폰 재설정 버튼 → 낚시 장소 길 순서로 설정합니다.", "No Collection menu is needed. Look straight down at spawn and keep the camera direction and zoom fixed.\n\nSet up the joystick, reset buttons, then the fishing route.", "図鑑は不要です。スポーン地点でカメラを真下に向け、向きとズームを保ちます。\n\nジョイスティック、リセットボタン、釣り場へのルートの順に設定します。"],
+    ["⚙ → [길] → 낚시 장소 '길 기록' 을 눌러 주세요.\n\n보이는 바닥은 이동 전에 [목적지 타일]로 선택하면 바로 저장됩니다. 화면 밖이면 패드로 직접 걸어가세요.\n· W A S D 탭 = 켜기 · 다시 탭 = 끄기 · 모서리 = 대각선 · ■ = 멈춤\n· 점프 탭 = 한 번 · [홀드] = 계속 누름\n\n다 걸었으면 [도착]으로 저장하세요. [정지]는 기록을 취소합니다.", "In ⚙ → [Routes], tap [Record route] for the fishing spot.\n\nFor visible ground, choose [Destination tile] before moving to save immediately. If it is off screen, use the pad.\n· Tap W A S D to toggle movement. Corners move diagonally. ■ stops movement.\n· Tap jump once or use [Hold].\n\n[Arrived] saves your walk. [Stop] cancels recording.", "⚙ → [道] で釣り場の [道を記録] を押してください。\n\n見える床は移動前に [目的地のタイル] で選ぶとすぐに保存されます。画面外ならパッドで歩いてください。\n· W A S D をタップして移動を切り替えます。角は斜め移動、■ は移動停止です。\n· タップでジャンプ、[ホールド] で長押しです。\n\n[到着] で保存、[停止] で記録を取り消します。"],
+    ["지형을 다시 찾은 뒤 목적지를 선택하세요.", "Wait for terrain tracking to resume before picking a destination.", "地形を再検出してから目的地を選んでください。"],
+    ["조작 창이 터치 위치를 가립니다. 창을 옮긴 뒤 다시 시작하세요.", "The control panel covers the touch point. Move it and try again.", "操作パネルがタッチ位置に重なっています。移動してからやり直してください。"],
+    ["Android가 터치 요청을 거부했습니다. 접근성 연결을 확인하세요.", "Android rejected the touch. Check the accessibility connection.", "Android がタッチを拒否しました。ユーザー補助の接続を確認してください。"],
+    ["터치 경로를 만들 수 없습니다. 조이스틱과 점프 위치를 확인하세요.", "Cannot create a gesture. Check the joystick and jump positions.", "タッチ経路を作成できません。ジョイスティックとジャンプの位置を確認してください。"],
+    ["Android가 터치를 취소했습니다. 화면에서 손을 뗀 뒤 다시 시도하세요.", "Android cancelled the touch. Lift your fingers and try again.", "Android がタッチをキャンセルしました。画面から指を離してやり直してください。"],
+    ["스폰에서 보이는 바닥을 선택하세요.", "Choose ground visible from spawn.", "スポーン地点から見える床を選んでください。"],
+    ["지형을 다시 찾는 중 · 이동을 멈추고 탑뷰 방향과 줌을 맞추세요.", "Looking for terrain. Stop moving and restore the top-down direction and zoom.", "地形を再検出中。移動を止め、真上からの向きとズームを戻してください。"],
+    ["길 기록 중 · 보이는 바닥은 [목적지 타일], 직접 걸어간 뒤에는 [도착]", "Recording · [Destination tile] for visible ground, [Arrived] after walking", "記録中 · 見える床は [目的地のタイル]、歩いた後は [到着]"],
+    ["조이스틱 테스트 입력 완료 · W → A → S → D", "Joystick test sent · W → A → S → D", "ジョイスティックの入力完了 · W → A → S → D"],
+    ["점프 테스트 입력 완료 · 제자리 → 이동", "Jump test sent · standing → moving", "ジャンプの入力完了 · 静止 → 移動"],
+    ["조이스틱 1/4 · W 앞으로", "Joystick 1/4 · W forward", "ジョイスティック 1/4 · W 前進"],
+    ["조이스틱 2/4 · A 왼쪽", "Joystick 2/4 · A left", "ジョイスティック 2/4 · A 左"],
+    ["조이스틱 3/4 · S 뒤로", "Joystick 3/4 · S back", "ジョイスティック 3/4 · S 後退"],
+    ["조이스틱 4/4 · D 오른쪽", "Joystick 4/4 · D right", "ジョイスティック 4/4 · D 右"],
+    ["점프 1/2 · 제자리", "Jump 1/2 · standing", "ジャンプ 1/2 · 静止"],
+    ["점프 2/2 · 앞으로 이동", "Jump 2/2 · moving forward", "ジャンプ 2/2 · 前進"],
+    ["이미 이동했습니다. 목적지까지 걸어간 뒤 [도착]을 누르세요.", "You already moved. Walk to the destination and tap [Arrived].", "すでに移動しています。目的地まで歩いて [到着] を押してください。"],
+    ["12초 동안 지형을 찾지 못해 기록을 중단했습니다. 스폰에서 탑뷰와 줌을 다시 맞추세요.", "Terrain lost for 12 seconds. Recording stopped. Restore the top-down view and zoom at spawn.", "12秒間地形を検出できず、記録を中断しました。スポーン地点で真上からの視点とズームを戻してください。"],
+    ["접근성 서비스 연결이 종료됐습니다.", "Accessibility service disconnected.", "ユーザー補助サービスの接続が切れました。"],
 ]
 
 
 def main():
     out = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'app', 'src', 'main', 'assets', 'i18n', 'mobile.tsv')
+    # Some previously shipped Alpha strings exist only in the checked-in
+    # table. Keep their order and values when refreshing the generated rows.
+    rows = {}
+    if os.path.exists(out):
+        with open(out, encoding='utf-8') as source:
+            for line in source:
+                if line.startswith('#') or not line.strip():
+                    continue
+                key, en, ja = line.rstrip('\n').split('\t')
+                rows[key] = '\t'.join((key, en, ja))
     seen = set()
+    for e in E:
+        assert len(e) == 3, e
+        key, en, ja = (x.replace('\t', '\\t').replace('\n', '\\n') for x in e)
+        if key in seen:
+            raise SystemExit('dup: ' + key)
+        seen.add(key)
+        rows[key] = '\t'.join((key, en, ja))
     with open(out, 'w', encoding='utf-8', newline='\n') as f:
         f.write('# 모바일 전용 번역 — android/tools/mobile_i18n.py 에서 만듦 (거기서 고칠 것)\n')
-        for e in E:
-            assert len(e) == 3, e
-            if e[0] in seen:
-                raise SystemExit('dup: ' + e[0])
-            seen.add(e[0])
-            f.write('\t'.join(x.replace('\t', '\\t').replace('\n', '\\n') for x in e) + '\n')
-    print(len(E), 'entries →', out)
+        f.write('\n'.join(rows.values()) + '\n')
+    print(len(rows), 'entries →', out)
 
 
 if __name__ == '__main__':

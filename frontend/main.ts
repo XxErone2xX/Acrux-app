@@ -18,7 +18,7 @@ for (const dictionary of [desktopDictionary, mobileDictionary]) {
   for (const line of dictionary.split("\n")) {
     if (!line || line.startsWith("#")) continue;
     const [ko, ...other] = line.split("\t");
-    translations.set(ko, other.map(value => value.replaceAll("\\n", "\n")));
+    translations.set(ko.replaceAll("\\n", "\n"), other.map(value => value.replaceAll("\\n", "\n")));
   }
 }
 
@@ -67,7 +67,7 @@ const lastPage = savedPage as Page;
 let page: Page = tabs.some(([id]) => id === lastPage) ? lastPage : "home";
 let current: Status | undefined;
 let biome: BiomeStatus = { settings: defaultBiome, current: null, watching: false, message: "꺼짐", logs: [], history: [], owner: "", job: null, safe: true, safeLeft: 60, held: null };
-let transport = { connection: "off", testOutput: "", testUntil: 0 };
+let transport = { connection: "off", testOutput: "", testUntil: 0, access: "off" };
 let online: { online: number | null; share: boolean } = { online: null, share: true };
 let busy = false;
 let request = 0;
@@ -116,8 +116,8 @@ function home() {
     text("앱 언어 · 떠 있는 Acrux 창도 같이 바뀜", 12)
     + `<div class="buttons">${languages.map(([lang, title]) => `<button class="chip" data-action="lang:${lang}" aria-pressed="${lang === overlay.lang}">${title}</button>`).join("")}</div>`)
   + card("ready", "준비",
-    row("① 접근성 권한", "Acrux가 로블록스 화면을 대신 터치함 · 설정 → 접근성 → 설치된 앱 → Acrux Mobile", button("켜기", "accessibility", "accent", "access-button"), "access-state")
-    + `<button class="tip" data-action="appInfo">${tr("안드로이드 13 이상에서 '제한된 설정'이라며 켜지지 않으면: 설정 → 앱 → Acrux Mobile → 오른쪽 위 ⋮ → '제한된 설정 허용' 후 다시 켜기")}</button>`
+    row("① 접근성 권한", "설정 → 접근성 → 설치된 앱에서 Acrux Mobile Alpha를 선택하세요.", button("켜기", "accessibility", "accent", "access-button"), "access-state")
+    + `<button class="tip" data-action="appInfo">${tr("Android가 접근성 설정을 제한한 경우 · 알파 앱 정보 확인")}</button>`
     + row("② 화면 캡처", "게임 상태를 읽으려면 ‘전체 화면’을 선택하세요. 오류 보고는 설정에서 따로 켤 수 있습니다.", button("시작", "capture", "accent", "capture-button"), "capture-state")
     + text("③ 이동 · 판매: 로블록스 설정 → 이동 방식을 '조이스틱' (클래식) 으로", 12, "warning"))
   + card("state", "상태",
@@ -208,8 +208,16 @@ async function changeItems(edit:(cfg:ItemSettings)=>void) {
   renderPage();
 }
 function movementPage() {
-  return card("movement-info", "스폰에서 출발", text("캐릭터를 재설정한 뒤 탑뷰에서 주변 지형을 확인합니다. 화면을 16px 마이너 타일과 8×8 단위의 메이저 타일로 나눠 이동할 때마다 길을 다시 찾습니다.", 12)
-      + text("Acrux 창 ⚙ → [길] → [길 기록]에서 화면에 보이는 바닥은 [목적지 타일]로 선택하세요. 화면 밖이면 직접 걸어서 [도착]을 누르세요. 이전 버전의 길은 다시 지정해야 합니다.", 12))
+  return card("movement-info", "스폰에서 출발",
+    text("도감은 필요 없습니다. 스폰에서 카메라가 바닥을 똑바로 내려다보게 맞추세요. 방향과 줌은 그대로 유지하세요.", 13, "fg")
+    + text("⚙ → [조이스틱]에서 화면 속 조이스틱을 찾고 [스폰]에서 재설정 버튼을 지정한 뒤 [길] → [길 기록]을 누르세요.", 12)
+    + `<div class="buttons">` + button("이동 설정", "guide:move", "accent") + `</div>`)
+    + card("movement-goal", "목적지 지정",
+      text("보이는 바닥은 이동 전에 [목적지 타일]로 선택하세요. 화면 밖은 직접 걸어가 [도착]을 누르세요.", 13, "fg")
+      + text("W 위 · A 왼쪽 · S 아래 · D 오른쪽. 한 번 눌러 이동하고 다시 눌러 멈춥니다. 가운데 ■는 이동 정지입니다.", 12)
+      + text("[정지]는 저장하지 않고 기록을 취소합니다. 지형을 다시 찾으면 방향을 새로 눌러 주세요.", 12)
+      + '<p class="readout" id="movement-routes"></p>'
+      + text("일반 설정과 스폰 경로는 유지됩니다. #106 이하에서 저장한 길만 다시 지정하세요.", 12))
     + card("spawn", "스폰과 카메라", spawnFields.map(args => navigationField(...args)).join(""));
 }
 const serverButtons = [["game_menu", "게임 메뉴 버튼"],["private_server_commands", "Private Server Commands"],["ps_menu_close", "게임 메뉴 X"],["ps_panel_close", "내 서버 관리창 X"]];
@@ -233,8 +241,11 @@ function applyNavigation() {
     const at = nav.positions[key];
     return at ? "✓ " + t(label) + "  " + at.map(value => value.toFixed(4)).join(", ") : "· " + t(label);
   });
-  labels.push(...([["fish", "낚시 장소 길"], ["sell", "판매 장소 길"]] as const)
-    .map(([key, label]) => (nav[key] ? "✓ " : "· ") + t(label) + (nav[key] ? " · " + nav[key] + " " + t("경유 지점") : "")));
+  const paths = ([["fish", "낚시 장소 길"], ["sell", "판매 장소 길"]] as const)
+    .map(([key, label]) => (nav[key] ? "✓ " : "· ") + t(label) + " · " +
+      (nav[key] ? t("경유 지점 {0}개").replace("{0}", String(nav[key])) : t("스폰 경로를 지정하세요")));
+  setText("movement-routes", paths.join("\n"));
+  labels.push(...paths);
   setText("saved-places", labels.join("\n"));
   for (const field of document.querySelectorAll<HTMLInputElement>("[data-navigation]")) {
     if (document.activeElement === field) continue;
@@ -283,7 +294,7 @@ function displayVersion() {
 function settings() {
   const version = displayVersion();
   return card("update", "업데이트",
-    row("Acrux Mobile V" + version, `지금 V${version} · 새 버전이 나오면 받아서 바로 설치 (설정은 그대로)`, button("확인", "mobile-update", "accent"))
+    row("Acrux Mobile Alpha V" + version, "제보할 때 버전 옆의 #빌드 번호를 함께 알려 주세요.", button("확인", "mobile-update", "accent"))
     + toggle("앱을 켤 때 자동으로 업데이트", 'id="auto-update"', reports?.autoUpdate ?? true)
     + '<p id="update-result" class="readout"></p>')
   + reportCard()
@@ -303,7 +314,7 @@ function settings() {
     + text("슬라이더를 왼쪽 끝까지 밀면 디버깅 모드를 전환합니다.", 12))
   + card("info", "정보",
     text("사용자 수 집계: 켜져 있다는 신호만 보냄 (무작위 번호 · 개인 정보 없음)", 12)
-    + text("Acrux Mobile V" + version, 13, "fg") + text("Made by 얼로니", 12));
+    + text("Acrux Mobile Alpha V" + version, 13, "fg") + text("Made by 얼로니", 12));
 }
 
 function biomePage() {
@@ -359,7 +370,7 @@ function renderPage(restoreScroll = true) {
 function render() {
   document.documentElement.lang = overlay.lang;
   const version = displayVersion();
-  element("header").innerHTML = `<div><h1>Acrux Mobile <span>V${version}</span></h1><p>${tr("Sol's RNG 매크로")}</p><div class="online"><span>●</span>Now Active : <span id="online-count">--</span></div></div>`
+  element("header").innerHTML = `<div><h1>Acrux Mobile Alpha <span>V${version}</span></h1><p>${tr("Sol's RNG 매크로")}</p><div class="online"><span>●</span>Now Active : <span id="online-count">--</span></div></div>`
     + button(overlay.visible ? "UI 끄기" : "UI 켜기", "toggle-ui", overlay.visible ? "muted" : "accent");
   element("tabs").innerHTML = tabs.map(([id, name]) =>
     `<button class="tab" data-action="tab:${id}" aria-selected="${id === page}">${tr(name)}</button>`).join("");
@@ -390,7 +401,10 @@ function applyStatus() {
   applyDiscord();
   const s = current;
   const session = s?.stats ?? zero;
-  setText("access-state", t(s?.inputReady ? "✓ 켜짐" : "꺼짐"));
+  const accessText = transport.access === "stable" ? "정식판만 켜짐 · Alpha를 확인하세요"
+    : transport.access === "connecting" || transport.access === "connected" ? "Alpha 연결 대기 중"
+    : transport.access === "unknown" ? "연결 상태 확인 필요" : "꺼짐";
+  setText("access-state", t(s?.inputReady ? "✓ 켜짐" : accessText));
   setText("access-button", t(s?.inputReady ? "설정" : "켜기"));
   setText("capture-state", t(s?.captureReady ? "✓ 캡처 중" : "꺼짐"));
   setText("capture-button", t(s?.captureReady ? "중지" : "시작"));
@@ -445,7 +459,7 @@ async function refresh() {
     const next = await status();
     if (document.getElementById("discord-status")) discord = await discordState();
     const nextBiome = await biomeStatus();
-    transport = await invoke<typeof transport>("biome_transport");
+    const nextTransport = await invoke<typeof transport>("biome_transport");
     online = await invoke<typeof online>("online_status");
     const nextReports = next.platform === "android" && (page === "settings" || page === "log") ? await reportAction("get") : undefined;
     const nextItems = page === "items" && !itemSettings ? await invoke<ItemSettings>("mobile_item_settings") : undefined;
@@ -453,6 +467,7 @@ async function refresh() {
       ? await invoke<NavigationState>("navigation_status") : undefined;
     if (ticket !== request) return;
     biome = nextBiome;
+    transport = nextTransport;
     const initial = !current;
     current = next;
     if (nextNavigation) nav = nextNavigation;
@@ -493,7 +508,7 @@ interface Step {
 const guideSteps: Record<GuideId, Step[]> = {
   ready: [
     { title: "Acrux Mobile 에 오신 걸 환영합니다.", body: "이 매크로는 Sol's RNG 전용 매크로이며, 다양한 모바일 기능을 지원합니다.\n\n시작하기 전에, 매크로가 작동할 때 필요한 필수 권한 두 개를 켜야 합니다." },
-    { title: "접근성 권한 켜기", body: "매크로가 로블록스 화면을 터치하는 데 필요한 권한입니다.\n\n설정 → 접근성 → 설치된 앱 → Acrux Mobile → 켜기\n\n'제한된 설정' 으로 켜지지 않는다면, 설정 → 앱 → Acrux Mobile → 오른쪽 위 ⋮ → '제한된 설정 허용' 후 다시 켜 주세요.", check: "inputReady", action: "accessibility" },
+    { title: "접근성 권한 켜기", body: "게임 화면을 터치하려면 접근성 서비스가 필요합니다.\n\n설정 → 접근성 → 설치된 앱에서 Acrux Mobile Alpha를 선택하세요. 정식판과 알파는 각각 설정합니다.\n\n권한을 허용한 뒤 앱으로 돌아와 연결 상태를 확인하세요.", check: "inputReady", action: "accessibility" },
     { title: "화면 캡처 시작", body: "매크로가 화면을 보고 낚시 상태와 버튼을 찾는 데 필요합니다. 오류 보고를 켜면 설정에 따라 Roblox 창의 최근 화면이 보고에 포함됩니다.\n\n공유 창이 뜨면 '전체 화면' 을 선택해 주세요.", check: "captureReady", action: "capture" },
     { title: "로블록스 준비", body: "· 로블록스 (Sol's RNG) 를 가로 전체 화면으로 실행합니다.\n· 로블록스 설정 → 이동 방식을 '조이스틱' (클래식) 으로 바꿉니다.\n\n로블록스 위에는 작은 Acrux 창이 표시되며, 끌어서 옮길 수 있습니다. 이 안내도 그 옆에 이어서 표시됩니다." },
     { title: "준비 완료", body: "이제 로블록스를 열어 주세요. 다음 안내 (낚시 보정) 가 이어서 표시됩니다." },
@@ -505,7 +520,7 @@ const guideSteps: Record<GuideId, Step[]> = {
     { title: "낚시 보정 완료", body: "Acrux 창의 [시작] 을 누르면 자동 낚시가 시작되며, [정지] 로 멈출 수 있습니다.\n\n자동 낚시를 시작하려면 이동 설정과 판매 보정을 마쳐 주세요." },
   ],
   move: [
-    { title: "이동 설정", body: "모든 이동은 스폰에서 시작됩니다. 탑뷰와 줌을 유지하세요. 지형을 확인할 수 없으면 이동을 멈춥니다.\n\n조이스틱 → 스폰 재설정 버튼 → 낚시 장소 길 순서로 설정합니다." },
+    { title: "이동 설정", body: "도감은 필요 없습니다. 스폰에서 카메라가 바닥을 똑바로 내려다보게 맞추세요. 방향과 줌은 그대로 유지하세요.\n\n조이스틱 → 스폰 재설정 버튼 → 낚시 장소 길 순서로 설정합니다." },
     { title: "조이스틱 찾기", body: "Acrux 창 ⚙ → [조이스틱] → 강조된 '조이스틱 찾기' 를 눌러 주세요.\n\n로블록스 이동 방식이 '조이스틱' 이어야 합니다. 자동으로 찾지 못하면 '조이스틱 직접 지정' 을 사용할 수 있습니다.", check: "movement", position: "stick_edge" },
     { title: "점프 버튼 위치", body: "길 기록에서 점프를 쓰려면 설정해 주세요. 위치를 정할 때는 십자 포인터가 표시되며, 화면을 끌면 그만큼 움직이고 [확인] 으로 저장됩니다.\n\n점프를 쓰지 않는다면 건너뛰어도 됩니다.", check: "movement", position: "jump_btn", optional: true },
     ...savedPlaces.slice(1, 4).map(([position, name]) => ({
@@ -514,7 +529,7 @@ const guideSteps: Record<GuideId, Step[]> = {
       body: "⚙ → [스폰] → 강조된 항목을 누르고, 십자 포인터를 해당 버튼 위에 맞춘 뒤 [확인] 을 눌러 주세요.\n\n메뉴 · 재설정 화면을 직접 열어 둔 상태에서 맞추면 더 정확합니다.",
       check: "movement" as const,
     })),
-    { title: "낚시 장소 길 기록", body: "⚙ → [길] → 낚시 장소 '길 기록' 을 눌러 주세요.\n\n스폰을 확인하면 패드가 표시됩니다. 화면에 보이는 바닥은 [목적지 타일]로 선택하면 바로 저장됩니다. 먼 장소는 직접 걸어가세요.\n· W A S D 탭 = 켜기 · 다시 탭 = 끄기 · 모서리 = 대각선 · ■ = 멈춤\n· 점프 탭 = 한 번 · [홀드] = 계속 누름\n\n도착하면 Acrux 창의 [도착] 을 눌러 주세요.", check: "movement", route: "fish" },
+    { title: "낚시 장소 길 기록", body: "⚙ → [길] → 낚시 장소 '길 기록' 을 눌러 주세요.\n\n보이는 바닥은 이동 전에 [목적지 타일]로 선택하면 바로 저장됩니다. 화면 밖이면 패드로 직접 걸어가세요.\n· W A S D 탭 = 켜기 · 다시 탭 = 끄기 · 모서리 = 대각선 · ■ = 멈춤\n· 점프 탭 = 한 번 · [홀드] = 계속 누름\n\n다 걸었으면 [도착]으로 저장하세요. [정지]는 기록을 취소합니다.", check: "movement", route: "fish" },
     { title: "이동 설정 완료", body: "[시작] 을 누르면 스폰 → 낚시 장소로 이동한 뒤 낚시를 시작합니다.\n\n⚙ → [길] → '스폰 → 낚시 장소' 로 미리 확인할 수 있습니다." },
   ],
   sell: [

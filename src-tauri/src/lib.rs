@@ -9,6 +9,8 @@ mod fishing;
 mod items;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(any(target_os = "macos", test))]
+mod mac_access;
 #[cfg(target_os = "macos")]
 mod macos;
 mod macro_step;
@@ -1330,6 +1332,10 @@ fn check_private_server(progress: impl Fn(&str)) -> serde_json::Value {
         target_os = "android"
     ))]
     {
+        #[cfg(target_os = "macos")]
+        if macos::check_input().is_err() {
+            return unavailable("perm");
+        }
         let mobile = cfg!(target_os = "android");
         let (job, generation, fishing) = {
             let state = runtime();
@@ -1536,6 +1542,8 @@ fn begin_return(test: bool) -> serde_json::Value {
 
 #[tauri::command]
 async fn desktop_return_private() -> Result<serde_json::Value, String> {
+    #[cfg(target_os = "macos")]
+    macos::check_input()?;
     tauri::async_runtime::spawn_blocking(|| begin_return(true))
         .await
         .map_err(|error| error.to_string())
@@ -1622,6 +1630,7 @@ fn macro_action(
         if generation.is_some_and(|expected| expected != state.generation) {
             return Err("이전 실행 요청이 취소됐습니다.".into());
         }
+        #[cfg(not(target_os = "macos"))]
         if !stopping && (!state.capture || !state.input) {
             return Err("게임 캡처와 입력을 먼저 연결하세요.".into());
         }
@@ -1763,6 +1772,8 @@ fn save_macro_settings(
 
 #[tauri::command]
 fn desktop_record(place: usize) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    macos::check_input()?;
     let mut state = runtime();
     if state.phase().active() {
         return Err("실행 중인 작업을 먼저 중지하세요.".into());
@@ -1778,6 +1789,8 @@ fn desktop_record(place: usize) -> Result<(), String> {
 }
 #[tauri::command]
 fn desktop_move_place(place: usize) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    macos::check_input()?;
     let mut state = runtime();
     if state.phase().active() {
         return Err("실행 중인 작업을 먼저 중지하세요.".into());
@@ -1821,15 +1834,32 @@ async fn desktop_pick_region() -> Result<Vec<f64>, String> {
     Err("이 환경에서는 화면 영역 지정을 지원하지 않습니다.".into())
 }
 #[tauri::command]
+fn desktop_mac_access(action: String) -> Result<serde_json::Value, String> {
+    #[cfg(target_os = "macos")]
+    return Ok(serde_json::json!(macos::access_action(&action)?));
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = action;
+        Err("macOS에서만 사용할 수 있습니다.".into())
+    }
+}
+
+#[cfg(desktop)]
+fn preview_snapshot() -> Result<Vec<u8>, String> {
+    #[cfg(target_os = "macos")]
+    macos::focus_for_preview()?;
+    #[cfg(not(target_os = "macos"))]
+    desktop::focus_game()?;
+    desktop::snapshot()
+}
+
+#[tauri::command]
 async fn desktop_snapshot(app: tauri::AppHandle) -> Result<tauri::ipc::Response, String> {
     #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     {
-        let result = tauri::async_runtime::spawn_blocking(|| {
-            desktop::focus_game()?;
-            desktop::snapshot()
-        })
-        .await
-        .map_err(|e| e.to_string());
+        let result = tauri::async_runtime::spawn_blocking(preview_snapshot)
+            .await
+            .map_err(|e| e.to_string());
         if let Some(window) = app.get_webview_window("main") {
             let _ = window.set_focus();
         }
@@ -1934,6 +1964,8 @@ fn desktop_task(task: Task) -> Result<(), String> {
     )) {
         return Err("Windows에서만 게임 입력을 사용할 수 있습니다.".into());
     }
+    #[cfg(target_os = "macos")]
+    macos::check_input()?;
     runtime().task(task).map_err(str::to_owned)?;
     #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     if let Err(error) = desktop::focus_game() {
@@ -2244,6 +2276,7 @@ pub fn run() {
             desktop_move_place,
             desktop_route_clear,
             desktop_pick_region,
+            desktop_mac_access,
             desktop_snapshot,
             desktop_open_game,
             android_setup,

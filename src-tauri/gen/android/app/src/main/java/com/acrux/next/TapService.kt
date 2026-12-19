@@ -103,6 +103,8 @@ class TapService : AccessibilityService() {
     }
 
     override fun onServiceConnected() {
+        super.onServiceConnected()
+        current?.detach()
         routes = RouteDriver(this)
         overlay = Overlay(this)
         current = this
@@ -119,7 +121,7 @@ class TapService : AccessibilityService() {
 
     @Suppress("DEPRECATION")
     private fun updateWindow(reset: Boolean = false) {
-        if (!::overlay.isInitialized) return
+        if (!::overlay.isInitialized || current !== this) return
         // Accessibility overlay windows can be active without replacing the game.
         val apps = windows.filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
         val focusedApp = apps.firstOrNull { it.isFocused } ?: apps.firstOrNull { it.isActive }
@@ -200,7 +202,7 @@ class TapService : AccessibilityService() {
                     main.postDelayed({ input(packet, retry = true) }, 90)
                     return@post
                 }
-                rejected()
+                rejected(OVERLAP)
                 return@post
             }
             val ms = packet[1].toLong()
@@ -298,42 +300,60 @@ class TapService : AccessibilityService() {
         GestureDescription.StrokeDescription(path(x, y, nextX, nextY), 0L, duration, hold)
 
     private fun stick(packet: IntArray, ms: Long) {
-        val x = packet[4].toFloat()
-        val y = packet[5].toFloat()
+        val token = generation
         val jumping = packet[6] >= 0
-        val first = minOf(ms, if (jumping) 150L else 90L)
-        val start = stroke(packet[2].toFloat(), packet[3].toFloat(), x, y, first, first < ms)
-        val strokes = if (jumping) {
-            val jx = packet[6].toFloat()
-            val jy = packet[7].toFloat()
-            listOf(start, stroke(jx, jy, jx, jy, first))
-        } else listOf(start)
-        send(strokes) {
-            if (first == ms) finished()
-            else holdStick(start, x, y, ms - first)
-        }
-    }
+        val legs = stickPath(packet[2], packet[3], packet[4], packet[5], ms, jumping)
+        if (legs.isEmpty()) { rejected(INVALID); return }
 
-    private fun holdStick(previous: GestureDescription.StrokeDescription, x: Float, y: Float, left: Long) {
-        val keep = gameVisible && Native.inputCurrent(generation) && current === this
-        val ms = if (keep) minOf(left, 120L) else 1L
-        val next = previous.continueStroke(path(x, y, x, y), 0L, ms, keep && ms < left)
-        send(listOf(next)) {
-            if (!keep || left <= ms) finished()
-            else holdStick(next, x, y, left - ms)
+        fun advance(i: Int, previous: GestureDescription.StrokeDescription?) {
+            if (token != generation || !gesturePending || current !== this) return
+            val keep = currentInput(token)
+            if (!keep && previous == null) { rejected(); return }
+            val leg = legs[i]
+            val sx = if (i == 0) packet[2] else legs[i-1].x
+            val sy = if (i == 0) packet[3] else legs[i-1].y
+            val more = keep && i + 1 < legs.size
+            try {
+                val movement = path(sx.toFloat(), sy.toFloat(), leg.x.toFloat(), leg.y.toFloat())
+                val drag = previous?.continueStroke(movement, 0L, if (keep) leg.ms else 1L, more)
+                    ?: GestureDescription.StrokeDescription(movement, 0L, leg.ms, more)
+                val strokes = mutableListOf(drag)
+                if (i == 0 && jumping) {
+                    val jx = packet[6].toFloat()
+                    val jy = packet[7].toFloat()
+                    val delay = minOf(30L, leg.ms / 3)
+                    strokes.add(GestureDescription.StrokeDescription(path(jx, jy, jx, jy), delay, leg.ms - delay))
+                }
+                send(strokes) {
+                    if (!keep) rejected()
+                    else if (more) advance(i + 1, drag)
+                    else finished()
+                }
+            } catch (_: IllegalArgumentException) {
+                rejected(INVALID)
+            } catch (_: IllegalStateException) {
+                rejected(INVALID)
+            }
         }
+        advance(0, null)
     }
 
     private fun send(strokes: List<GestureDescription.StrokeDescription>, done: () -> Unit) {
+        val token = generation
+        fun pending() = current === this && gesturePending && token == generation
         try {
             val builder = GestureDescription.Builder()
             strokes.forEach(builder::addStroke)
             if (!dispatchGesture(builder.build(), object : GestureResultCallback() {
-                override fun onCompleted(description: GestureDescription) = done()
-                override fun onCancelled(description: GestureDescription) = rejected()
-            }, main)) rejected()
-        } catch (error: RuntimeException) {
-            rejected()
+                override fun onCompleted(description: GestureDescription) {
+                    if (pending()) done()
+                }
+                override fun onCancelled(description: GestureDescription) {
+                    if (pending()) rejected(CANCELLED)
+                }
+            }, main)) rejected(REFUSED)
+        } catch (_: RuntimeException) {
+            rejected(INVALID)
         }
     }
 
@@ -342,36 +362,55 @@ class TapService : AccessibilityService() {
         gesturePending = false
     }
 
-    private fun rejected() {
-        Native.gestureAck(generation, false)
+    private fun rejected(reason: Int = CANCELLED) {
+        val token = generation
+        if (current === this) {
+            Native.gestureAck(token, false)
+            Native.inputRejected(token, reason)
+        }
         gesturePending = false
-        if (Native.inputCurrent(generation)) Native.inputRejected()
     }
 
     override fun onInterrupt() {
+        if (current !== this) return
         Native.control(0)
-        routes.stop()
+        if (::routes.isInitialized) routes.stop()
     }
 
-    override fun onDestroy() {
-        if (current === this) {
-            current = null
-            Native.gameVisible(false)
-            Native.accessibility(false)
-        }
-        if (::routes.isInitialized) routes.stop()
+    private fun detach() {
+        if (current !== this) return
+        current = null
+        main.removeCallbacksAndMessages(null)
+        Native.gameVisible(false)
+        Native.accessibility(false)
         Quiet.off(this)
-        main.removeCallbacks(update)
+        gesturePending = false
+        gameVisible = false
+        stickRequest.set(0)
+        if (::routes.isInitialized) routes.stop()
         if (::overlay.isInitialized) {
             overlay.dismissUpdate()
             overlay.remove()
         }
+    }
+
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        detach()
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        detach()
         super.onDestroy()
     }
 
     companion object {
         private val reportFrames = java.util.concurrent.Executors.newSingleThreadExecutor()
         private const val GAME_PACKAGE = "com.roblox.client"
+        private const val CANCELLED = 0
+        private const val OVERLAP = 1
+        private const val REFUSED = 2
+        private const val INVALID = 3
         @Volatile var current: TapService? = null
             private set
 
