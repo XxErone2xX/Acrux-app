@@ -61,15 +61,27 @@ impl View {
         })
     }
 
-    fn relative(&self, p: Point) -> Offset {
+    // Match terrain in camera-relative units. Keep the fractional part so the
+    // selected pixel still resolves to the right 16px cell on high-DPI screens.
+    fn relative(&self, p: Point) -> (Offset, [f64; 2]) {
+        let scale = |position: f64, size: usize| {
+            let pixel = ((position * size as f64).floor()).min((size - 1) as f64);
+            let v = (pixel - size as f64 / 2.) / self.unit;
+            (v.round() as i32, v - v.round())
+        };
+        let (x, dx) = scale(p.0, self.grid.width);
+        let (y, dy) = scale(p.1, self.grid.height);
+        ((x, y), [dx, dy])
+    }
+
+    fn goal_index(&self, offset: Offset, residual: [f64; 2]) -> Option<usize> {
         let (w, h) = (self.grid.width, self.grid.height);
-        let x = ((p.0 * w as f64) as usize).min(w - 1);
-        let y = ((p.1 * h as f64) as usize).min(h - 1);
-        let (px, py) = self.center(self.grid.at(x, y).unwrap());
-        (
-            ((px as f64 - w as f64 / 2.) / self.unit).floor() as i32,
-            ((py as f64 - h as f64 / 2.) / self.unit).floor() as i32,
-        )
+        let x = (w as f64 / 2. + (offset.0 as f64 + residual[0]) * self.unit).round() as i32;
+        let y = (h as f64 / 2. + (offset.1 as f64 + residual[1]) * self.unit).round() as i32;
+        if x < 0 || y < 0 || x >= w as i32 || y >= h as i32 {
+            return None;
+        }
+        Some(y as usize / MINOR_PX * self.columns + x as usize / MINOR_PX)
     }
 
     fn pixel(&self, (x, y): Offset) -> Option<(usize, usize)> {
@@ -136,6 +148,7 @@ impl View {
             samples,
             jump: false,
             anchor,
+            residual: [0.; 2],
         };
         mark.valid().then_some(mark)
     }
@@ -177,9 +190,15 @@ impl View {
 
     // A* over minor tiles. The obstructed fraction in their 8x8 parent
     // biases equal-length routes towards more open terrain.
-    fn next(&self, target: Offset, excluded: &[Offset], jump: bool) -> Option<Step> {
+    fn next(
+        &self,
+        target: Offset,
+        residual: [f64; 2],
+        excluded: &[Offset],
+        jump: bool,
+    ) -> Option<Step> {
         let start = self.index((0, 0))?;
-        let end = self.index(target)?;
+        let end = self.goal_index(target, residual)?;
         if start == end || !self.interior(target) {
             return None;
         }
@@ -306,12 +325,15 @@ struct Landmark {
     // Walked landmarks are already recorded under the player.
     #[serde(default)]
     anchor: Offset,
+    #[serde(default)]
+    residual: [f64; 2],
 }
 
 impl Landmark {
     fn valid(&self) -> bool {
         (-256..=256).contains(&self.anchor.0)
             && (-24..=24).contains(&self.anchor.1)
+            && self.residual.iter().all(|d| d.abs() <= 0.5)
             && (10..=100).contains(&self.samples.len())
             && self
                 .samples
@@ -466,12 +488,13 @@ impl Recording {
     pub fn finish(&self, now: f64) -> Result<TileRoute, &'static str> {
         let mut marks = self.marks.clone();
         if let Some(p) = self.target.filter(|_| marks.len() == 1) {
-            let at = self.origin.relative(p);
+            let (at, residual) = self.origin.relative(p);
             let dist = at.0.abs().max(at.1.abs());
-            if dist < 2 || self.origin.next(at, &[], false).is_none() {
+            if dist < 2 || self.origin.next(at, residual, &[], false).is_none() {
                 return Err("화면 안에서 걸어서 닿을 수 있는 바닥 타일을 선택하세요.");
             }
-            let goal = self.origin.landmark(at).ok_or(LOST)?;
+            let mut goal = self.origin.landmark(at).ok_or(LOST)?;
+            goal.residual = residual;
             if goal.locate(&self.origin, at) != Some(at) {
                 return Err(LOST);
             }
@@ -569,7 +592,10 @@ impl Follower {
         if self.index == 0 && distance > 3 {
             return Err("스폰 지형이 다릅니다. 카메라와 스폰 위치를 확인하세요.");
         }
-        if distance <= 1 || self.index == 0 || view.index(offset) == view.index((0, 0)) {
+        if distance <= 1
+            || self.index == 0
+            || view.goal_index(offset, goal.residual) == view.index((0, 0))
+        {
             if !self.confirmed {
                 self.confirmed = true;
                 return Ok(Decision::Wait);
@@ -608,7 +634,12 @@ impl Follower {
             return Err(STUCK);
         }
         let step = view
-            .next(offset, &self.excluded, goal.jump && !self.jumped)
+            .next(
+                offset,
+                goal.residual,
+                &self.excluded,
+                goal.jump && !self.jumped,
+            )
             .ok_or(STUCK)?;
         self.attempts += 1;
         self.jumped |= step.jump;
@@ -623,6 +654,7 @@ pub(crate) fn fixture() -> serde_json::Value {
         samples: (0..12).map(|i| Sample(i, 5, [20, 130, 50])).collect(),
         jump: false,
         anchor: (0, 0),
+        residual: [0.; 2],
     };
     serde_json::to_value(TileRoute {
         origin: VERSION.into(),
@@ -726,19 +758,19 @@ mod tests {
         // A dark obstruction immediately beside the player is not part of the avatar.
         let previous = v.cells[mid + 1];
         v.cells[mid + 1] = [1, 1, 1];
-        assert!(v.next((1, 0), &[], false).is_none());
+        assert!(v.next((1, 0), [0.; 2], &[], false).is_none());
         v.cells[mid + 1] = previous;
         let water = [0, 5, 222];
         let col = mid % v.columns + 1;
         for y in 0..v.cells.len() / v.columns {
             v.cells[y * v.columns + col] = water;
         }
-        assert!(v.next((6, 0), &[], false).is_none());
-        assert!(v.next((6, 0), &[], true).unwrap().jump);
-        assert!(v.next((1, 0), &[], true).is_none());
+        assert!(v.next((6, 0), [0.; 2], &[], false).is_none());
+        assert!(v.next((6, 0), [0.; 2], &[], true).unwrap().jump);
+        assert!(v.next((1, 0), [0.; 2], &[], true).is_none());
         let gap = mid + 1 + v.columns * 3;
         v.cells[gap] = [46, 130, 54];
-        let step = v.next((6, 0), &[], false).unwrap();
+        let step = v.next((6, 0), [0.; 2], &[], false).unwrap();
         assert_eq!(step.direction, (0, 1));
         assert!(!step.jump);
     }
@@ -796,7 +828,72 @@ mod tests {
         let last = v.tile(v.cells.len() - 1);
         assert_eq!(v.grid.at(width - 1, height - 1), Some(last));
         assert_eq!(v.center(last), (854, 471));
-        assert!(v.next((0, 30), &[], false).is_none());
+        assert!(v.next((0, 30), [0.; 2], &[], false).is_none());
         assert!(v.landmark((0, 0)).is_none());
+    }
+
+    fn pattern(w: usize, h: usize, dx: i32) -> Vec<u8> {
+        let mut pixels = vec![0u8; w * h * 3];
+        for y in 0..h {
+            let b = ((y as i32 - h as i32 / 2) * 48 / (h as i32) + 192) / 3;
+            for x in 0..w {
+                let a = ((x as i32 - w as i32 / 2) * 48 / (h as i32) + dx + 192) / 3;
+                let key = ((a + 173 * b) as u32).wrapping_mul(0x27d4eb2d);
+                let c = (((key ^ (key >> 15)).wrapping_mul(0x85ebca6b) >> 30) as u8) * 12;
+                let p = (y * w + x) * 3;
+                pixels[p..p + 3].copy_from_slice(&[44 + c, 126 + c, 52 + c]);
+            }
+        }
+        pixels
+    }
+    fn walk(w: usize, h: usize) -> Result<(), &'static str> {
+        let bytes = pattern(w, h, 0);
+        let view = Frame::new(&bytes, w, h, w * 3, 3, false).unwrap();
+        let mut r = Recording::begin(&view, 0.).ok_or("no spawn")?;
+        // Check both sides of a native tile boundary, including the half-pixel
+        // viewport centers of odd-sized windows.
+        let x0 = (w / 2 + 100) / MINOR_PX * MINOR_PX;
+        for x in [x0 - 1, x0] {
+            let (at, sub) = r.origin.relative(Point((x as f64 + 0.5) / w as f64, 0.5));
+            let i = r.origin.goal_index(at, sub).unwrap();
+            assert_eq!(r.origin.tile(i), r.origin.grid.at(x, h / 2).unwrap());
+        }
+        r.target = Some(Point(0.5 + h as f64 / 8. / w as f64, 0.5));
+        let route = r.finish(0.3)?;
+        let mut f = Follower::new(route)?;
+        let mut arrived = false;
+        for (i, dx) in [0, 0, 0, 2, 4, 6, 6, 6].into_iter().enumerate() {
+            let screen = pattern(w, h, dx);
+            let fr = Frame::new(&screen, w, h, w * 3, 3, false).unwrap();
+            let step = f.observe(&fr, i as f64 / 3.)?;
+            match step {
+                Decision::Move(s) if s.direction.0 != 1 => return Err("wrong direction"),
+                Decision::Move(_) if i < 2 => return Err("early movement"),
+                Decision::Arrived => {
+                    arrived = true;
+                    break;
+                }
+                _ => (),
+            }
+        }
+        if !arrived {
+            return Err("no arrival");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn selected_tile_keeps_its_identity_and_direction_at_different_resolutions() {
+        for (w, h) in [
+            (1280, 720),
+            (1920, 1080),
+            (1365, 767),
+            (1440, 900),
+            (2340, 1080),
+            (854, 480),
+            (2560, 1440),
+        ] {
+            assert_eq!(walk(w, h), Ok(()), "{w}x{h}");
+        }
     }
 }

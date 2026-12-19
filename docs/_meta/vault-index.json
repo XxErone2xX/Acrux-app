@@ -233,7 +233,7 @@
       ],
       "path": "docs/decisions/spawn-tiles.md",
       "title": "D-004 스폰에서 시작하는 타일 이동",
-      "sha256": "606fbcb7a8c4e3ec88efe3e475b2f967243162fbe2bf23d10485b642d7414fef",
+      "sha256": "9c5611fec0c25bb716da64ed9b55bc84e93144c506fee6262d58528cd2d1cda1",
       "outbound": [
         "spec-acceptance",
         "spec-app",
@@ -397,7 +397,7 @@
       ],
       "path": "docs/next.md",
       "title": "Acrux 알파 (Tauri)",
-      "sha256": "62271400101a49ee43f13c37686819f3d5270262f34da731c594f49beb73fa54",
+      "sha256": "1fd9cb85db2fea955766e0184c207f0a7a4ba2385b911eea840c0e9b3dd40200",
       "outbound": [
         "D-004",
         "current-now"
