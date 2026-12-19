@@ -86,7 +86,7 @@ pub(crate) fn desktop_edit_place(
         if places.len() >= 30 {
             return Err("장소는 30개까지 저장할 수 있습니다.".into());
         }
-        places.push(json!({"name":"","feat":feat,"key":"","route":null,"points":[]}));
+        places.push(json!({"name":"","feat":feat,"key":"","route":null}));
     } else {
         let i = place
             .filter(|&i| {

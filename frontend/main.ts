@@ -47,8 +47,7 @@ const tr = (text: string) => escape(t(text));
 const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const tabs: readonly [Page, string][] = [["home", "홈"], ["move", "이동"], ["bot", "봇 명령어"], ["fish", "낚시"], ["items", "아이템 사용"], ["biome", "바이옴"], ["log", "로그"], ["settings", "설정"]];
 interface NavigationOptions {
-  useMove: boolean; useSell: boolean; resetWait: number; wa: number; waVip: number; vip: boolean; a: number; aw: number;
-  pause: number; d: number; tilt: number; zoom: number; margin: number; sellMax: number; sellDelay: number;
+  useMove: boolean; useSell: boolean; resetWait: number; tilt: number; zoom: number; margin: number; sellMax: number; sellDelay: number;
 }
 interface NavigationState {
   options: NavigationOptions;
@@ -57,8 +56,7 @@ interface NavigationState {
   sell: number;
 }
 const navigationDefaults: NavigationOptions = {
-  useMove: false, useSell: false, resetWait: 3.5, wa: 3.5, waVip: 2.5, vip: false, a: 3, aw: 2, pause: .5,
-  d: 1, tilt: 3, zoom: 4, margin: .3, sellMax: 100, sellDelay: 0,
+  useMove: false, useSell: false, resetWait: 3.5, tilt: 3, zoom: 4, margin: .3, sellMax: 100, sellDelay: 0,
 };
 let nav: NavigationState = { options: navigationDefaults, positions: {}, fish: 0, sell: 0 };
 const zero: Stats = { success: 0, junk: 0, fail: 0, full: 0 };
@@ -131,7 +129,7 @@ function home() {
       "2. 떠 있는 Acrux 창 ⚙ → [낚시] → 낚시 자동 보정 — Fish 를 한 번 던져 대기 창 · 미니게임 창 · 결과창 위치를 자동으로 맞춤",
       "3. [시작] — 자동 낚시 · 멈출 때는 [정지]",
       "4. Acrux 창은 어디든 잡고 끌어서 낚시 창 · 결과창을 가리지 않는 곳으로 옮기기",
-      "5. 이동 · 판매: ⚙ → [조이스틱] 조이스틱 찾기 → [기준 장소] 공통 위치 → [길] 낚시 장소 · 판매 장소 길 기록 → [판매] 대화 버튼 · 판매 자동 보정",
+      "5. 이동 · 판매: ⚙ → [조이스틱] 조이스틱 찾기 → [스폰] 재설정 버튼 → [길] 낚시 장소 · 판매 장소 길 기록 → [판매] 대화 버튼 · 판매 자동 보정",
       "6. 바이옴 알림: 바이옴 칸 → 무선 디버깅 연결 → 웹후크 입력 → Acrux 창의 [바이옴] 버튼으로 켜고 끄기",
     ].map(step => text(step)).join("")
     + `<strong class="guide-heading">${tr("설정 안내 — 기능별로 하나씩 따라 하기 (PC 튜토리얼과 같음)")}</strong><div class="guide-buttons">${Object.entries(guideNames).map(([id, name]) => button(name, "guide:" + id, "accent")).join("")}</div>`)
@@ -157,18 +155,16 @@ function fishing() {
     + row("릴링 측정값", "터치가 화면에 보이기까지 걸리는 시간 · 미니게임 속도를 낚시할 때마다 자동으로 재서 맞춤", button("초기화", "reset:reel"), "reel-measurement")) + move();
 }
 
-const baseFields: [keyof NavigationOptions, string, string, number, number, number][] = [
+const spawnFields: [keyof NavigationOptions, string, string, number, number, number][] = [
   ["resetWait", "리셋 후 대기", "기본 3.5", .5, 30, .1],
-  ["waVip", "W + A (VIP 있음)", "VIP 는 걸음이 빨라서 짧게 · 기본 2.5", 0, 30, .1], ["wa", "W + A (VIP 없음)", "기본 3.5", 0, 30, .1], ["a", "A", "기본 3", 0, 30, .1],
-  ["aw", "A + W", "기본 2", 0, 30, .1], ["pause", "쉼", "D 누르기 전에 기다림 · 기본 0.5", 0, 10, .1],
-  ["d", "D", "기본 1", 0, 30, .1], ["tilt", "내려다보기 (번)", "화면을 아래로 끄는 횟수 · 기본 3", 0, 10, 1],
+  ["tilt", "내려다보기 (번)", "화면을 아래로 끄는 횟수 · 기본 3", 0, 10, 1],
   ["zoom", "줌 아웃 (번)", "두 손가락 오므리는 횟수 · 기본 4", 0, 10, 1],
   ["margin", "도착 뒤 여유", "길을 다 걸은 뒤 기다림 · 기본 0.3", 0, 5, .1],
 ];
 const savedPlaces = [
   ["stick_edge", "조이스틱"], ["menu_btn", "로블록스 메뉴 버튼 (왼쪽 위)"],
   ["reset_btn", "캐릭터 재설정 버튼 (메뉴 안)"], ["reset_confirm", "재설정 확인 버튼"],
-  ["collection_pos", "도감 버튼"], ["collection_close", "도감 Exit"], ["jump_btn", "점프 버튼 (오른쪽 아래)"],
+  ["jump_btn", "점프 버튼 (오른쪽 아래)"],
   ["talk_btn", "대화 버튼 (E)"], ["dialog_pos", "대화창 (판매)"], ["sell_fish_pos", "Sell Fish 버튼 (판매)"],
   ["first_fish_pos", "첫 번째 물고기 칸 (판매)"], ["sell_all_pos", "Sell All 버튼 (판매)"],
   ["confirm_sell_pos", "확인 Sell (판매)"], ["shop_close_pos", "상점 닫기 X (판매)"],
@@ -212,10 +208,9 @@ async function changeItems(edit:(cfg:ItemSettings)=>void) {
   renderPage();
 }
 function movementPage() {
-  return card("movement-info", "이동", text("조이스틱 · 기준 장소 위치는 Acrux 창 → [이동] 에서 지정 · 낚시 말고 다른 기능도 같이 씀", 12))
-    + card("base", "기준 장소 (초)", navigationField(...baseFields[0])
-      + toggle("VIP 있음", 'data-navigation="vip"', nav.options.vip)
-      + baseFields.slice(1).map(args => navigationField(...args)).join(""));
+  return card("movement-info", "스폰에서 출발", text("캐릭터를 재설정한 뒤 탑뷰에서 주변 지형을 확인합니다. 화면을 16px 마이너 타일과 8×8 단위의 메이저 타일로 나눠 이동할 때마다 길을 다시 찾습니다.", 12)
+      + text("Acrux 창 ⚙ → [길] → [길 기록]에서 화면에 보이는 바닥은 [목적지 타일]로 선택하세요. 화면 밖이면 직접 걸어서 [도착]을 누르세요. 이전 버전의 길은 다시 지정해야 합니다.", 12))
+    + card("spawn", "스폰과 카메라", spawnFields.map(args => navigationField(...args)).join(""));
 }
 const serverButtons = [["game_menu", "게임 메뉴 버튼"],["private_server_commands", "Private Server Commands"],["ps_menu_close", "게임 메뉴 X"],["ps_panel_close", "내 서버 관리창 X"]];
 function botPage() {
@@ -225,13 +220,13 @@ function botPage() {
 }
 function move() {
   return card("movement", "이동 · 판매",
-    text("시작하면 재설정 → 기준 장소 → 기록한 길로 낚시 장소 · 인벤토리가 가득 차면 판매 장소에서 팔고 돌아옴 · 전부 화면 터치 (조이스틱 · 탭) · 위치 · 길은 Acrux 창 ⚙ 에서", 12)
+    text("시작하면 스폰에서 낚시 장소로 이동합니다. 가방이 가득 차면 스폰에서 판매 장소로 이동하고, 판매가 끝나면 다시 스폰에서 낚시 장소로 출발합니다.", 12)
     + text("자동 낚시는 이동 · 판매 설정을 모두 마쳐야 시작됩니다 · 덜 된 설정은 [시작] 을 누르면 차례로 안내", 13))
   + card("sell", "판매", navigationField("sellMax", "판매 최대 종류", "한 번에 파는 최대 종류 수 · 기본 100", 1, 500, 1)
     + navigationField("sellDelay", "판매 클릭 추가 대기 (초)", "렉이 있으면 늘림 · 기본 0", 0, 5, .1))
   + card("places", "저장된 위치 · 길", '<pre id="saved-places"></pre>'
-    + `<div class="buttons">${button("판매 위치와 낚시·판매 길 지우기", "route:clear", "danger")}</div>`) + card("share-routes","길 공유",text("직접 기록한 길을 다른 기기와 공유할 수 있습니다.",12)
-    +button("내 길 복사","route:copy","accent")+button("길 붙여넣기","route:paste")+button("판매 장소 길 기본값으로","route:default"));
+    + `<div class="buttons">${button("판매 위치와 낚시·판매 길 지우기", "route:clear", "danger")}</div>`) + card("share-routes","길 공유",text("같은 탑뷰와 줌을 쓰는 기기에 스폰 경로를 복사할 수 있습니다.",12)
+    +button("내 길 복사","route:copy","accent")+button("길 붙여넣기","route:paste"));
 }
 function applyNavigation() {
   const labels = savedPlaces.map(([key, label]) => {
@@ -239,7 +234,7 @@ function applyNavigation() {
     return at ? "✓ " + t(label) + "  " + at.map(value => value.toFixed(4)).join(", ") : "· " + t(label);
   });
   labels.push(...([["fish", "낚시 장소 길"], ["sell", "판매 장소 길"]] as const)
-    .map(([key, label]) => (nav[key] ? "✓ " : "· ") + t(label) + (nav[key] ? " · " + nav[key] + " " + t("조각") : "")));
+    .map(([key, label]) => (nav[key] ? "✓ " : "· ") + t(label) + (nav[key] ? " · " + nav[key] + " " + t("경유 지점") : "")));
   setText("saved-places", labels.join("\n"));
   for (const field of document.querySelectorAll<HTMLInputElement>("[data-navigation]")) {
     if (document.activeElement === field) continue;
@@ -509,21 +504,21 @@ const guideSteps: Record<GuideId, Step[]> = {
     { title: "낚시 보정 완료", body: "Acrux 창의 [시작] 을 누르면 자동 낚시가 시작되며, [정지] 로 멈출 수 있습니다.\n\n자동 낚시를 시작하려면 이동 설정과 판매 보정을 마쳐 주세요." },
   ],
   move: [
-    { title: "이동 설정", body: "스폰 위치가 무작위이기 때문에, 리셋 후 '기준 장소' 에서 기록한 길을 따라 이동합니다.\n\n조이스틱 → 기준 장소 위치 → 낚시 장소 길 순서로 설정합니다." },
+    { title: "이동 설정", body: "모든 이동은 스폰에서 시작됩니다. 탑뷰와 줌을 유지하세요. 지형을 확인할 수 없으면 이동을 멈춥니다.\n\n조이스틱 → 스폰 재설정 버튼 → 낚시 장소 길 순서로 설정합니다." },
     { title: "조이스틱 찾기", body: "Acrux 창 ⚙ → [조이스틱] → 강조된 '조이스틱 찾기' 를 눌러 주세요.\n\n로블록스 이동 방식이 '조이스틱' 이어야 합니다. 자동으로 찾지 못하면 '조이스틱 직접 지정' 을 사용할 수 있습니다.", check: "movement", position: "stick_edge" },
     { title: "점프 버튼 위치", body: "길 기록에서 점프를 쓰려면 설정해 주세요. 위치를 정할 때는 십자 포인터가 표시되며, 화면을 끌면 그만큼 움직이고 [확인] 으로 저장됩니다.\n\n점프를 쓰지 않는다면 건너뛰어도 됩니다.", check: "movement", position: "jump_btn", optional: true },
-    ...savedPlaces.slice(1, 6).map(([position, name]) => ({
+    ...savedPlaces.slice(1, 4).map(([position, name]) => ({
       title: "'" + name + "' 위치",
       position,
-      body: "⚙ → [기준 장소] → 강조된 항목을 누르고, 십자 포인터를 해당 버튼 위에 맞춘 뒤 [확인] 을 눌러 주세요.\n\n메뉴 · 재설정 화면을 직접 열어 둔 상태에서 맞추면 더 정확합니다.",
+      body: "⚙ → [스폰] → 강조된 항목을 누르고, 십자 포인터를 해당 버튼 위에 맞춘 뒤 [확인] 을 눌러 주세요.\n\n메뉴 · 재설정 화면을 직접 열어 둔 상태에서 맞추면 더 정확합니다.",
       check: "movement" as const,
     })),
-    { title: "낚시 장소 길 기록", body: "⚙ → [길] → 낚시 장소 '길 기록' 을 눌러 주세요.\n\n기준 장소로 이동한 뒤 WASD 패드가 표시됩니다.\n· W A S D 탭 = 켜기 · 다시 탭 = 끄기 · 모서리 = 대각선 · ■ = 멈춤\n· 점프 탭 = 한 번 · [홀드] = 계속 누름\n\n도착하면 Acrux 창의 [도착] 을 눌러 주세요.", check: "movement", route: "fish" },
-    { title: "이동 설정 완료", body: "[시작] 을 누르면 기준 장소 → 낚시 장소로 이동한 뒤 낚시를 시작합니다.\n\n⚙ → [길] → '기준 장소 → 낚시 장소' 로 미리 확인할 수 있습니다." },
+    { title: "낚시 장소 길 기록", body: "⚙ → [길] → 낚시 장소 '길 기록' 을 눌러 주세요.\n\n스폰을 확인하면 패드가 표시됩니다. 화면에 보이는 바닥은 [목적지 타일]로 선택하면 바로 저장됩니다. 먼 장소는 직접 걸어가세요.\n· W A S D 탭 = 켜기 · 다시 탭 = 끄기 · 모서리 = 대각선 · ■ = 멈춤\n· 점프 탭 = 한 번 · [홀드] = 계속 누름\n\n도착하면 Acrux 창의 [도착] 을 눌러 주세요.", check: "movement", route: "fish" },
+    { title: "이동 설정 완료", body: "[시작] 을 누르면 스폰 → 낚시 장소로 이동한 뒤 낚시를 시작합니다.\n\n⚙ → [길] → '스폰 → 낚시 장소' 로 미리 확인할 수 있습니다." },
   ],
   sell: [
     { title: "판매 설정", body: "인벤토리가 가득 차면 판매 장소로 이동해 물고기를 판매한 뒤 돌아옵니다.\n\n판매 장소 길 → 대화 버튼 → 판매 자동 보정 순서로 설정합니다. [ 이동 설정이 먼저 필요합니다 ]" },
-    { title: "판매 장소 길 기록", body: "⚙ → [길] → 물고기 판매 장소 '길 기록' 을 누른 뒤, 기준 장소에서 Captain Flarg 앞까지 WASD 패드로 이동하고 [도착] 을 눌러 주세요.", check: "movement", route: "sell" },
+    { title: "판매 장소 길 기록", body: "⚙ → [길] → 물고기 판매 장소 '길 기록' 을 누른 뒤, 스폰에서 Captain Flarg 앞까지 WASD 패드로 이동하고 [도착] 을 눌러 주세요.", check: "movement", route: "sell" },
     { title: "대화 버튼 위치", body: "판매 장소에 선 상태로 ⚙ → [판매] → 강조된 '대화 버튼' 을 누르고, 포인터를 화면의 대화 버튼에 맞춘 뒤 [확인] 을 눌러 주세요.", check: "movement", position: "talk_btn" },
     { title: "판매 자동 보정", body: "⚙ → [판매] → '판매 자동 보정' 을 누른 뒤, Captain Flarg 앞에서 대화 버튼을 직접 눌러 주세요. 대화창 · 상점 · 확인창의 위치를 자동으로 찾습니다.\n\n확인창 위치까지 찾으려면 물고기를 가진 상태에서 진행해 주세요.", check: "movement" },
     { title: "판매 테스트", body: "⚙ → [판매] → '판매 한 번 해 보기' 로 판매가 끝까지 되는지 확인할 수 있습니다. 건너뛰어도 됩니다.", optional: true },
@@ -535,7 +530,7 @@ let guide: { id: GuideId; index: number; wasReady: boolean } | null = null;
 function ready(step: Step) {
   if (step.position) return !!nav.positions[step.position];
   if (step.route) return nav[step.route] > 0;
-  if (step.check === "movement") return savedPlaces.slice(8).every(([key]) => nav.positions[key]);
+  if (step.check === "movement") return savedPlaces.slice(6).every(([key]) => nav.positions[key]);
   return !step.check || !!current?.[step.check];
 }
 

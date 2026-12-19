@@ -312,7 +312,9 @@ object Native {
     @JvmStatic external fun saveStick(x: Double, y: Double, edgeX: Double): String?
     @JvmStatic external fun setPoint(key: String, x: Double, y: Double): String?
     @JvmStatic external fun navigation(): String
-    @JvmStatic external fun saveTrace(trace: String): String?
+    @JvmStatic external fun pickingGoal(active: Boolean)
+    @JvmStatic external fun recordJump(generation: Int)
+    @JvmStatic external fun finishRoute(generation: Int): String?
     @JvmStatic external fun generation(): Int
     @JvmStatic external fun clearRoute(sell: Boolean): String?
     @JvmStatic external fun control(operation: Int): String?

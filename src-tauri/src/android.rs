@@ -357,7 +357,14 @@ extern "system" fn Java_com_acrux_next_Native_setPoint(
         Err(_) => return std::ptr::null_mut(),
     };
     let mut state = runtime();
-    let result = if state.phase().active() {
+    let result = if key == "tile_goal" {
+        state
+            .job
+            .as_mut()
+            .ok_or("길 기록 중이 아닙니다.")
+            .and_then(|j| j.mobile_target(Point(x, y)))
+            .map_err(str::to_owned)
+    } else if state.phase().active() {
         Err("실행 중인 작업을 먼저 중지하세요.".into())
     } else {
         state.edit_navigation(|nav| nav.set_point(&key, Point(x, y)))
@@ -372,29 +379,41 @@ extern "system" fn Java_com_acrux_next_Native_navigation(env: JNIEnv, _: JClass)
 }
 
 #[no_mangle]
-extern "system" fn Java_com_acrux_next_Native_saveTrace(
-    mut env: JNIEnv,
+extern "system" fn Java_com_acrux_next_Native_pickingGoal(_: JNIEnv, _: JClass, active: jboolean) {
+    if let Some(job) = runtime().job.as_mut() {
+        job.picking_goal(active != 0, crate::now());
+    }
+}
+
+#[no_mangle]
+extern "system" fn Java_com_acrux_next_Native_recordJump(_: JNIEnv, _: JClass, generation: jint) {
+    let mut state = runtime();
+    if state.input_current(generation) {
+        if let Some(job) = state.job.as_mut() {
+            job.mobile_jump(crate::now());
+        }
+    }
+}
+
+#[no_mangle]
+extern "system" fn Java_com_acrux_next_Native_finishRoute(
+    env: JNIEnv,
     _: JClass,
-    trace: JString,
+    generation: jint,
 ) -> jstring {
-    let result = (|| {
-        let json: String = env.get_string(&trace).map_err(|e| e.to_string())?.into();
-        let events: Vec<crate::navigation::TraceEvent> =
-            serde_json::from_str(&json).map_err(|e| e.to_string())?;
-        let events = crate::navigation::normalize_trace(events)?;
+    let result = (|| -> Result<(), String> {
         let mut state = runtime();
-        let place = state
-            .job
-            .as_ref()
-            .filter(|job| job.recording_at.is_some())
-            .and_then(|job| job.action.record())
-            .ok_or("길 기록 중이 아닙니다.")?;
+        if !state.input_current(generation) {
+            return Err("길 기록이 취소됐습니다.".into());
+        }
+        let job = state.job.as_ref().ok_or("길 기록 중이 아닙니다.")?;
+        let place = job.action.record().ok_or("길 기록 중이 아닙니다.")?;
+        let path = job.finish_mobile(crate::now())?;
         state.edit_navigation(|nav| {
-            nav.route(place).clear();
-            *nav.trace(place) = events;
+            nav.set_path(place, Some(path));
             Ok(())
         })?;
-        state.stop("길 기록을 저장했습니다.");
+        state.stop("스폰 타일 경로를 저장했습니다.");
         Ok(())
     })();
     reply(&env, result)
@@ -412,8 +431,7 @@ extern "system" fn Java_com_acrux_next_Native_clearRoute(
     } else {
         state.edit_navigation(|nav| {
             let place = if sell != 0 { Place::Sell } else { Place::Fish };
-            nav.route(place).clear();
-            nav.trace(place).clear();
+            nav.set_path(place, None);
             Ok(())
         })
     };
@@ -559,45 +577,11 @@ extern "system" fn Java_com_acrux_next_Native_frame(
             tap.y as i32,
         ],
         GameInput::Motion(motion) => match motion {
-            Motion::Trace {
-                center,
-                edge,
-                jump,
-                events,
-            } => {
-                let [cx, cy] = px(center);
-                let [ex, ey] = px(edge);
-                let [jx, jy] = jump.map_or([-1, -1], px);
-                let mut packet = vec![
-                    4,
-                    events.last().map_or(0, |event| event.t.ceil() as i32),
-                    cx,
-                    cy,
-                    ex,
-                    ey,
-                    jx,
-                    jy,
-                ];
-                for event in events {
-                    packet.extend([
-                        event.k as i32,
-                        (event.t * 10.0).round() as i32,
-                        (event.dx * 1000.0).round() as i32,
-                        (event.dy * 1000.0).round() as i32,
-                        i32::from(event.a) | (i32::from(event.b) << 1),
-                    ]);
-                }
-                packet
-            }
             Motion::Tap(point, ms) => {
                 let [x, y] = px(point);
                 vec![0, ms as i32, x, y]
             }
-            Motion::Keys(..)
-            | Motion::KeysOverlap { .. }
-            | Motion::KeyEvent { .. }
-            | Motion::Click { .. }
-            | Motion::Tilt { .. } => return std::ptr::null_mut(),
+            Motion::Keys(..) | Motion::Tilt { .. } => return std::ptr::null_mut(),
             Motion::Swipe => {
                 let [x, y0] = px(Point(0.62, 0.22));
                 let [_, y1] = px(Point(0.62, 0.80));

@@ -283,27 +283,11 @@ impl Input {
             }
             GameInput::Motion(motion) => match motion {
                 Motion::Tap(p, ms) => self.click(p, false, ms),
-                Motion::Click { point, right } => self.click(point, right, 30),
-                Motion::KeyEvent { vk, down } => self.key(vk, down),
                 Motion::Keys(keys, ms) => {
                     let ok = keys.iter().all(|k| self.key(*k, true)) && self.wait(ms);
                     for k in keys.iter().rev() {
                         self.key(*k, false);
                     }
-                    ok
-                }
-                Motion::KeysOverlap {
-                    main,
-                    extra,
-                    ms,
-                    extra_at,
-                } => {
-                    let ok = self.key(main, true)
-                        && self.wait(extra_at.min(ms))
-                        && self.key(extra, true)
-                        && self.wait(ms.saturating_sub(extra_at));
-                    self.key(extra, false);
-                    self.key(main, false);
                     ok
                 }
                 Motion::Tilt { pixels, ms } => {

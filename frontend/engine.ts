@@ -59,8 +59,6 @@ export interface Status {
   totals: Stats;
   tuning: Tuning;
   recording?: { place: number; elapsed: number } | null;
-  measuringElapsed: number | null;
-  measuredSeconds: number | null;
 }
 
 export const status = (since?: number) => invoke<Status>("status", { since });

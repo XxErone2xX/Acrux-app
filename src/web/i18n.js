@@ -12,6 +12,38 @@ const I18N = (() => {
 
   // ---------------------------------------------------------------- 사전: [한국어, English, 日本語]
   const E = [
+    // 스폰 기준 이동
+    ["스폰", "Spawn", "スポーン"],
+    ["스폰과 카메라", "Spawn and camera", "スポーンとカメラ"],
+    ["스폰에서 출발", "Start at spawn", "スポーンから出発"],
+    ["스폰 기준 타일 이동", "Tile navigation from spawn", "スポーンからのタイル移動"],
+    ["스폰 재설정 버튼", "Respawn controls", "リスポーン操作"],
+    ["스폰 경로를 지정하세요", "Set a route from spawn", "スポーンからの経路を設定してください"],
+    ["이전 경로 · 스폰에서 다시 지정하세요", "Old route · Set it again from spawn", "旧経路・スポーンから再設定してください"],
+    ["모든 이동은 스폰에서 출발합니다. 지형을 확인할 수 없으면 이동을 멈춥니다.", "All routes start at spawn. Movement stops when the terrain cannot be identified.", "すべての経路はスポーンから始まります。地形を確認できないときは停止します。"],
+    ["스폰에서 탑뷰를 유지하세요. 목적지가 보이면 바닥을 클릭하고, 화면 밖이면 WASD와 Space로 걸어가세요. F6 또는 [도착]으로 저장하세요.", "Keep the top-down view. Click a visible destination on the ground or walk with WASD and Space. Press F6 or [Arrived] to save.", "真上からの視点を保ってください。目的地の地面をクリックするか、画面外ならWASDとSpaceで移動し、F6か［到着］で保存してください。"],
+    ["16px 마이너 타일 8×8개가 메이저 타일 하나를 이룹니다. 한 걸음마다 새 화면에서 길을 다시 찾습니다.", "Each major tile contains 8×8 minor tiles of 16 pixels each. The route is recalculated after each step.", "16pxの小タイル8×8個で大タイルを構成します。一歩ごとに新しい画面から経路を再計算します。"],
+    ["목적지 타일", "Destination tile", "目的地のタイル"],
+    ["화면에 보이는 바닥 타일을 선택하세요", "Select a visible ground tile", "画面内の地面のタイルを選択してください"],
+    ["길 지우기", "Clear route", "経路を削除"],
+    ["경유 지점", "landmarks", "地形の目印"],
+    ["경유 지점 저장됨", "landmarks saved", "地形の目印を保存済み"],
+    ["스폰 타일 경로를 저장했습니다.", "Saved the tile route from spawn.", "スポーンからのタイル経路を保存しました。"],
+    ["스폰 재설정용 메뉴 · 재설정 · 확인 위치를 지정하세요.", "Set the Menu, Reset and Confirm positions for respawning.", "リスポーン用のメニュー、リセット、確認の位置を設定してください。"],
+    ["스폰에서 출발하는 타일 경로를 먼저 지정하세요.", "Set a tile route from spawn first.", "まずスポーンからのタイル経路を設定してください。"],
+    ["스폰 지형 확인 중 · 탑뷰를 유지하세요.", "Checking spawn terrain · Keep the top-down view.", "スポーン地形を確認中・真上からの視点を維持してください。"],
+    ["스폰 타일 대조 중", "Matching spawn tiles", "スポーンのタイルを照合中"],
+    ["지형을 확인하며 타일 이동 중", "Navigating by terrain tiles", "地形を確認しながらタイル移動中"],
+    ["스폰 지형을 확인할 수 없습니다. 다른 경로와 같은 탑뷰와 줌을 사용하세요.", "Spawn not recognized. Use the same top-down view and zoom as your other routes.", "スポーンを確認できません。他の経路と同じ視点とズームにしてください。"],
+    ["스폰에서 출발하는 타일 경로를 새로 지정하세요.", "Set a new tile route from spawn.", "スポーンからのタイル経路を再設定してください。"],
+    ["스폰 지형이 다릅니다. 카메라와 스폰 위치를 확인하세요.", "Spawn terrain differs. Check the camera and spawn position.", "スポーンの地形が異なります。カメラとスポーン地点を確認してください。"],
+    ["스폰 또는 목적지 주변 지형을 확인할 수 없습니다. 탑뷰와 줌을 확인하세요.", "Cannot identify the terrain near spawn or the destination. Check the top-down view and zoom.", "スポーンか目的地の地形を確認できません。視点とズームを確認してください。"],
+    ["이동 가능한 타일을 확인하지 못해 멈췄습니다. 경로와 장애물을 확인하세요.", "Stopped because no walkable tile was found. Check the route and obstacles.", "移動できるタイルが見つからず停止しました。経路と障害物を確認してください。"],
+    ["화면 안에서 걸어서 닿을 수 있는 바닥 타일을 선택하세요.", "Choose a visible ground tile within walking reach.", "歩いて到達できる画面内の地面を選択してください。"],
+    ["스폰 타일 기록 · 보이는 바닥을 클릭하거나 직접 걸어간 뒤 F6을 누르세요.", "Recording spawn tiles · Click a ground tile or walk to your destination, then press F6.", "スポーンから記録中・地面をクリックするか目的地まで歩き、F6を押してください。"],
+    ["스폰 확인 중 · 기록을 시작하면 목적지를 선택하세요", "Checking spawn · Choose a destination once recording begins", "スポーン確認中・記録開始後に目的地を選択してください"],
+    ["복사할 스폰 타일 경로가 없습니다.", "No spawn route to copy.", "コピーするスポーン経路がありません。"],
+    ["스폰에서 기록한 타일 경로를 붙여 넣으세요. 이전 길은 다시 지정하세요.", "Paste a tile route recorded from spawn. Set old routes again.", "スポーンから記録した経路を貼り付けてください。旧経路は再設定してください。"],
     // 메인
     ['중지됨', 'Stopped', '停止中'],
     ['감지', 'Detected', '検知'],
@@ -1666,6 +1698,7 @@ const I18N = (() => {
   // 'A, B' 목록 묶음은 하나씩 (통째로 번역하면 끝 낱말만 보고 잘못 고를 수 있음: '아이템 사용, 상인 구매' → '… 구매')
   const trList = s => s.split(', ').map(x => tr(x, 1)).join(', ');
   const R = [
+    [/^스폰 경로 · 경유 지점 (\d+)개$/, 'Spawn route · $1 landmarks', 'スポーン経路・地形の目印 $1 個'],
     // V3.0.7: 모드 받기
     [/^받지 못함: (.+)$/, 'Download failed: $1', 'ダウンロード失敗: $1'],
     [/^모드 ID 가 글과 다름: (.+) \(글: (.+)\)$/, 'Mod ID differs from the post: $1 (post: $2)', 'MOD ID が投稿と違います: $1 (投稿: $2)'],

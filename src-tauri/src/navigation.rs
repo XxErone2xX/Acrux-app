@@ -3,13 +3,9 @@ use crate::vision::{Frame, Point, Rect};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 
-pub const BASE: [&str; 5] = [
-    "menu_btn",
-    "reset_btn",
-    "reset_confirm",
-    "collection_pos",
-    "collection_close",
-];
+use crate::trail::{Decision, Follower, Recording, Spawn, TileRoute};
+
+const RESET: [&str; 3] = ["menu_btn", "reset_btn", "reset_confirm"];
 pub const SELL: [&str; 6] = [
     "dialog_pos",
     "sell_fish_pos",
@@ -32,13 +28,6 @@ pub struct Options {
     pub use_move: bool,
     pub use_sell: bool,
     pub(crate) reset_wait: f64,
-    wa: f64,
-    pub(crate) vip: bool,
-    wa_vip: f64,
-    a: f64,
-    aw: f64,
-    pause: f64,
-    d: f64,
     tilt: u32,
     zoom: u32,
     margin: f64,
@@ -52,13 +41,6 @@ impl Default for Options {
             use_move: cfg!(target_os = "android"),
             use_sell: cfg!(target_os = "android"),
             reset_wait: 3.5,
-            wa: 3.5,
-            vip: false,
-            wa_vip: 2.5,
-            a: 3.0,
-            aw: 2.0,
-            pause: 0.5,
-            d: 1.0,
             tilt: 3,
             zoom: 4,
             margin: 0.3,
@@ -70,10 +52,7 @@ impl Default for Options {
 
 impl Options {
     pub fn validate(self) -> Result<Self, &'static str> {
-        let walks = [self.wa, self.wa_vip, self.a, self.aw, self.d];
         if !(0.5..=30.0).contains(&self.reset_wait)
-            || walks.iter().any(|time| !(0.0..=30.0).contains(time))
-            || !(0.0..=10.0).contains(&self.pause)
             || self.tilt > 10
             || self.zoom > 10
             || !(0.0..=5.0).contains(&self.margin)
@@ -95,134 +74,45 @@ impl Options {
 pub struct Navigation {
     pub options: Options,
     pub positions: BTreeMap<String, Point>,
-    pub fish: Vec<Stride>,
-    pub sell: Vec<Stride>,
-    pub fish_trace: Vec<TraceEvent>,
-    pub sell_trace: Vec<TraceEvent>,
+    pub fish_path: Option<TileRoute>,
+    pub sell_path: Option<TileRoute>,
+    // Preserve pre-tiles settings when saving an unrelated preference. They
+    // have no spawn reference, so they are never considered executable.
+    pub fish: Vec<serde_json::Value>,
+    pub sell: Vec<serde_json::Value>,
+    pub fish_trace: Vec<serde_json::Value>,
+    pub sell_trace: Vec<serde_json::Value>,
     #[serde(skip)]
     pub desktop: Option<DesktopMove>,
 }
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
-pub struct Stride {
-    pub(crate) x: i8,
-    pub(crate) y: i8,
-    pub(crate) ms: u32,
-    pub(crate) jump: bool,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-pub struct TraceEvent {
-    pub k: char,
-    pub t: f64,
-    pub dx: f64,
-    pub dy: f64,
-    pub a: bool,
-    pub b: bool,
-}
-
-pub fn normalize_trace(mut events: Vec<TraceEvent>) -> Result<Vec<TraceEvent>, &'static str> {
-    if events.len() > 30000
-        || events.iter().any(|event| {
-            !matches!(event.k, 'F' | 'M' | 'U' | 'X')
-                || !event.t.is_finite()
-                || !event.dx.is_finite()
-                || !event.dy.is_finite()
-                || event.dx.abs() > 1.01
-                || event.dy.abs() > 1.01
-        })
-    {
-        return Err("길 기록 데이터가 올바르지 않습니다.");
-    }
-    let first = events
-        .iter()
-        .position(|event| event.k == 'F')
-        .ok_or("이동 동작을 기록한 뒤 도착을 눌러 주세요.")?;
-    events.drain(..first);
-    let start = events[0].t;
-    let mut last: f64 = 0.0;
-    let mut stick = false;
-    let mut jump = false;
-    for event in &mut events {
-        event.t = ((event.t - start) * 10.0).round().max(last * 10.0) / 10.0;
-        last = event.t;
-        match event.k {
-            'F' => {
-                stick = event.a;
-                jump = event.b;
-            }
-            'U' => {
-                stick &= !event.a;
-                jump &= !event.b;
-            }
-            'X' => {
-                stick = false;
-                jump = false;
-            }
-            _ => {}
-        }
-    }
-    if last > 300000.0 {
-        return Err("길 기록 시간이 너무 깁니다.");
-    }
-    if stick || jump {
-        events.push(TraceEvent {
-            k: 'X',
-            t: last,
-            dx: 0.0,
-            dy: 0.0,
-            a: false,
-            b: false,
-        });
-    }
-    if !events.iter().any(|event| event.k == 'F' && event.a) {
-        return Err("이동 동작을 먼저 기록하세요.");
-    }
-    Ok(events)
-}
-
 impl Navigation {
-    pub fn trace(&mut self, place: Place) -> &mut Vec<TraceEvent> {
+    pub fn path(&self, place: Place) -> Option<&TileRoute> {
         match place {
-            Place::Fish => &mut self.fish_trace,
-            Place::Sell => &mut self.sell_trace,
+            Place::Fish => self.fish_path.as_ref(),
+            Place::Sell => self.sell_path.as_ref(),
         }
-    }
-    pub fn route_parts(&self, place: Place) -> usize {
-        let (trace, route) = match place {
-            Place::Fish => (&self.fish_trace, &self.fish),
-            Place::Sell => (&self.sell_trace, &self.sell),
-        };
-        if trace.is_empty() {
-            #[cfg(target_os = "android")]
-            if route.is_empty() && matches!(place, Place::Sell) {
-                return 6;
-            }
-            route.len()
-        } else {
-            trace
-                .iter()
-                .filter(|event| event.k == 'F' && event.a)
-                .count()
-        }
-    }
-    fn trace_motion(&self, events: Vec<TraceEvent>) -> Result<Motion, &'static str> {
-        let Motion::Stick { center, edge, .. } = self.stick(0, -1, 1, false)? else {
-            unreachable!()
-        };
-        Ok(Motion::Trace {
-            center,
-            edge,
-            jump: self.positions.get("jump_btn").copied(),
-            events,
-        })
     }
 
-    pub fn route(&mut self, place: Place) -> &mut Vec<Stride> {
+    pub fn set_path(&mut self, place: Place, route: Option<TileRoute>) {
         match place {
-            Place::Fish => &mut self.fish,
-            Place::Sell => &mut self.sell,
+            Place::Fish => {
+                self.fish.clear();
+                self.fish_trace.clear();
+                self.fish_path = route;
+            }
+            Place::Sell => {
+                self.sell.clear();
+                self.sell_trace.clear();
+                self.sell_path = route;
+            }
         }
+    }
+
+    pub fn route_parts(&self, place: Place) -> usize {
+        self.path(place)
+            .filter(|r| r.validate().is_ok())
+            .map_or(0, TileRoute::len)
     }
 
     fn points(&self, keys: &[&str]) -> Option<Vec<Point>> {
@@ -232,7 +122,7 @@ impl Navigation {
     }
 
     pub fn set_point(&mut self, key: &str, point: Point) -> Result<(), &'static str> {
-        let allowed = BASE.contains(&key)
+        let allowed = RESET.contains(&key)
             || SELL.contains(&key)
             || [
                 "stick_center",
@@ -295,269 +185,115 @@ impl Navigation {
         })
     }
 
-    fn align(&self, queue: &mut VecDeque<Step>) -> Result<(), &'static str> {
-        // Opening and closing the collection aligns the camera. Never focus chat
-        // or submit text as part of that sequence.
-        let points = self
-            .points(&BASE[3..])
-            .ok_or("도감 버튼과 도감 Exit 위치를 먼저 지정하세요.")?;
-        tap(queue, points[0], 0.9);
-        tap(queue, points[1], 0.5);
-        Ok(())
-    }
-
-    fn base(&self, queue: &mut VecDeque<Step>) -> Result<(), &'static str> {
-        if self.desktop.is_some() {
-            return self.desktop_base(queue, false);
-        }
-        let reset = self
-            .points(&BASE[..3])
-            .ok_or("기준 장소 메뉴 · 재설정 · 확인 위치를 먼저 지정하세요.")?;
-        for (point, wait) in reset.into_iter().zip([0.8, 0.8, self.options.reset_wait]) {
-            tap(queue, point, wait);
-        }
-        for _ in 0..self.options.zoom {
-            queue.push_back(Step::Input(Motion::Pinch, 0.6));
-        }
-        self.align(queue)?;
-        let mut events = Vec::new();
-        let mut time = 0.0;
-        let mut held = false;
-        for (x, y, seconds) in [
-            (
-                -1.0,
-                -1.0,
-                if self.options.vip {
-                    self.options.wa_vip
-                } else {
-                    self.options.wa
-                },
-            ),
-            (-1.0, 0.0, self.options.a),
-            (-1.0, -1.0, self.options.aw),
-            (0.0, 0.0, self.options.pause),
-            (1.0, 0.0, self.options.d),
-        ] {
-            if seconds == 0.0 {
-                continue;
-            }
-            let magnitude: f64 = x * x + y * y;
-            let moving = magnitude > 0.0;
-            let length = magnitude.sqrt().max(1.0);
-            events.push(TraceEvent {
-                k: if moving {
-                    if held {
-                        'M'
-                    } else {
-                        'F'
-                    }
-                } else {
-                    'X'
-                },
-                t: time,
-                dx: x / length,
-                dy: y / length,
-                a: moving,
-                b: false,
-            });
-            held = moving;
-            time += seconds * 1000.0;
-        }
-        events.push(TraceEvent {
-            k: 'X',
-            t: time,
-            dx: 0.0,
-            dy: 0.0,
-            a: false,
-            b: false,
-        });
-        queue.push_back(Step::Input(self.trace_motion(events)?, 0.0));
-        queue.push_back(Step::Wait(0.5));
-        for _ in 0..self.options.tilt {
-            queue.push_back(Step::Input(Motion::Swipe, 0.4));
-        }
-        queue.push_back(Step::Wait(0.3));
-        Ok(())
-    }
-
-    fn walk(&self, place: Place, queue: &mut VecDeque<Step>) -> Result<(), &'static str> {
+    // The reset puts the character at spawn. Camera controls do not move
+    // the character; no directional input is issued before visual lock.
+    fn spawn(&self, steps: &mut VecDeque<Step>) -> Result<(), &'static str> {
         if let Some(desktop) = &self.desktop {
+            steps.push_back(Step::Wait(0.2));
+            key(steps, &[0x1b], 40, 0.5);
+            key(steps, &[0x52], 40, 0.5);
+            key(steps, &[0x0d], 40, desktop.reset_wait.max(0.5));
+            if desktop.tilt_px > 0 || desktop.o_time > 0. {
+                steps.push_back(Step::Input(
+                    Motion::Tilt {
+                        pixels: desktop.tilt_px,
+                        ms: millis(desktop.o_time),
+                    },
+                    0.4,
+                ));
+            }
+        } else {
+            let reset = self
+                .points(&RESET)
+                .ok_or("스폰 재설정용 메뉴 · 재설정 · 확인 위치를 지정하세요.")?;
+            for (point, wait) in reset.into_iter().zip([0.8, 0.8, self.options.reset_wait]) {
+                tap(steps, point, wait);
+            }
+            for _ in 0..self.options.zoom {
+                steps.push_back(Step::Input(Motion::Pinch, 0.6));
+            }
+            for _ in 0..self.options.tilt {
+                steps.push_back(Step::Input(Motion::Swipe, 0.4));
+            }
+        }
+        Ok(())
+    }
+
+    fn follow(
+        &self,
+        route: Option<&TileRoute>,
+        steps: &mut VecDeque<Step>,
+    ) -> Result<(), &'static str> {
+        let path = route.ok_or("스폰에서 출발하는 타일 경로를 먼저 지정하세요.")?;
+        let input = if self.desktop.is_some() {
+            Controls::Desktop
+        } else {
+            let Motion::Stick { center, edge, .. } = self.stick(0, -1, 1, false)? else {
+                unreachable!()
+            };
+            let jump = self.positions.get("jump_btn").copied();
+            if path.requires_jump() && jump.is_none() {
+                return Err("점프 버튼을 먼저 지정하세요.");
+            }
+            Controls::Mobile { center, edge, jump }
+        };
+        let follower = Follower::new(path.clone())?;
+        self.spawn(steps)?;
+        steps.push_back(Step::Follow(Box::new(follower), input));
+        steps.push_back(Step::Wait(
+            self.desktop
+                .as_ref()
+                .map_or(self.options.margin, |d| d.margin),
+        ));
+        Ok(())
+    }
+
+    fn walk(&self, place: Place, steps: &mut VecDeque<Step>) -> Result<(), &'static str> {
+        let route = if let Some(desktop) = &self.desktop {
             let key = match place {
                 Place::Fish => "fish_spot",
                 Place::Sell => "sell_spot",
             };
-            let index = desktop
+            desktop
                 .places
                 .iter()
-                .position(|place| place.key == key)
-                .ok_or("이동할 장소를 찾을 수 없습니다.")?;
-            return self.desktop_walk(index, queue);
-        }
-        let trace = match place {
-            Place::Fish => &self.fish_trace,
-            Place::Sell => &self.sell_trace,
+                .find(|p| p.key == key)
+                .and_then(|p| p.route.as_ref())
+        } else {
+            self.path(place)
         };
-        #[cfg(target_os = "android")]
-        if matches!(place, Place::Sell) && trace.is_empty() && self.sell.is_empty() {
-            queue.push_back(Step::Input(
-                self.trace_motion(crate::mobile_routes::default_sale())?,
-                self.options.margin,
-            ));
-            return Ok(());
-        }
-        if !trace.is_empty() {
-            queue.push_back(Step::Input(
-                self.trace_motion(normalize_trace(trace.clone())?)?,
-                self.options.margin,
-            ));
-            return Ok(());
-        }
-        let route = match place {
-            Place::Fish => &self.fish,
-            Place::Sell => &self.sell,
-        };
-        if route.is_empty() {
-            return Err(match place {
-                Place::Fish => "낚시 장소 길을 먼저 기록하세요.",
-                Place::Sell => "판매 장소 길을 먼저 기록하세요.",
-            });
-        }
-        for s in route {
-            let motion = if s.x == 0 && s.y == 0 && s.jump {
-                Motion::Tap(
-                    *self
-                        .positions
-                        .get("jump_btn")
-                        .ok_or("점프 버튼을 먼저 지정하세요.")?,
-                    s.ms,
-                )
-            } else {
-                self.stick(s.x, s.y, s.ms, s.jump)?
-            };
-            queue.push_back(Step::Input(motion, 0.0));
-        }
-        queue.push_back(Step::Wait(self.options.margin));
-        Ok(())
-    }
-
-    fn desktop_base(&self, queue: &mut VecDeque<Step>, reverse: bool) -> Result<(), &'static str> {
-        let desktop = self.desktop.as_ref().ok_or("PC 이동 설정이 없습니다.")?;
-        queue.push_back(Step::Wait(0.2));
-        key(queue, &[0x1b], 40, 0.5);
-        key(queue, &[0x52], 40, 0.5);
-        key(queue, &[0x0d], 40, desktop.reset_wait.max(0.5));
-        self.align(queue)?;
-        if !reverse {
-            key(queue, &[0x57], millis(desktop.w_time), 0.0);
-            key(queue, &[0x57, 0x41], millis(desktop.wa_time), 0.0);
-            overlap(queue, 0x41, desktop.a_time, 0x57, desktop.w2_time);
-            key(queue, &[0x53, 0x44], millis(desktop.sd_time), 0.5);
-        }
-        queue.push_back(Step::Input(
-            Motion::Tilt {
-                pixels: desktop.tilt_px,
-                ms: millis(desktop.o_time),
-            },
-            0.3,
-        ));
-        if reverse {
-            key(queue, &[0x53, 0x44], millis(desktop.rsd_time), 0.0);
-            overlap(queue, 0x53, desktop.rs_time, 0x41, desktop.ra_time);
-            queue.push_back(Step::Wait(0.5));
-        }
-        Ok(())
-    }
-
-    fn desktop_walk(&self, index: usize, queue: &mut VecDeque<Step>) -> Result<(), &'static str> {
-        let desktop = self.desktop.as_ref().ok_or("PC 이동 설정이 없습니다.")?;
-        let place = desktop
-            .places
-            .get(index)
-            .ok_or("이동할 장소를 찾을 수 없습니다.")?;
-        let route = place
-            .route
-            .as_ref()
-            .ok_or("장소의 길을 먼저 기록하세요.")?
-            .normalized()?;
-        queue.push_back(Step::Replay(route, desktop.margin));
-        Ok(())
+        self.follow(route, steps)
     }
 
     pub fn desktop_move_place(&self, index: usize, now: f64) -> Result<Job, &'static str> {
-        let desktop = self.desktop.as_ref().ok_or("PC 이동 설정이 없습니다.")?;
-        let place = desktop
-            .places
-            .get(index)
+        let place = self
+            .desktop
+            .as_ref()
+            .and_then(|d| d.places.get(index))
             .ok_or("이동할 장소를 찾을 수 없습니다.")?;
-        let mut job = Job::new(Task::Base, now, false);
-        self.desktop_base(&mut job.steps, place.feat == "mcraft")?;
-        self.desktop_walk(index, &mut job.steps)?;
+        let mut job = Job::new(Task::Navigate, now, false);
+        self.follow(place.route.as_ref(), &mut job.steps)?;
         Ok(job)
     }
 
     pub fn desktop_record(&self, index: usize, now: f64) -> Result<Job, &'static str> {
-        let desktop = self.desktop.as_ref().ok_or("PC 이동 설정이 없습니다.")?;
-        let place = desktop
-            .places
-            .get(index)
-            .ok_or("길을 기록할 장소를 찾을 수 없습니다.")?;
-        let mut job = Job::new(Task::Measure, now, false);
-        self.desktop_base(&mut job.steps, place.feat == "mcraft")?;
-        job.desktop_record = Some(DesktopRecording {
-            index,
-            ..DesktopRecording::default()
-        });
-        Ok(job)
-    }
-
-    pub fn desktop_waypoint(
-        &self,
-        place: Place,
-        index: usize,
-        measure: bool,
-        from_base: bool,
-        now: f64,
-    ) -> Result<Job, &'static str> {
-        let desktop = self
+        let places = &self
             .desktop
             .as_ref()
-            .ok_or("Windows 이동 설정이 없습니다.")?;
-        let route = desktop.waypoints(place);
-        let waypoint = route.get(index).ok_or("이동 지점을 찾을 수 없습니다.")?;
-        let mut job = Job::new(if measure { Task::Measure } else { Task::Base }, now, false);
-        if from_base {
-            self.base(&mut job.steps)?;
-            for earlier in &route[..index] {
-                let point = earlier
-                    .pos
-                    .filter(valid_point)
-                    .ok_or("앞 지점의 위치를 먼저 지정하세요.")?;
-                let time = earlier
-                    .time
-                    .filter(|s| (0.0..=300.0).contains(s))
-                    .ok_or("앞 지점의 시간을 먼저 재세요.")?;
-                job.steps.push_back(Step::Input(
-                    Motion::Click {
-                        point,
-                        right: desktop.button != "left",
-                    },
-                    time + desktop.margin,
-                ));
-            }
-        }
-        if measure {
-            let point = waypoint
-                .pos
-                .filter(valid_point)
-                .ok_or("지점 위치를 먼저 지정하세요.")?;
-            job.steps.push_back(Step::Input(
-                Motion::Click {
-                    point,
-                    right: desktop.button != "left",
-                },
-                0.0,
-            ));
-        }
+            .ok_or("길을 기록할 장소를 찾을 수 없습니다.")?
+            .places;
+        places
+            .get(index)
+            .ok_or("길을 기록할 장소를 찾을 수 없습니다.")?;
+        let mut job = Job::new(Task::RecordPlace, now, false);
+        job.reference = places
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != index)
+            .find_map(|(_, p)| p.route.as_ref()?.spawn_reference());
+        self.spawn(&mut job.steps)?;
+        job.steps.push_back(Step::Register);
+        job.desktop_record = Some(index);
         Ok(job)
     }
 
@@ -565,11 +301,8 @@ impl Navigation {
         let mut steps = VecDeque::new();
         let mut job = Job::new(action, now, resume);
         match action {
-            Task::Measure => return Err("먼저 시간을 잴 지점을 지정하세요."),
-            Task::Base => self.base(&mut steps)?,
-            Task::BaseRev => self.desktop_base(&mut steps, true)?,
+            Task::RecordPlace | Task::Navigate => return Err("이동할 장소를 선택하세요."),
             Task::Fish | Task::Shop => {
-                self.base(&mut steps)?;
                 self.walk(
                     if action == Task::Fish {
                         Place::Fish
@@ -580,8 +313,15 @@ impl Navigation {
                 )?;
             }
             Task::RecordFish | Task::RecordSell => {
-                self.stick(0, -1, 320, false)?;
-                self.base(&mut steps)?;
+                self.stick(0, -1, 1, false)?;
+                let other = if action == Task::RecordFish {
+                    Place::Sell
+                } else {
+                    Place::Fish
+                };
+                job.reference = self.path(other).and_then(TileRoute::spawn_reference);
+                self.spawn(&mut steps)?;
+                steps.push_back(Step::Register);
             }
             Task::StickTest => {
                 for (x, y) in [(0, -1), (-1, 0), (0, 1), (1, 0)] {
@@ -608,11 +348,8 @@ impl Navigation {
                     .try_into()
                     .unwrap();
                 let mut back = VecDeque::new();
-                self.base(&mut back)?;
                 self.walk(Place::Fish, &mut back)?;
-                self.base(&mut steps)?;
                 self.walk(Place::Sell, &mut steps)?;
-                self.align(&mut steps)?;
                 if self.desktop.is_some() {
                     key(&mut steps, &[0x45], 40, 0.35);
                 } else {
@@ -646,8 +383,8 @@ impl Navigation {
 #[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Task {
-    Base,
-    BaseRev,
+    Navigate,
+    RecordPlace,
     Fish,
     Shop,
     RecordFish,
@@ -656,9 +393,9 @@ pub enum Task {
     JumpTest,
     Sell,
     CalibrateSale,
-    Measure,
 }
 
+#[cfg(target_os = "android")]
 impl Task {
     pub fn record(self) -> Option<Place> {
         match self {
@@ -671,30 +408,10 @@ impl Task {
 
 #[derive(Clone)]
 pub enum Motion {
-    Trace {
-        center: Point,
-        edge: Point,
-        jump: Option<Point>,
-        events: Vec<TraceEvent>,
-    },
     Tap(Point, u32),
     Swipe,
     Pinch,
     Keys(&'static [u16], u32),
-    KeysOverlap {
-        main: u16,
-        extra: u16,
-        ms: u32,
-        extra_at: u32,
-    },
-    KeyEvent {
-        vk: u16,
-        down: bool,
-    },
-    Click {
-        point: Point,
-        right: bool,
-    },
     Tilt {
         pixels: i32,
         ms: u32,
@@ -712,14 +429,64 @@ pub enum Motion {
 impl Motion {
     fn seconds(&self) -> f64 {
         f64::from(match self {
-            Self::Trace { events, .. } => events.last().map_or(0, |event| event.t.ceil() as u32),
             Self::Tap(_, ms) | Self::Stick { ms, .. } => *ms,
-            Self::Keys(_, ms) | Self::KeysOverlap { ms, .. } | Self::Tilt { ms, .. } => *ms,
-            Self::KeyEvent { .. } => 0,
-            Self::Click { .. } => 40,
+            Self::Keys(_, ms) | Self::Tilt { ms, .. } => *ms,
             Self::Swipe => 250,
             Self::Pinch => 300,
         }) / 1000.0
+    }
+}
+
+enum Controls {
+    Desktop,
+    Mobile {
+        center: Point,
+        edge: Point,
+        jump: Option<Point>,
+    },
+}
+impl Controls {
+    fn pulse(&self, step: &crate::trail::Step) -> Motion {
+        let (x, y) = step.direction;
+        let ms = if step.jump {
+            260
+        } else if x != 0 && y != 0 {
+            105
+        } else {
+            125
+        };
+        match self {
+            Controls::Desktop => {
+                let keys: &'static [u16] = match (x, y, step.jump) {
+                    (0, -1, false) => &[0x57],
+                    (0, 1, false) => &[0x53],
+                    (-1, 0, false) => &[0x41],
+                    (1, 0, false) => &[0x44],
+                    (-1, -1, false) => &[0x57, 0x41],
+                    (1, -1, false) => &[0x57, 0x44],
+                    (-1, 1, false) => &[0x53, 0x41],
+                    (1, 1, false) => &[0x53, 0x44],
+                    (0, -1, true) => &[0x57, 0x20],
+                    (0, 1, true) => &[0x53, 0x20],
+                    (-1, 0, true) => &[0x41, 0x20],
+                    (1, 0, true) => &[0x44, 0x20],
+                    (-1, -1, true) => &[0x57, 0x41, 0x20],
+                    (1, -1, true) => &[0x57, 0x44, 0x20],
+                    (-1, 1, true) => &[0x53, 0x41, 0x20],
+                    (1, 1, true) => &[0x53, 0x44, 0x20],
+                    _ => unreachable!(),
+                };
+                Motion::Keys(keys, ms)
+            }
+            Controls::Mobile { center, edge, jump } => Motion::Stick {
+                center: *center,
+                edge: *edge,
+                x: x as i8,
+                y: y as i8,
+                jump: if step.jump { *jump } else { None },
+                ms,
+            },
+        }
     }
 }
 
@@ -727,7 +494,8 @@ enum Step {
     Input(Motion, f64),
     Wait(f64),
     Check(Check),
-    Replay(DesktopRoute, f64),
+    Register,
+    Follow(Box<Follower>, Controls),
 }
 #[derive(Clone, Copy)]
 enum Check {
@@ -784,8 +552,15 @@ pub struct Job {
     sale: Option<Sale>,
     sale_draft: Option<BTreeMap<String, Point>>,
     resume: bool,
-    desktop_record: Option<DesktopRecording>,
-    replay: Option<Replay>,
+    desktop_record: Option<usize>,
+    recording: Option<Recording>,
+    signup: Option<f64>,
+    candidate: Option<Recording>,
+    reference: Option<Spawn>,
+    picking: bool,
+    left: bool,
+    space: bool,
+    pub tile_log: Option<String>,
 }
 
 impl Job {
@@ -802,16 +577,28 @@ impl Job {
             sale_draft: None,
             resume,
             desktop_record: None,
-            replay: None,
+            recording: None,
+            signup: None,
+            candidate: None,
+            reference: None,
+            picking: false,
+            left: false,
+            space: false,
+            tile_log: None,
         }
     }
 
     pub fn message(&self) -> &'static str {
         if self.desktop_recording() {
-            return "길 기록 중 · WASD·Space로 걸어가고 도착하면 F6 또는 도착을 누르세요.";
+            return "스폰 타일 기록 · 보이는 바닥을 클릭하거나 직접 걸어간 뒤 F6을 누르세요.";
+        }
+        match self.steps.front() {
+            Some(Step::Register) => return "스폰 지형 확인 중 · 탑뷰를 유지하세요.",
+            Some(Step::Follow(f, _)) if f.progress().0 == 0 => return "스폰 타일 대조 중",
+            Some(Step::Follow(..)) => return "지형을 확인하며 타일 이동 중",
+            _ => {}
         }
         match (self.action, self.recording_at) {
-            (Task::Measure, Some(_)) => "시간 재는 중 · 도착하면 F6을 누르세요.",
             (_, Some(_)) => "길 기록 중 · 이동 버튼을 누르고 도착하면 저장하세요.",
             (Task::Sell, _) => "판매 · 이동 또는 판매 중",
             (Task::CalibrateSale, _) => match self.steps.front() {
@@ -831,37 +618,75 @@ impl Job {
     }
 
     pub fn recording_status(&self, now: f64) -> Option<(usize, f64)> {
-        Some((
-            self.desktop_record.as_ref()?.index,
-            (now - self.recording_at?).max(0.),
-        ))
+        Some((self.desktop_record?, (now - self.recording_at?).max(0.)))
     }
 
     pub fn record_desktop(&mut self, keys: &[u16], left: bool, point: Point, now: f64) {
-        if !self.desktop_recording() || !now.is_finite() {
-            return;
-        }
-        if let Some(record) = self.desktop_record.as_mut() {
-            record.sample(keys, left, point, now);
+        if let Some(rec) = self.recording.as_mut() {
+            if left && !self.left && valid_point(&point) && keys.is_empty() {
+                rec.target = Some(point);
+            }
+            if !keys.is_empty() {
+                rec.target = None;
+            }
+            let space = keys.contains(&0x20);
+            if space && !self.space {
+                rec.jumps.push(now);
+            }
+            self.space = space;
+            self.left = left;
         }
     }
-
     pub fn finish_desktop_record(
-        &mut self,
+        &self,
         now: f64,
     ) -> Result<Option<(usize, serde_json::Value)>, &'static str> {
         if !self.desktop_recording() {
             return Ok(None);
         }
-        if !now.is_finite() || now - self.recording_at.unwrap() > 300. {
-            return Err("길 기록 시간이 지나 저장하지 않았습니다.");
-        }
-        let record = self.desktop_record.as_mut().unwrap();
-        let route = record.finish(now)?;
+        let path = self
+            .recording
+            .as_ref()
+            .ok_or("스폰 타일이 없습니다.")?
+            .finish(now)?;
         Ok(Some((
-            record.index,
-            serde_json::to_value(route).map_err(|_| "길 기록을 저장하지 못했습니다.")?,
+            self.desktop_record.unwrap(),
+            serde_json::to_value(path).map_err(|_| "길을 저장할 수 없습니다.")?,
         )))
+    }
+    #[cfg(target_os = "android")]
+    pub fn picking_goal(&mut self, active: bool, now: f64) {
+        if let Some(rec) = self.recording.as_mut() {
+            self.picking = active;
+            if !active {
+                rec.resume_after_picker(now);
+            }
+        }
+    }
+    #[cfg(target_os = "android")]
+    pub fn mobile_target(&mut self, p: Point) -> Result<(), &'static str> {
+        if !valid_point(&p) {
+            return Err("화면 안의 타일을 선택하세요.");
+        }
+        self.recording
+            .as_mut()
+            .ok_or("길 기록 중이 아닙니다.")?
+            .target = Some(p);
+        Ok(())
+    }
+    #[cfg(target_os = "android")]
+    pub fn mobile_jump(&mut self, now: f64) {
+        if let Some(recording) = self.recording.as_mut() {
+            recording.target = None;
+            recording.jumps.push(now);
+        }
+    }
+    #[cfg(target_os = "android")]
+    pub fn finish_mobile(&self, now: f64) -> Result<TileRoute, &'static str> {
+        self.recording
+            .as_ref()
+            .ok_or("길 기록 중이 아닙니다.")?
+            .finish(now)
     }
 
     pub fn take_sale_draft(&mut self) -> Option<BTreeMap<String, Point>> {
@@ -869,7 +694,11 @@ impl Job {
     }
 
     pub fn needs_frame(&self) -> bool {
-        self.replay.is_none() && matches!(self.steps.front(), Some(Step::Check(_)))
+        self.recording.is_some()
+            || matches!(
+                self.steps.front(),
+                Some(Step::Check(_) | Step::Register | Step::Follow(..))
+            )
     }
 
     pub fn tick(&mut self, now: f64, frame: &Frame<'_>) -> Tick {
@@ -941,51 +770,26 @@ impl Job {
             return Tick::Failed("화면 크기가 바뀌어 이동 · 판매를 중지했습니다.");
         }
         self.geometry = Some(geometry);
-        if self.recording_at.is_some_and(|start| now - start >= 300.)
-            || self
-                .desktop_record
-                .as_ref()
-                .is_some_and(|record| record.ev.len() > 30000)
-        {
+        if self.recording_at.is_some_and(|start| now - start >= 300.) {
             return Tick::Failed("길 기록 시간이 지나 중지했습니다.");
         }
         if now < self.ready_at {
             return Tick::Wait;
         }
-        if let Some(replay) = self.replay.as_mut() {
-            if let Some(event) = replay.route.ev.get(replay.next) {
-                if now < replay.started + event.at() {
-                    return Tick::Wait;
-                }
-                if let DesktopEvent::Key(_, name, down) = event {
-                    if name == "space" {
-                        // A delayed frame can otherwise replay both edges before
-                        // Roblox samples a single frame with Space held.
-                        if *down == 1 {
-                            replay.jump_release = now + 0.060;
-                        } else if now < replay.jump_release {
-                            return Tick::Wait;
-                        }
-                    }
-                }
-                replay.next += 1;
-                return Tick::Input(event.motion());
-            }
-            if now < replay.started + replay.route.duration() {
-                return Tick::Wait;
-            }
-            self.ready_at = now + replay.margin;
-            self.replay = None;
-            return Tick::Wait;
-        }
         if self.needs_frame() && frame.is_none() {
             return Tick::Observe;
         }
+        if self.picking {
+            return Tick::Wait;
+        }
+        if let Some(rec) = self.recording.as_mut() {
+            self.ready_at = now + 0.10;
+            return match rec.sample(frame.unwrap(), now) {
+                Ok(()) => Tick::Wait,
+                Err(e) => Tick::Failed(e),
+            };
+        }
         let Some(step) = self.steps.pop_front() else {
-            if self.action.record().is_some() || self.action == Task::Measure {
-                self.recording_at.get_or_insert(now);
-                return Tick::Wait;
-            }
             return Tick::Done {
                 resume: self.resume,
                 sold: self.sale.as_ref().map(|sale| sale.sold),
@@ -1011,15 +815,58 @@ impl Job {
                 check,
                 words,
             ),
-            Step::Replay(route, margin) => {
-                self.replay = Some(Replay {
-                    route,
-                    next: 0,
-                    started: now,
-                    jump_release: 0.,
-                    margin,
-                });
-                self.tick_inner(now, geometry, frame, words)
+            Step::Register => {
+                let frame = frame.unwrap();
+                if now - *self.signup.get_or_insert(now) > 6. {
+                    return Tick::Failed(
+                        "스폰 지형을 확인할 수 없습니다. 다른 경로와 같은 탑뷰와 줌을 사용하세요.",
+                    );
+                }
+                self.ready_at = now + 0.12;
+                let next = Recording::begin(frame, now)
+                    .filter(|rec| self.reference.as_ref().is_none_or(|r| r.matches(rec)));
+                if self
+                    .candidate
+                    .take()
+                    .zip(next.as_ref())
+                    .is_some_and(|(prev, rec)| prev.agrees(rec))
+                {
+                    self.recording = next;
+                    self.recording_at = Some(now);
+                    self.tile_log = Some("스폰 원점 (0, 0, 0) · 타일 기록 시작".into());
+                } else {
+                    self.candidate = next;
+                    self.steps.push_front(Step::Register);
+                }
+                Tick::Wait
+            }
+            Step::Follow(mut path, driver) => {
+                let (index, total) = path.progress();
+                let output = match path.observe(frame.unwrap(), now) {
+                    Err(error) => return Tick::Failed(error),
+                    Ok(Decision::Arrived) => {
+                        self.tile_log =
+                            Some(format!("스폰 경로 {total}/{total} · 목적지 지형 확인"));
+                        return Tick::Wait;
+                    }
+                    Ok(Decision::Wait) => {
+                        self.ready_at = now + 0.10;
+                        Tick::Wait
+                    }
+                    Ok(Decision::Move(next)) => {
+                        self.tile_log = Some(format!(
+                            "스폰 경로 {index}/{total} | 메이저 {} / 마이너 {} | 게임 ({}, {}) px | 방향 ({}, {}){}",
+                            next.tile.major, next.tile.minor, next.pixel.0, next.pixel.1,
+                            next.direction.0, next.direction.1, if next.jump { " · 점프" } else { "" }
+                        ));
+                        let motion = driver.pulse(&next);
+                        self.ready_at =
+                            now + motion.seconds() + if next.jump { 0.55 } else { 0.10 };
+                        Tick::Input(motion)
+                    }
+                };
+                self.steps.push_front(Step::Follow(path, driver));
+                output
             }
         }
     }
@@ -1370,195 +1217,6 @@ fn key(queue: &mut VecDeque<Step>, keys: &'static [u16], ms: u32, after: f64) {
     }
 }
 
-fn overlap(
-    queue: &mut VecDeque<Step>,
-    main: u16,
-    main_seconds: f64,
-    extra: u16,
-    extra_seconds: f64,
-) {
-    let seconds = main_seconds.max(extra_seconds);
-    if seconds > 0. {
-        queue.push_back(Step::Input(
-            Motion::KeysOverlap {
-                main,
-                extra,
-                ms: millis(seconds),
-                extra_at: millis((main_seconds - extra_seconds).max(0.)),
-            },
-            0.,
-        ));
-    }
-}
-
-const REC_KEYS: [(u16, &str); 5] = [
-    (0x57, "w"),
-    (0x41, "a"),
-    (0x53, "s"),
-    (0x44, "d"),
-    (0x20, "space"),
-];
-
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(untagged)]
-enum DesktopEvent {
-    Key(f64, String, u8),
-    Click(f64, String, Point),
-}
-impl DesktopEvent {
-    fn at(&self) -> f64 {
-        match self {
-            Self::Key(at, ..) | Self::Click(at, ..) => *at,
-        }
-    }
-    fn motion(&self) -> Motion {
-        match self {
-            Self::Key(_, name, down) => Motion::KeyEvent {
-                vk: REC_KEYS.iter().find(|(_, key)| name == key).unwrap().0,
-                down: *down == 1,
-            },
-            Self::Click(_, _, point) => Motion::Click {
-                point: *point,
-                right: false,
-            },
-        }
-    }
-}
-
-#[derive(Clone, Deserialize, Serialize)]
-struct DesktopRoute {
-    ev: Vec<DesktopEvent>,
-    len: f64,
-}
-impl DesktopRoute {
-    fn duration(&self) -> f64 {
-        self.len.max(self.ev.last().map_or(0., DesktopEvent::at))
-    }
-    fn normalized(&self) -> Result<Self, &'static str> {
-        if self.ev.is_empty()
-            || self.ev.len() > 30000
-            || !self.len.is_finite()
-            || !(0.0..=300.).contains(&self.len)
-        {
-            return Err("장소의 길을 먼저 기록하세요.");
-        }
-        let mut route = self.clone();
-        let mut last = 0.;
-        let mut held = [false; 5];
-        for event in &route.ev {
-            let at = event.at();
-            if !at.is_finite() || at < last || at < 0. || at > self.len + 0.005 {
-                return Err("길 기록의 입력 시각이 올바르지 않습니다.");
-            }
-            last = at;
-            match event {
-                DesktopEvent::Key(_, name, value) => {
-                    let index = REC_KEYS
-                        .iter()
-                        .position(|(_, key)| name == key)
-                        .ok_or("길 기록에 지원하지 않는 키가 있습니다.")?;
-                    if *value > 1 {
-                        return Err("길 기록의 키 누름 값이 올바르지 않습니다.");
-                    }
-                    held[index] = *value == 1;
-                }
-                DesktopEvent::Click(_, name, point) => {
-                    if name != "click" || !valid_point(point) {
-                        return Err("길 기록의 클릭 위치가 올바르지 않습니다.");
-                    }
-                }
-            }
-        }
-        let end = route.duration();
-        for (index, active) in held.into_iter().enumerate() {
-            if active {
-                route
-                    .ev
-                    .push(DesktopEvent::Key(end, REC_KEYS[index].1.into(), 0));
-            }
-        }
-        Ok(route)
-    }
-}
-
-struct Replay {
-    route: DesktopRoute,
-    next: usize,
-    started: f64,
-    jump_release: f64,
-    margin: f64,
-}
-#[derive(Default)]
-struct DesktopRecording {
-    index: usize,
-    initialized: bool,
-    held: [bool; 5],
-    left: bool,
-    first: Option<f64>,
-    ev: Vec<DesktopEvent>,
-}
-impl DesktopRecording {
-    fn sample(&mut self, keys: &[u16], left: bool, point: Point, now: f64) {
-        let held = REC_KEYS.map(|(vk, _)| keys.contains(&vk));
-        if !self.initialized {
-            self.held = held;
-            self.left = left;
-            self.initialized = true;
-            return;
-        }
-        for (index, down) in held.into_iter().enumerate() {
-            if self.held[index] == down {
-                continue;
-            }
-            self.held[index] = down;
-            if self.first.is_none() && !down {
-                continue;
-            }
-            let first = *self.first.get_or_insert(now);
-            self.ev.push(DesktopEvent::Key(
-                ((now - first) * 1000.).round() / 1000.,
-                REC_KEYS[index].1.into(),
-                u8::from(down),
-            ));
-        }
-        if left != self.left {
-            self.left = left;
-            if left && valid_point(&point) {
-                let first = *self.first.get_or_insert(now);
-                self.ev.push(DesktopEvent::Click(
-                    ((now - first) * 1000.).round() / 1000.,
-                    "click".into(),
-                    point,
-                ));
-            }
-        }
-    }
-    fn finish(&mut self, now: f64) -> Result<DesktopRoute, &'static str> {
-        let first = self
-            .first
-            .ok_or("아무 입력도 없어 길을 저장하지 않았습니다.")?;
-        if now < first || now - first > 300. || self.ev.is_empty() {
-            return Err("길 기록의 시간을 확인하세요.");
-        }
-        let end = ((now - first) * 1000.).round() / 1000.;
-        let mut ev = self.ev.clone();
-        for (index, down) in self.held.into_iter().enumerate() {
-            if down
-                && ev.iter().any(
-                    |event| matches!(event,DesktopEvent::Key(_,name,_) if name==REC_KEYS[index].1),
-                )
-            {
-                ev.push(DesktopEvent::Key(end, REC_KEYS[index].1.into(), 0));
-            }
-        }
-        DesktopRoute {
-            ev,
-            len: (end * 100.).round() / 100.,
-        }
-        .normalized()
-    }
-}
-
 fn valid_point(point: &Point) -> bool {
     (0.0..1.0).contains(&point.0) && (0.0..1.0).contains(&point.1)
 }
@@ -1567,18 +1225,9 @@ fn valid_point(point: &Point) -> bool {
 #[serde(default)]
 pub struct DesktopMove {
     reset_wait: f64,
-    w_time: f64,
-    wa_time: f64,
-    a_time: f64,
-    w2_time: f64,
-    sd_time: f64,
     o_time: f64,
-    rsd_time: f64,
-    rs_time: f64,
-    ra_time: f64,
     tilt_px: i32,
     margin: f64,
-    button: String,
     places: Vec<DesktopPlace>,
 }
 
@@ -1586,18 +1235,9 @@ impl Default for DesktopMove {
     fn default() -> Self {
         Self {
             reset_wait: 3.5,
-            w_time: 1.0,
-            wa_time: 7.0,
-            a_time: 1.0,
-            w2_time: 0.25,
-            sd_time: 0.25,
             o_time: 2.5,
-            rsd_time: 1.,
-            rs_time: 6.,
-            ra_time: 1.,
             tilt_px: 800,
             margin: 0.3,
-            button: "right".into(),
             places: Vec::new(),
         }
     }
@@ -1607,46 +1247,12 @@ impl Default for DesktopMove {
 struct DesktopPlace {
     key: String,
     #[serde(default)]
-    feat: String,
-    #[serde(default)]
-    points: Vec<Waypoint>,
-    #[serde(default)]
-    route: Option<DesktopRoute>,
+    route: Option<TileRoute>,
 }
-
-#[derive(Clone, Deserialize)]
-pub struct Waypoint {
-    pos: Option<Point>,
-    time: Option<f64>,
-}
-
 impl DesktopMove {
-    fn waypoints(&self, place: Place) -> &[Waypoint] {
-        let key = match place {
-            Place::Fish => "fish_spot",
-            Place::Sell => "sell_spot",
-        };
-        self.places
-            .iter()
-            .find(|place| place.key == key)
-            .map_or(&[], |place| &place.points)
-    }
-
     fn validate(&self) -> bool {
-        [
-            self.reset_wait,
-            self.w_time,
-            self.wa_time,
-            self.a_time,
-            self.w2_time,
-            self.sd_time,
-            self.o_time,
-            self.rsd_time,
-            self.rs_time,
-            self.ra_time,
-        ]
-        .into_iter()
-        .all(|v| (0.0..=30.0).contains(&v))
+        (0.0..=30.0).contains(&self.reset_wait)
+            && (0.0..=30.).contains(&self.o_time)
             && (0..=3000).contains(&self.tilt_px)
             && (0.0..=5.0).contains(&self.margin)
     }
@@ -1664,7 +1270,7 @@ impl Navigation {
     pub fn from_saved(config: &serde_json::Value) -> Result<Self, &'static str> {
         let fish = &config["mfish"];
         let mut positions = serde_json::Map::new();
-        for key in ["collection_pos", "collection_close", "dialog_pos"] {
+        for key in ["dialog_pos"] {
             positions.insert(key.into(), config["base"][key].clone());
         }
         for key in &SELL[1..] {
@@ -1720,16 +1326,31 @@ mod tests {
 
     #[test]
     fn saved_desktop_routes_wait_for_sell_all_and_use_ocr_before_clicking() {
-        let route = serde_json::json!({"ev":[[0.0,"w",1],[0.3,"w",0]],"len":0.3});
+        let route = crate::trail::fixture();
         let config = serde_json::json!({
             "move":{"places":[{"key":"fish_spot","route":route},{"key":"sell_spot","route":route}]},
-            "base":{"collection_pos":[0.2,0.2],"collection_close":[0.3,0.3],"dialog_pos":[0.5,0.7]},
+            "base":{"dialog_pos":[0.5,0.7]},
             "mfish":{"sell_fish_pos":[0.5,0.6],"first_fish_pos":[0.3,0.3],"sell_all_pos":[0.25,0.65],
                 "confirm_sell_pos":[0.4,0.5],"shop_close_pos":[0.8,0.2],"sell_max":2,"sell_delay":0.1}
         });
         let nav = Navigation::from_saved(&config).unwrap();
         assert!(nav.options.use_move && nav.options.use_sell);
         let mut job = nav.job(Task::Sell, 0., true).unwrap();
+        for transfer in [&job.steps, &job.sale.as_ref().unwrap().back] {
+            let before: Vec<_> = transfer
+                .iter()
+                .take_while(|s| !matches!(s, Step::Follow(..)))
+                .filter_map(|s| {
+                    if let Step::Input(Motion::Keys(keys, _), _) = s {
+                        Some(keys[0])
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            assert_eq!(before, [0x1b, 0x52, 0x0d]);
+            assert!(transfer.iter().any(|step| matches!(step, Step::Follow(..))));
+        }
         job.steps = VecDeque::from([Step::Check(Check::Shop(0))]);
         let pixels = vec![0; 320 * 180 * 3];
         let frame = Frame::new(&pixels, 320, 180, 320 * 3, 3, false).unwrap();
@@ -1760,197 +1381,78 @@ mod tests {
     }
 
     #[test]
-    fn alignment_never_opens_or_submits_chat() {
-        let mut nav = desktop_nav(serde_json::Value::Null, "mfish");
-        nav.positions.remove("chat_pos");
-        let mut steps = VecDeque::new();
-        nav.align(&mut steps).unwrap();
-        assert_eq!(steps.len(), 2);
-        for (step, name) in steps.iter().zip(["collection_pos", "collection_close"]) {
-            assert!(
-                matches!(step, Step::Input(Motion::Tap(p, _), _) if p.0 == nav.positions[name].0 && p.1 == nav.positions[name].1)
-            );
+    fn mobile_walk_requires_new_frames_even_after_reset_and_camera_alignment() {
+        let mut nav = Navigation::default();
+        for key in RESET {
+            nav.set_point(key, Point(0.2, 0.2)).unwrap();
         }
-    }
-
-    #[test]
-    fn late_frames_still_deliver_a_full_jump_without_delaying_walk_press() {
-        let route:DesktopRoute=serde_json::from_value(serde_json::json!({"ev":[[0.,"w",1],[0.1,"space",1],[0.12,"space",0],[1.,"w",0]],"len":1.})).unwrap();
-        let mut job = Job::new(Task::Base, 10., false);
-        job.steps
-            .push_back(Step::Replay(route.normalized().unwrap(), 0.));
-        let mut tick = |at| job.tick_without_frame(at, (1024, 768));
-        assert!(matches!(
-            tick(10.),
-            Tick::Input(Motion::KeyEvent {
-                vk: 0x57,
-                down: true
-            })
-        ));
-        assert!(matches!(
-            tick(10.2),
-            Tick::Input(Motion::KeyEvent {
-                vk: 0x20,
-                down: true
-            })
-        ));
-        assert!(matches!(tick(10.21), Tick::Wait));
-        assert!(matches!(
-            tick(10.27),
-            Tick::Input(Motion::KeyEvent {
-                vk: 0x20,
-                down: false
-            })
-        ));
-        assert!(matches!(
-            tick(11.),
-            Tick::Input(Motion::KeyEvent {
-                vk: 0x57,
-                down: false
-            })
-        ));
-    }
-
-    #[test]
-    fn pc_routes_replay_absolute_timestamps_with_simultaneous_keys_and_left_clicks() {
-        let route:DesktopRoute=serde_json::from_value(serde_json::json!({"ev":[[0.,"w",1],[0.1,"a",1],[0.2,"click",[0.7,0.4]],[0.3,"w",0],[0.3,"a",0]],"len":0.3})).unwrap();
-        let mut job = Job::new(Task::Base, 10., false);
-        job.steps
-            .push_back(Step::Replay(route.normalized().unwrap(), 0.3));
-        assert!(matches!(
-            job.tick_without_frame(10., (1920, 1080)),
-            Tick::Input(Motion::KeyEvent {
-                vk: 0x57,
-                down: true
-            })
-        ));
-        assert!(matches!(
-            job.tick_without_frame(10.05, (1920, 1080)),
-            Tick::Wait
-        ));
-        assert!(matches!(
-            job.tick_without_frame(10.12, (1920, 1080)),
-            Tick::Input(Motion::KeyEvent {
-                vk: 0x41,
-                down: true
-            })
-        ));
-        assert!(matches!(
-            job.tick_without_frame(10.21, (1920, 1080)),
-            Tick::Input(Motion::Click { right: false, .. })
-        ));
-        assert!(matches!(
-            job.tick_without_frame(10.3, (1920, 1080)),
-            Tick::Input(Motion::KeyEvent {
-                vk: 0x57,
-                down: false
-            })
-        ));
-        assert!(matches!(
-            job.tick_without_frame(10.3, (1920, 1080)),
-            Tick::Input(Motion::KeyEvent {
-                vk: 0x41,
-                down: false
-            })
-        ));
-        assert!(matches!(
-            job.tick_without_frame(10.3, (1920, 1080)),
-            Tick::Wait
-        ));
-        assert!(matches!(
-            job.tick_without_frame(10.61, (1920, 1080)),
-            Tick::Done { .. }
-        ));
-    }
-
-    #[test]
-    fn pc_recording_ignores_initial_holds_and_closes_remaining_keys_on_arrival() {
-        let mut job = Job::new(Task::Measure, 100., false);
-        job.desktop_record = Some(DesktopRecording {
-            index: 2,
-            ..DesktopRecording::default()
-        });
-        assert!(matches!(
-            job.tick_without_frame(100., (1920, 1080)),
-            Tick::Wait
-        ));
-        let point = Point(0.7, 0.4);
-        job.record_desktop(&[0x57], true, point, 100.);
-        job.record_desktop(&[], false, point, 100.1);
-        assert!(job.finish_desktop_record(100.2).is_err());
-        job.record_desktop(&[0x57], false, point, 101.);
-        job.record_desktop(&[0x57, 0x41], false, point, 101.25);
-        job.record_desktop(&[0x57, 0x41], true, point, 101.375);
-        job.record_desktop(&[0x41], false, point, 101.5);
-        let (index, route) = job.finish_desktop_record(102.).unwrap().unwrap();
-        assert_eq!(index, 2);
-        assert_eq!(
-            route,
-            serde_json::json!({"ev":[[0.,"w",1],[0.25,"a",1],[0.375,"click",[0.7,0.4]],[0.5,"w",0],[1.,"a",0]],"len":1.})
+        nav.set_point("stick_center", Point(0.1, 0.8)).unwrap();
+        nav.set_point("stick_edge", Point(0.16, 0.8)).unwrap();
+        assert!(nav.job(Task::Shop, 0., false).is_err());
+        nav.set_path(
+            Place::Sell,
+            Some(serde_json::from_value(crate::trail::fixture()).unwrap()),
         );
-        assert_eq!(job.recording_status(102.), Some((2, 2.)));
+        let mut job = nav.job(Task::Shop, 0., false).unwrap();
+        let mut resets = 0;
+        for i in 0..16 {
+            if job.needs_frame() {
+                break;
+            }
+            match job.tick_without_frame(i as f64 * 5., (320, 180)) {
+                Tick::Input(Motion::Tap(..)) => resets += 1,
+                Tick::Input(Motion::Pinch | Motion::Swipe) => {}
+                _ => panic!("unexpected input before observing spawn"),
+            }
+        }
+        assert_eq!(resets, 3);
+        assert!(matches!(
+            job.tick_without_frame(90., (320, 180)),
+            Tick::Observe
+        ));
+        let bytes = vec![0; 320 * 180 * 3];
+        let blank = Frame::new(&bytes, 320, 180, 320 * 3, 3, false).unwrap();
+        assert!(matches!(job.tick(91., &blank), Tick::Wait));
+        assert!(matches!(job.tick(95., &blank), Tick::Failed(_)));
     }
 
     #[test]
-    fn pc_recording_starts_from_the_same_normal_or_reverse_base_as_main() {
-        let recorded = serde_json::json!({"ev":[[0.,"w",1],[1.,"w",0]],"len":1.});
-        let normal = desktop_nav(recorded.clone(), "mfish")
-            .desktop_record(0, 0.)
-            .unwrap();
-        assert!(normal.steps.iter().any(|step| matches!(
-            step,
-            Step::Input(
-                Motion::KeysOverlap {
-                    main: 0x41,
-                    extra: 0x57,
-                    ms: 1000,
-                    extra_at: 750
-                },
-                _
-            )
-        )));
-        let reverse = desktop_nav(recorded, "mcraft")
-            .desktop_record(0, 0.)
-            .unwrap();
-        let tilt = reverse
-            .steps
-            .iter()
-            .position(|step| matches!(step, Step::Input(Motion::Tilt { .. }, _)))
-            .unwrap();
-        let walk = reverse
-            .steps
-            .iter()
-            .position(|step| matches!(step, Step::Input(Motion::Keys(&[0x53, 0x44], 1000), _)))
-            .unwrap();
-        assert!(tilt < walk);
-        assert!(reverse.steps.iter().any(|step| matches!(
-            step,
-            Step::Input(
-                Motion::KeysOverlap {
-                    main: 0x53,
-                    extra: 0x41,
-                    ms: 6000,
-                    extra_at: 5000
-                },
-                _
-            )
-        )));
-        assert!(matches!(normal.steps.front(),Some(Step::Wait(delay)) if *delay==0.2));
-    }
-
-    #[test]
-    fn pc_missing_or_invalid_routes_never_fall_back_to_timed_click_points() {
-        let nav = desktop_nav(serde_json::Value::Null, "mfish");
+    fn legacy_input_lists_are_never_replayed() {
+        let old = serde_json::json!({"ev":[[0.,"w",1],[1.,"w",0]],"len":1.});
+        let nav = desktop_nav(old, "mfish");
         assert!(nav.desktop_move_place(0, 0.).is_err());
+        assert!(!nav.options.use_move);
         assert!(nav.desktop_record(0, 0.).is_ok());
-        for route in [
-            serde_json::json!({"ev":[[0.,"q",1]],"len":1.}),
-            serde_json::json!({"ev":[[0.,"w",2]],"len":1.}),
-            serde_json::json!({"ev":[[0.5,"w",1],[0.1,"w",0]],"len":1.}),
-            serde_json::json!({"ev":[[0.,"click",[1.,0.5]]],"len":1.}),
-        ] {
-            let route: DesktopRoute = serde_json::from_value(route).unwrap();
-            assert!(route.normalized().is_err());
+        let mobile: Navigation = serde_json::from_value(
+            serde_json::json!({"fish":[{"x":0,"y":-1,"ms":1500,"jump":false}]}),
+        )
+        .unwrap();
+        assert_eq!(mobile.route_parts(Place::Fish), 0);
+        assert_eq!(mobile.route_parts(Place::Sell), 0);
+        assert!(mobile.job(Task::Fish, 0., false).is_err());
+    }
+
+    #[test]
+    fn every_destination_uses_the_same_spawn_without_walking_or_opening_collection() {
+        for feat in ["mfish", "mcraft", "mmatch"] {
+            let nav = desktop_nav(crate::trail::fixture(), feat);
+            for job in [
+                nav.desktop_move_place(0, 0.).unwrap(),
+                nav.desktop_record(0, 0.).unwrap(),
+            ] {
+                let mut keys = vec![];
+                for step in job.steps {
+                    match step {
+                        Step::Input(Motion::Keys(set, _), _) => keys.extend_from_slice(set),
+                        Step::Input(Motion::Tilt { .. }, _)
+                        | Step::Wait(_)
+                        | Step::Register
+                        | Step::Follow(..) => {}
+                        _ => panic!("unexpected input before spawn lock"),
+                    }
+                }
+                assert_eq!(keys, [0x1b, 0x52, 0x0d]);
+            }
         }
     }
 
@@ -2028,68 +1530,21 @@ mod tests {
         assert!(matches!(job.tick(0.9, &rotated), Tick::Failed(_)));
     }
     #[test]
-    fn trace_roundtrip_preserves_press_release_times_and_old_routes() {
-        let trace = normalize_trace(vec![
-            TraceEvent {
-                k: 'X',
-                t: 50.0,
-                dx: 0.0,
-                dy: 0.0,
-                a: false,
-                b: false,
-            },
-            TraceEvent {
-                k: 'F',
-                t: 100.0,
-                dx: 0.0,
-                dy: -1.0,
-                a: true,
-                b: false,
-            },
-            TraceEvent {
-                k: 'U',
-                t: 1367.4,
-                dx: 0.0,
-                dy: 0.0,
-                a: true,
-                b: false,
-            },
-        ])
-        .unwrap();
-        assert_eq!(trace.len(), 2);
-        assert_eq!(trace[0].t, 0.0);
-        assert_eq!(trace[1].t, 1267.4);
-        let mut nav = Navigation::default();
-        nav.fish_trace = trace;
-        let restored: Navigation =
-            serde_json::from_slice(&serde_json::to_vec(&nav).unwrap()).unwrap();
-        assert_eq!(restored.fish_trace[1].t, 1267.4);
-        assert_eq!(restored.route_parts(Place::Fish), 1);
-        let old: Navigation =
-            serde_json::from_str(r#"{"fish":[{"x":0,"y":-1,"ms":500,"jump":false}]}"#).unwrap();
-        assert_eq!(old.route_parts(Place::Fish), 1);
-        assert!(old.fish_trace.is_empty());
-    }
-    #[test]
-    fn trace_rejects_invalid_data_and_releases_held_fingers() {
-        let trace = normalize_trace(vec![TraceEvent {
-            k: 'F',
-            t: 0.0,
-            dx: 0.0,
-            dy: -1.0,
-            a: true,
-            b: true,
-        }])
-        .unwrap();
-        assert_eq!(trace.last().unwrap().k, 'X');
-        assert!(normalize_trace(vec![TraceEvent {
-            k: 'F',
-            t: f64::NAN,
-            dx: 0.0,
-            dy: -1.0,
-            a: true,
-            b: false
-        }])
-        .is_err());
+    fn legacy_trace_is_preserved_but_only_new_routes_can_be_used() {
+        let nav: Navigation =
+            serde_json::from_value(serde_json::json!({"fishTrace":[{"k":"F","t":120,"a":true}]}))
+                .unwrap();
+        assert_eq!(nav.route_parts(Place::Fish), 0);
+        assert_eq!(
+            serde_json::to_value(&nav).unwrap()["fishTrace"][0]["t"],
+            120
+        );
+        let mut edited = nav;
+        edited.set_path(
+            Place::Fish,
+            Some(serde_json::from_value(crate::trail::fixture()).unwrap()),
+        );
+        assert!(edited.fish_trace.is_empty());
+        assert_eq!(edited.route_parts(Place::Fish), 2);
     }
 }

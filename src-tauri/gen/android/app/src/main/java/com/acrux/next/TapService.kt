@@ -194,7 +194,7 @@ class TapService : AccessibilityService() {
                 writeGameField(value, packet[1] != 0, generation, android.os.SystemClock.uptimeMillis() + 1200)
                 return@post
             }
-            val coordinatesEnd = if (packet[0] == 4) 8 else packet.lastIndex
+            val coordinatesEnd = packet.lastIndex
             if ((2 until coordinatesEnd step 2).any { packet[it] >= 0 && overlay.contains(packet[it].toFloat(), packet[it + 1].toFloat()) }) {
                 if (!retry && overlay.makeRoom(packet, coordinatesEnd)) {
                     main.postDelayed({ input(packet, retry = true) }, 90)
@@ -214,7 +214,6 @@ class TapService : AccessibilityService() {
                     stroke(packet[6].toFloat(), packet[7].toFloat(), packet[8].toFloat(), packet[9].toFloat(), ms),
                 ), ::finished)
                 3 -> stick(packet, ms)
-                4 -> routes.play(packet) { success -> if (success) finished() else rejected() }
                 else -> rejected()
             }
         }

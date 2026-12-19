@@ -39,7 +39,7 @@ class Overlay(private val service: TapService) {
     private var run: TextView? = null
     private var lang = ""
     private val dictionary = mutableMapOf<String, String>()
-    private val categories = listOf("낚시", "조이스틱", "기준 장소", "길", "판매", "서버 체크", "아이템 사용")
+    private val categories = listOf("낚시", "조이스틱", "스폰", "길", "판매", "서버 체크", "아이템 사용")
     private val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -234,6 +234,7 @@ class Overlay(private val service: TapService) {
         debug.update(null)
         guideBox = null
         guideKey = ""
+        if (picker != null && recording != null) Native.pickingGoal(false)
         picker?.remove()
         picker = null
         recording = null
@@ -354,7 +355,7 @@ class Overlay(private val service: TapService) {
         fun route(sell: Boolean) {
             heading(if (sell) "물고기 판매 장소" else "낚시 장소")
             val count = data.optInt(if (sell) "sell" else "fish")
-            item(if (count > 0) "✓ " + count + " " + t("조각 저장됨") else "· " + t("길 없음"))
+            item(if (count > 0) "✓ " + count + " " + t("경유 지점 저장됨") else "· " + t("스폰 경로를 지정하세요"))
             val row = LinearLayout(service)
             row.addView(button("길 기록", ACCENT) { task(if (sell) "recordSell" else "recordFish") })
             row.addView(button("지우기", MUTED) {
@@ -362,7 +363,7 @@ class Overlay(private val service: TapService) {
                 showMenu(category)
             }, rowParams().apply { leftMargin = dp(4) })
             body.addView(row, rowParams(4))
-            item(if (sell) "기준 장소 → 판매 장소" else "기준 장소 → 낚시 장소") { task(if (sell) "shop" else "fish") }
+            item(if (sell) "스폰 → 판매 장소" else "스폰 → 낚시 장소") { task(if (sell) "shop" else "fish") }
         }
         when (category) {
             0 -> {
@@ -388,10 +389,8 @@ class Overlay(private val service: TapService) {
                 item("점프 테스트 (제자리 → 걸으면서)") { task("jumpTest") }
             }
             2 -> {
-                heading("공통 위치 (기준 장소 맞추기)")
-                BASE.forEach { (key, label) -> position(key, label) }
-                heading("테스트")
-                item("기준 장소로") { task("base") }
+                heading("스폰 재설정 버튼")
+                SPAWN.forEach { (key, label) -> position(key, label) }
             }
             3 -> {
                 route(false)
@@ -418,7 +417,7 @@ class Overlay(private val service: TapService) {
             }
             5 -> {
                 heading("재설정 버튼")
-                BASE.take(3).forEach { (key, label) -> position(key, label) }
+                SPAWN.forEach { (key, label) -> position(key, label) }
                 heading("서버 체크")
                 position("game_menu", "게임 메뉴 버튼 (왼쪽 줄 세 개)")
                 position("private_server_commands", "Private Server Commands")
@@ -450,26 +449,30 @@ class Overlay(private val service: TapService) {
     }
 
     private fun pick(key: String, label: String, saved: (() -> Unit)? = null) {
-        if (!inGame || Native.active() || picker != null) {
+        val tileGoal = key == "tile_goal" && Native.overlayPhase() == 3
+        if (!inGame || (Native.active() && !tileGoal) || picker != null) {
             feedback("Roblox에서 실행 중인 작업을 멈춘 뒤 위치를 지정하세요.")
             return
         }
         val view = panel ?: return
         val points = JSONObject(Native.navigation()).optJSONObject("positions")
         val at = points?.optJSONArray(key)?.let { Pair(it.getDouble(0), it.getDouble(1)) }
+        if (tileGoal) Native.pickingGoal(true)
         view.visibility = View.GONE
         try {
             picker = PositionPicker(service, t(label) + " — " + t("화면을 끌어서 포인터를 옮기세요"), at) { point ->
+                if (tileGoal) Native.pickingGoal(false)
                 picker = null
                 view.visibility = View.VISIBLE
                 if (point != null) {
                     val error = Native.setPoint(key, point.first, point.second)
                     feedback(error)
                     if (error == null && saved != null) saved()
-                    else showMenu(prefs.getInt("category", 0))
+                    else if (!tileGoal) showMenu(prefs.getInt("category", 0))
                 }
             }
         } catch (error: RuntimeException) {
+            if (tileGoal) Native.pickingGoal(false)
             view.visibility = View.VISIBLE
             feedback("위치 지정 창을 띄우지 못했습니다.")
         }
@@ -481,6 +484,9 @@ class Overlay(private val service: TapService) {
         val pad = LinearLayout(service).apply { orientation = LinearLayout.VERTICAL }
         try { service.routes.beginRecord() }
         catch (error: RuntimeException) { feedback(error.message); Native.control(0); return }
+        pad.addView(button("목적지 타일", ACCENT) {
+            pick("tile_goal", "화면에 보이는 바닥 타일을 선택하세요") { service.routes.arrive() }
+        }, rowParams(6))
         pad.addView(button("도착", ACCENT) { service.routes.arrive() }, rowParams(6))
         view.addView(pad, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         recording = pad
@@ -592,9 +598,9 @@ class Overlay(private val service: TapService) {
         const val GREEN = 0xff3ba55d.toInt()
         const val YELLOW = 0xfff0b232.toInt()
         const val WHITE = 0xffffffff.toInt()
-        val BASE = listOf(
+        val SPAWN = listOf(
             "menu_btn" to "로블록스 메뉴 버튼 (왼쪽 위)", "reset_btn" to "캐릭터 재설정 버튼 (메뉴 안)",
-            "reset_confirm" to "재설정 확인 버튼", "collection_pos" to "도감 버튼", "collection_close" to "도감 Exit",
+            "reset_confirm" to "재설정 확인 버튼",
         )
         val SELL = listOf(
             "dialog_pos" to "대화창", "sell_fish_pos" to "Sell Fish 버튼",

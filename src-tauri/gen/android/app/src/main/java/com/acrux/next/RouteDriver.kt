@@ -2,17 +2,15 @@ package com.acrux.next
 
 import android.os.Handler
 import android.os.Looper
-import org.json.JSONArray
 import org.json.JSONObject
 
-/** Executes Android accessibility finger timelines and hands their data to Rust for storage. */
+/** Manual exploration pad. Rust samples the screen and saves the terrain along the walk. */
 class RouteDriver(private val service: TapService) {
     private val main = Handler(Looper.getMainLooper())
     private var pad: RecPad? = null
     private var jumpReady = false
     @Volatile private var recorder: Thread? = null
     @Volatile private var finishing = false
-    @Volatile private var playback: Thread? = null
 
     private fun configure() {
         val points = JSONObject(Native.navigation()).getJSONObject("positions")
@@ -40,7 +38,6 @@ class RouteDriver(private val service: TapService) {
         pad = input
         finishing = false
         val generation = Joy.generation
-        Joy.pilot.traceStart()
         input.show()
         recorder = Thread({
             try {
@@ -48,7 +45,10 @@ class RouteDriver(private val service: TapService) {
                     Joy.pilot.set(input.stick())
                     var jump = input.pollJump()
                     while (jump != 0) {
-                        if (jumpReady) Joy.pilot.jump(jump > 0)
+                        if (jumpReady) {
+                            if (jump > 0) Native.recordJump(generation)
+                            Joy.pilot.jump(jump > 0)
+                        }
                         jump = input.pollJump()
                     }
                     Thread.sleep(8)
@@ -58,13 +58,8 @@ class RouteDriver(private val service: TapService) {
                 Joy.pilot.set(null)
                 Joy.pilot.jump(false)
                 Joy.settle(500)
-                val events = Joy.pilot.traceEnd()
                 if (finishing && Native.inputCurrent(generation)) {
-                    val json = JSONArray()
-                    events.forEach { event ->
-                        json.put(JSONObject().put("k", event.k.toString()).put("t", event.t).put("dx", event.dx).put("dy", event.dy).put("a", event.a).put("b", event.b))
-                    }
-                    val error = Native.saveTrace(json.toString())
+                    val error = Native.finishRoute(generation)
                     if (error != null) { Native.platformLog(error, 'r'); Native.control(0) }
                 }
                 main.post { input.hide(); if (pad === input) pad = null; recorder = null }
@@ -75,35 +70,10 @@ class RouteDriver(private val service: TapService) {
     fun arrive() { finishing = true }
     fun stop() {
         recorder?.interrupt()
-        playback?.interrupt()
         Joy.pilot.set(null)
         Joy.pilot.jump(false)
         Joy.userDownAt = 0
         pad?.hide()
         pad = null
-    }
-
-    fun play(packet: IntArray, done: (Boolean) -> Unit) {
-        Joy.at(packet[2].toDouble(), packet[3].toDouble(), Math.hypot((packet[4] - packet[2]).toDouble(), (packet[5] - packet[3]).toDouble()))
-        Joy.jx = packet[6].toFloat()
-        Joy.jy = packet[7].toFloat()
-        Joy.generation = packet.last()
-        val generation = packet.last()
-        val events = (8 until packet.lastIndex step 5).map { at ->
-            TraceEvent(packet[at].toChar(), packet[at + 1] / 10.0, packet[at + 2] / 1000.0, packet[at + 3] / 1000.0,
-                packet[at + 4] and 1 != 0, packet[at + 4] and 2 != 0 && packet[6] >= 0)
-        }
-        Joy.start()
-        playback = Thread({
-            var success = true
-            try {
-                Joy.pilot.play(events) {
-                    if (!Native.inputCurrent(generation) || !service.gameVisible || Thread.currentThread().isInterrupted) throw IllegalStateException("길 재생 중지")
-                }
-            } catch (_: RuntimeException) { success = false }
-            finally {
-                main.post { playback = null; done(success) }
-            }
-        }, "acrux-route-play").also { it.start() }
     }
 }

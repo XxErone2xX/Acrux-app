@@ -7,9 +7,7 @@ import { control, macroAction, status, type FeatureName, type Status, type Tunin
 const key = "acrux.main-port.preferences";
 type Bag = Record<string, unknown>;
 type Position = [number, number];
-type Place = "fish" | "sell";
-type Waypoint = { pos: Position | null; time: number | null };
-type Location = { name: string; feat: string; key: string; points: Waypoint[] };
+type Location = { name: string; feat: string; key: string; route?: { origin?: string; marks?: unknown[] } | null };
 type Movement = Bag & { places: Location[] };
 interface Config extends Bag {
   macro_on: boolean;
@@ -33,11 +31,11 @@ function normalize(source: unknown): Config {
   if (!biome.safe_v2) Object.assign(biome, { safe_mode: true, safe_v2: true });
   biome.safe_mode = !!biome.safe_mode;
   if (!Array.isArray(config.move.places)) config.move.places = [];
-  for (const [key, name, feat, count] of [
-    ["fish_spot", "낚시 장소", "mfish", 1], ["sell_spot", "물고기 판매 장소", "mfish", 1],
-    ["craft_spot", "포션 제작 장소", "mcraft", 2], ["match_spot", "메모리 매치 장소", "mmatch", 1],
+  for (const [key, name, feat] of [
+    ["fish_spot", "낚시 장소", "mfish"], ["sell_spot", "물고기 판매 장소", "mfish"],
+    ["craft_spot", "포션 제작 장소", "mcraft"], ["match_spot", "메모리 매치 장소", "mmatch"],
   ] as const) {
-    if (!config.move.places.some(place => place?.key === key)) config.move.places.push({ key, name, feat, points: Array.from({ length: count }, () => ({ pos: null, time: null })) });
+    if (!config.move.places.some(place => place?.key === key)) config.move.places.push({ key, name, feat, route: null });
   }
   return config;
 }
@@ -155,59 +153,10 @@ async function configureDesktop() {
   await invoke("desktop_navigation");
 }
 
-function placeAt(index: number): Place {
-  switch (config.move.places[index]?.key) {
-    case "fish_spot": return "fish";
-    case "sell_spot": return "sell";
-    default: throw new Error("낚시 장소와 판매 장소의 이동을 지원합니다.");
-  }
-}
-
-let measuring: { place: number; point: number } | undefined;
-let pickingWaypoint = false;
 async function moveTask(task: string) {
   await configureDesktop();
   await invoke("desktop_task", { task });
   return { ok: true };
-}
-
-async function waypoint(payload: Bag, measure: boolean) {
-  const i = Number(payload.place);
-  const j = Number(payload.point);
-  const place = placeAt(i);
-  const point = config.move.places[i]?.points[j];
-  const version = routeVersion;
-  if (!point) return { error: "지점을 찾을 수 없습니다." };
-  const fromBase = payload.from_base !== false;
-  if (measure) {
-    await configureDesktop();
-    await invoke("desktop_waypoint", { place, index: j, measure: true, fromBase });
-    measuring = { place: i, point: j };
-    return { ok: true };
-  }
-  pickingWaypoint = true;
-  try {
-    if (fromBase) {
-      await configureDesktop();
-      await invoke("desktop_waypoint", { place, index: j, measure: false, fromBase });
-      let s: Status;
-      do {
-        await new Promise(resolve => setTimeout(resolve, 250));
-        s = await status();
-      } while (s.phase === "moving" && pickingWaypoint);
-      if (!pickingWaypoint || s.message !== "이동 동작이 끝났습니다.") return { error: s.message };
-    }
-    const pos = await showGameFrame("point");
-    const current = config.move.places[i]?.points[j];
-    if (current !== point) return { error: "지점 목록이 바뀌었습니다. 다시 지정하세요." };
-    const move = structuredClone(config.move);
-    move.places[i].points[j] = { ...point, pos, time: null };
-    const applied = await setConfig({ move }, version);
-    if ("error" in applied) return applied;
-    return { move: structuredClone(config.move) };
-  } finally {
-    pickingWaypoint = false;
-  }
 }
 
 async function setConfig(patch: Bag, editPlaces?: number) {
@@ -216,7 +165,6 @@ async function setConfig(patch: Bag, editPlaces?: number) {
   const revision = ++macroRevision;
   if (patch.macro_on === false) {
     config.macro_on = false;
-    pickingWaypoint = false;
     await invoke("desktop_cancel_pick");
     applyStatus(await macroAction("stop"));
     persist();
@@ -496,17 +444,10 @@ async function request(name: string, payload: Bag) {
       const [biome, online] = await Promise.allSettled([biomeStatus(), invoke<{ online: number | null }>("online_status")]);
       updateConnection(s);
       applyStatus(s);
-      if (measuring && s.measuredSeconds !== null) {
-        const move = structuredClone(config.move), point = move.places[measuring.place]?.points[measuring.point];
-        if (point) { point.time = Math.round(s.measuredSeconds * 100) / 100; await setConfig({ move }, routeVersion); }
-        measuring = undefined;
-      }
-      if (s.phase === "idle") measuring = undefined;
       const move = {
-        running: s.phase === "moving" || s.phase === "selling",
+        running: s.phase === "moving" || s.phase === "selling" || s.phase === "recording",
         msg: s.message, routes_version: s.routesVersion,
-        measuring: measuring && s.measuringElapsed !== null ? { ...measuring, since: Date.now() / 1000 - s.measuringElapsed } : null,
-        recording: s.recording ? { place: s.recording.place, since: Date.now() / 1000 - s.recording.elapsed } : null,
+        measuring: s.recording ? { place: s.recording.place, since: Date.now() / 1000 - s.recording.elapsed } : null,
       };
       const stats = (value: Status["stats"]) => ({ fish_success: value.success, fish_junk: value.junk, fish_fail: value.fail, fish_full: value.full });
       const bio = biome.status === "fulfilled" ? biome.value : undefined;
@@ -583,10 +524,6 @@ async function request(name: string, payload: Bag) {
       if ("error" in applied) return applied;
       return { mfish: { ...config.mfish }, done: "낚시 대기 창 · 미니게임 창" };
     }
-    case "move_base":
-      return moveTask("base");
-    case "move_base_rev":
-      return moveTask("baseRev");
     case "move_place":
       await configSaves; await loadNativeConfig(); await configureDesktop();
       await invoke("desktop_move_place", { place: Number(payload.place) });
@@ -598,15 +535,12 @@ async function request(name: string, payload: Bag) {
     case "move_route_clear": {
       await configSaves; await loadNativeConfig();
       await invoke("desktop_route_clear", { place: Number(payload.place) });
-      Object.assign(config, normalize(await invoke("macro_settings"))); persist();
-      return { move: structuredClone(config.move) };
+      const saved = await readPlaces();
+      persist();
+      return saved;
     }
     case "sell_test":
       return moveTask("sell");
-    case "move_pick":
-      return waypoint(payload, false);
-    case "move_test":
-      return waypoint(payload, true);
     case "move_get":
       await configSaves; return readPlaces();
     case "move_edit_place": {
@@ -621,16 +555,12 @@ async function request(name: string, payload: Bag) {
       await invoke("desktop_arrive");
       return { ok: true };
     case "move_stop":
-      measuring = undefined;
-      pickingWaypoint = false;
       cancelFrame?.();
       await invoke("desktop_cancel_pick");
       await control("stop");
       return { ok: true };
     case "pick_cancel":
       cancelFrame?.();
-      if (pickingWaypoint) await control("stop");
-      pickingWaypoint = false;
       await invoke("desktop_cancel_pick");
       return {};
     case "mpos_point": case "mpos_region": {

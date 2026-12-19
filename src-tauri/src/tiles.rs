@@ -3,7 +3,7 @@ use std::ops::Range;
 
 // Pixels in the native capture. Never scale edge cells to fill the viewport.
 pub(crate) const MINOR_PX: usize = 16;
-const MAJOR_PX: usize = 8 * MINOR_PX;
+pub(crate) const MAJOR_PX: usize = 8 * MINOR_PX;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 pub(crate) struct Tile {

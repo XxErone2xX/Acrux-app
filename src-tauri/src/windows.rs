@@ -107,17 +107,11 @@ fn worker() {
     let mut arrive_held = false;
     let mut recording_seen = false;
     let mut safe_held = false;
-    let mut record_geometry = None;
     let mut surface = None;
-    let mut held = HeldKeys::default();
     loop {
         let tick = Instant::now();
-        let (active, generation) = {
-            let state = runtime();
-            (state.phase(), state.generation)
-        };
+        let active = runtime().phase();
         let hwnd = unsafe { GetForegroundWindow() };
-        held.sync(hwnd, generation, active.active());
         let safe_down = pressed(0x4b);
         if safe_down && !safe_held && !hwnd.is_null() {
             let mut pid = 0;
@@ -128,7 +122,6 @@ fn worker() {
         }
         safe_held = safe_down;
         if crate::desktop_ui::shortcuts(pressed(VK_F3), pressed(VK_F7)) {
-            held.release();
             continue;
         }
         if active == Phase::Idle {
@@ -148,9 +141,6 @@ fn worker() {
             is_game = pid != 0 && game_process(pid);
         }
         let geometry = is_game.then(|| client(hwnd)).flatten();
-        if let Some((_, width, height)) = geometry {
-            record_geometry = Some((width as usize, height as usize));
-        }
         let recording = runtime()
             .job
             .as_ref()
@@ -177,14 +167,9 @@ fn worker() {
             }
             recording_seen = true;
             arrive_held = arrived;
-            // Advance the record timeout without capturing full frames.
-            if let Some(geometry) = record_geometry {
-                runtime().headless_navigation(geometry);
-            }
-            thread::sleep(Duration::from_millis(4).saturating_sub(tick.elapsed()));
-            continue;
+        } else {
+            recording_seen = false;
         }
-        recording_seen = false;
         let arrived = pressed(VK_F6);
         if arrived && !arrive_held && runtime().arrive_desktop() {
             arrive_held = arrived;
@@ -198,7 +183,6 @@ fn worker() {
                 continue;
             }
             runtime().no_target();
-            held.release();
             surface = None;
             thread::sleep(Duration::from_millis(100));
             continue;
@@ -224,12 +208,11 @@ fn worker() {
             // Observation may complete a job or yield fishing before producing input.
             generation = runtime().generation;
         }
-        held.sync(hwnd, generation, runtime().phase().active());
         if let Some(input) = input {
             if !runtime().input_current(generation) {
                 continue;
             }
-            let completed = perform(hwnd, origin, w, h, input, generation, &mut held);
+            let completed = perform(hwnd, origin, w, h, input, generation);
             crate::desktop_input_ack(generation, completed == Some(true));
             match completed {
                 Some(true) => {}
@@ -238,14 +221,12 @@ fn worker() {
                     if state.input_current(generation) && !state.coordinator.screen_job() {
                         state.stop("Windows에서 게임 입력을 보내지 못했습니다.");
                     }
-                    held.release();
                 }
                 None => {
                     let mut state = runtime();
                     if state.input_current(generation) {
                         state.no_target();
                     }
-                    held.release();
                 }
             }
         }
@@ -258,48 +239,6 @@ fn worker() {
             50
         };
         thread::sleep(Duration::from_millis(period).saturating_sub(tick.elapsed()));
-    }
-}
-
-#[derive(Default)]
-struct HeldKeys {
-    keys: Vec<u16>,
-    window: HWND,
-    generation: i32,
-}
-impl HeldKeys {
-    fn sync(&mut self, window: HWND, generation: i32, active: bool) {
-        if !active || self.window != window || self.generation != generation {
-            self.release();
-        }
-        self.window = window;
-        self.generation = generation;
-    }
-    fn event(&mut self, key: u16, down: bool) -> bool {
-        if !down && !self.keys.contains(&key) {
-            return true;
-        }
-        if !key_input(key, !down) {
-            return false;
-        }
-        if down {
-            if !self.keys.contains(&key) {
-                self.keys.push(key);
-            }
-        } else {
-            self.keys.retain(|&held| held != key);
-        }
-        true
-    }
-    fn release(&mut self) {
-        for key in self.keys.drain(..).rev() {
-            key_input(key, true);
-        }
-    }
-}
-impl Drop for HeldKeys {
-    fn drop(&mut self) {
-        self.release();
     }
 }
 
@@ -478,7 +417,6 @@ fn perform(
     height: i32,
     input: GameInput,
     generation: i32,
-    held: &mut HeldKeys,
 ) -> Option<bool> {
     if unsafe { GetForegroundWindow() } != hwnd || !runtime().input_current(generation) {
         return None;
@@ -489,27 +427,12 @@ fn perform(
         duration: Duration::from_millis(u64::from(ms)),
     };
     match input {
-        GameInput::Text { text, submit } => {
-            held.release();
-            Some(replace_text(hwnd, &text, submit, generation))
-        }
+        GameInput::Text { text, submit } => Some(replace_text(hwnd, &text, submit, generation)),
         GameInput::Tap(tap) => click(hwnd, origin, tap, false, generation),
         GameInput::Motion(Motion::Tap(point, ms)) => {
             click(hwnd, origin, at(point, ms), false, generation)
         }
-        GameInput::Motion(Motion::Click { point, right }) => {
-            click(hwnd, origin, at(point, 40), right, generation)
-        }
         GameInput::Motion(Motion::Keys(keys, ms)) => Some(hold_keys(hwnd, keys, ms, generation)),
-        GameInput::Motion(Motion::KeysOverlap {
-            main,
-            extra,
-            ms,
-            extra_at,
-        }) => Some(hold_overlap(hwnd, main, extra, ms, extra_at, generation)),
-        GameInput::Motion(Motion::KeyEvent { vk, down }) => {
-            Some(keep_input(hwnd, generation) && held.event(vk, down))
-        }
         GameInput::Motion(Motion::Tilt { pixels, ms }) => {
             Some(tilt(hwnd, origin, width, height, pixels, ms, generation))
         }
@@ -733,48 +656,6 @@ fn hold_keys(hwnd: HWND, keys: &[u16], ms: u32, generation: i32) -> bool {
     for &key in keys[..down].iter().rev() {
         ok &= key_input(key, true);
     }
-    ok || !runtime().input_current(generation)
-}
-
-fn hold_overlap(
-    hwnd: HWND,
-    main: u16,
-    extra: u16,
-    ms: u32,
-    extra_at: u32,
-    generation: i32,
-) -> bool {
-    if !keep_input(hwnd, generation) || !key_input(main, false) {
-        return false;
-    }
-    let start = Instant::now();
-    let end = start + Duration::from_millis(ms.into());
-    let extra_at = start + Duration::from_millis(extra_at.into());
-    let mut next_repeat = start + Duration::from_millis(33);
-    let mut extra_down = false;
-    let mut ok = true;
-    while Instant::now() < end && keep_input(hwnd, generation) {
-        let now = Instant::now();
-        if !extra_down && now >= extra_at {
-            ok &= key_input(extra, false);
-            extra_down = ok;
-        }
-        if now >= next_repeat {
-            ok &= key_input(main, false);
-            if extra_down {
-                ok &= key_input(extra, false);
-            }
-            next_repeat = now + Duration::from_millis(33);
-        }
-        if !ok {
-            break;
-        }
-        thread::sleep(Duration::from_millis(2).min(end.saturating_duration_since(Instant::now())));
-    }
-    if extra_down {
-        ok &= key_input(extra, true);
-    }
-    ok &= key_input(main, true);
     ok || !runtime().input_current(generation)
 }
 

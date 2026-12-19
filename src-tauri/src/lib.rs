@@ -21,6 +21,7 @@ mod online;
 mod reel;
 mod server_check;
 mod tiles;
+mod trail;
 #[cfg(desktop)]
 mod updates;
 mod vision;
@@ -89,7 +90,6 @@ struct Runtime {
     navigation: Navigation,
     job: Option<Job>,
     empty_sales: u8,
-    measured_seconds: Option<f64>,
     generation: i32,
     macro_settings: serde_json::Value,
     coordinator: coordinator::Coordinator,
@@ -156,8 +156,6 @@ struct Status {
     stats: Stats,
     totals: Stats,
     tuning: Tuning,
-    measuring_elapsed: Option<f64>,
-    measured_seconds: Option<f64>,
 }
 
 #[derive(Serialize)]
@@ -395,8 +393,6 @@ impl Runtime {
             stats: self.fishing.stats,
             totals: self.totals,
             tuning: self.fishing.tuning,
-            measuring_elapsed: self.measuring_since().map(|start| now() - start),
-            measured_seconds: self.measured_seconds,
         }
     }
 
@@ -599,6 +595,9 @@ impl Runtime {
     }
 
     fn navigation_tick(&mut self, tick: Tick) -> Option<GameInput> {
+        if let Some(log) = self.job.as_mut().and_then(|job| job.tile_log.take()) {
+            self.push_log(log);
+        }
         if self.coordinator.traveling() {
             return match tick {
                 Tick::Input(motion) => Some(GameInput::Motion(motion)),
@@ -901,7 +900,7 @@ impl Runtime {
     }
 
     fn begin_fishing(&mut self) {
-        if self.navigation.options.use_move {
+        if self.navigation.options.use_move || self.navigation.desktop.is_some() {
             match self.navigation.job(Task::Fish, now(), true) {
                 Ok(job) => {
                     self.job = Some(job);
@@ -963,17 +962,18 @@ impl Runtime {
             }
         }
         if let Some(places) = config["move"]["places"].as_array_mut() {
-            for (key, name, feat, count) in [
-                ("fish_spot", "낚시 장소", "mfish", 1),
-                ("sell_spot", "물고기 판매 장소", "mfish", 1),
-                ("craft_spot", "포션 제작 장소", "mcraft", 2),
-                ("match_spot", "메모리 매치 장소", "mmatch", 1),
+            for (key, name, feat) in [
+                ("fish_spot", "낚시 장소", "mfish"),
+                ("sell_spot", "물고기 판매 장소", "mfish"),
+                ("craft_spot", "포션 제작 장소", "mcraft"),
+                ("match_spot", "메모리 매치 장소", "mmatch"),
             ] {
                 if !places
                     .iter()
                     .any(|place| place["key"].as_str() == Some(key))
                 {
-                    places.push(serde_json::json!({"key":key,"name":name,"feat":feat,"points":(0..count).map(|_|serde_json::json!({"pos":null,"time":null})).collect::<Vec<_>>()}));
+                    places
+                        .push(serde_json::json!({"key":key,"name":name,"feat":feat,"route":null}));
                 }
             }
         }
@@ -1022,10 +1022,7 @@ impl Runtime {
             return Phase::Moving;
         }
         match self.job.as_ref() {
-            Some(job) if job.desktop_recording() => Phase::Recording,
-            Some(job) if job.recording_at.is_some() && job.action != Task::Measure => {
-                Phase::Recording
-            }
+            Some(job) if job.recording_at.is_some() => Phase::Recording,
             Some(job) if job.action == Task::Sell => Phase::Selling,
             Some(_) => Phase::Moving,
             None if self.fishing.phase.active() => self.fishing.phase,
@@ -1091,7 +1088,7 @@ impl Runtime {
             self.macro_updates();
         }
         if let Some(job) = self.job.as_ref() {
-            if job.action == Task::Measure
+            if job.desktop_recording()
                 && job.recording_at.is_some_and(|start| now() - start < 300.0)
             {
                 return;
@@ -1153,8 +1150,17 @@ impl Runtime {
             self.fish_backoff = 0.;
             self.empty_sales = 0;
             let config = self.macro_config();
+            // F3 can start the macro without invoking the desktop settings command.
+            self.navigation = Navigation::from_saved(&config)?;
+            let fishing = config["mfish"]["enabled"].as_bool().unwrap_or(false);
+            if fishing {
+                self.navigation.job(Task::Fish, now(), true)?;
+            }
             self.coordinator.start(&config, now())?;
-            self.coordinator.startup_reset(&config, now());
+            // Fishing already resets at the start of its route.
+            if !fishing {
+                self.coordinator.startup_reset(&config, now());
+            }
             return Ok(());
         }
         if action == Action::Start {
@@ -1197,13 +1203,6 @@ impl Runtime {
         }
     }
 
-    fn measuring_since(&self) -> Option<f64> {
-        self.job
-            .as_ref()
-            .filter(|job| job.action == Task::Measure)
-            .and_then(|job| job.recording_at)
-    }
-
     fn arrive_desktop(&mut self) -> bool {
         if let Some(job) = self.job.as_mut() {
             match job.finish_desktop_record(now()) {
@@ -1224,7 +1223,7 @@ impl Runtime {
                         self.stop("길 기록을 저장하지 못했습니다.");
                     } else {
                         self.routes_version += 1;
-                        self.stop("길 기록을 저장했습니다.");
+                        self.stop("스폰 타일 경로를 저장했습니다.");
                     }
                     self.record();
                     return true;
@@ -1237,12 +1236,7 @@ impl Runtime {
                 Ok(None) => {}
             }
         }
-        let Some(start) = self.measuring_since() else {
-            return false;
-        };
-        self.measured_seconds = Some((now() - start).max(0.0));
-        self.stop("이동 시간을 기록했습니다.");
-        true
+        false
     }
 
     fn task(&mut self, task: Task) -> Result<(), &'static str> {
@@ -1950,38 +1944,11 @@ fn desktop_task(task: Task) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn desktop_waypoint(
-    place: Place,
-    index: usize,
-    measure: bool,
-    from_base: bool,
-) -> Result<(), String> {
-    if !cfg!(any(
-        target_os = "windows",
-        target_os = "linux",
-        target_os = "macos"
-    )) {
-        return Err("Windows에서만 게임 입력을 사용할 수 있습니다.".into());
-    }
-    let mut state = runtime();
-    if state.phase().active() {
-        return Err("실행 중인 작업을 먼저 중지하세요.".into());
-    }
-    state.job = Some(
-        state
-            .navigation
-            .desktop_waypoint(place, index, measure, from_base, now())?,
-    );
-    state.measured_seconds = None;
-    Ok(())
-}
-
-#[tauri::command]
 fn desktop_arrive() -> Result<(), String> {
     if runtime().arrive_desktop() {
         Ok(())
     } else {
-        Err("이동 시간을 재는 중에 눌러 주세요.".into())
+        Err("스폰에서 경로를 기록하는 중에 눌러 주세요.".into())
     }
 }
 
@@ -2009,10 +1976,8 @@ fn clear_navigation() -> Result<(), String> {
     }
     state.edit_navigation(|nav| {
         nav.positions.clear();
-        nav.fish.clear();
-        nav.sell.clear();
-        nav.fish_trace.clear();
-        nav.sell_trace.clear();
+        nav.set_path(Place::Fish, None);
+        nav.set_path(Place::Sell, None);
         Ok(())
     })
 }
@@ -2289,7 +2254,6 @@ pub fn run() {
             clear_navigation,
             desktop_navigation,
             desktop_task,
-            desktop_waypoint,
             desktop_arrive,
             desktop_pick,
             desktop_cancel_pick

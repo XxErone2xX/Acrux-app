@@ -11,10 +11,10 @@ function desktop(options = {}) {
   let config = structuredClone(defaults);
   const calls = [], errors = [], elements = [];
   const current = { generation: 0, phase: 'idle', version: '0.1.0', captureReady: true, inputReady: true,
-    gameAvailable: false, calibrated: false, positions: null, message: '대기 중', measuringElapsed: null,
+    gameAvailable: false, calibrated: false, positions: null, message: '대기 중', recording: null,
     macroRunning: false, settingsError: null,
     featureStatuses: Object.fromEntries(['mfish','mpop','mblood','mitem','mmerch','mcraft','mmatch'].map(name => [name, { running: false, msg: '대기', error: null, completedAt: 0 }])),
-    measuredSeconds: null, stats: { success: 0, junk: 0, fail: 0, full: 0 }, totals: { success: 1, junk: 0, fail: 0, full: 0 },
+    stats: { success: 0, junk: 0, fail: 0, full: 0 }, totals: { success: 1, junk: 0, fail: 0, full: 0 },
     tuning: { biteSeconds: 60, leadMs: 0, targetPercent: 0, deadband: 0, clickMs: 20, clickGapMs: 45, castRetries: 3, adaptive: false, tapAbove: false } };
   class Element {
     constructor(tag) { this.tag = tag; this.children = []; this.listeners = {}; this.style = {}; elements.push(this); }
@@ -282,4 +282,42 @@ test('poll returns real tile logs with the native cursor, including identical co
   assert.equal(page.crash.left,5);
   assert.equal(page.stats.session.crafted,4);
   assert.equal(page.stats.all.crafted,19);
+});
+
+test('spawn recording shows the active place and finishes without a timed waypoint', async () => {
+  const app = desktop();
+  Object.assign(app.current, { phase: 'recording', recording: { place: 2, elapsed: 3.5 } });
+  const { move } = await app.api('poll', {});
+  assert.equal(move.running, true);
+  assert.equal(move.measuring.place, 2);
+  await app.api('move_arrive', {});
+  assert.ok(app.calls.some(([name]) => name === 'desktop_arrive'));
+  assert.ok(!app.calls.some(([name]) => name === 'desktop_waypoint'));
+});
+
+test('shared desktop movement panel distinguishes spawn routes and stable input timelines', () => {
+  const web = fs.readFileSync(path.join(__dirname, '../src/web/app.js'), 'utf8');
+  const section = (from, to) => web.slice(web.indexOf(from), web.indexOf(to,web.indexOf(from)));
+  const panel = section('const tileMode =', 'const craftPlaceOk =') +
+    section('const move = ()', 'function renderMoveCustom') +
+    section('const MPOS_CUSTOM =', 'setInterval(() =>') +
+    '({ routeOk, panel: MPOS_CUSTOM });';
+  const old = { feat: 'mfish', key: 'fish_spot', name: 'Fish', route: { ev: [[0, 'w', 1]], len: 1 } };
+  const current = { ...old, route: { origin: 'spawn-tiles-v1', marks: [{}, {}] } };
+  const env = { window: { acruxDesktopApi: true }, config: { move: { places: [old, current] } }, esc: String };
+  const { routeOk, panel: ui } = vm.runInNewContext(panel, env);
+  assert.equal(routeOk(old), false);
+  assert.equal(routeOk(current), true);
+  const el = { querySelectorAll: () => [], querySelector: () => null };
+  ui.movebase(el);
+  assert.doesNotMatch(el.innerHTML, /기준 장소|data-move-base|wa_time|w_time/);
+  assert.match(el.innerHTML, /reset_wait/);
+  ui.places(el, 'mfish');
+  assert.match(el.innerHTML, /이전 경로/);
+  assert.match(el.innerHTML, /data-move-go="0" disabled/);
+  assert.match(el.innerHTML, /스폰 경로/);
+  assert.doesNotMatch(el.innerHTML, /data-move-go="1" disabled|기준 장소/);
+  const stable = vm.runInNewContext(panel, { ...env, window: {} });
+  assert.equal(stable.routeOk(old), true);
+  assert.equal(stable.routeOk(current), false);
 });

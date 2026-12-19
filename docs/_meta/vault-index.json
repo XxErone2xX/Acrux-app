@@ -91,9 +91,10 @@
       "related": [],
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "f0031ef1e8139996f6540aad9470af12445a41bade2306ff82c910db94403f82",
+      "sha256": "5837624a95df4869fc3aca060c24b5194ca9cfccb8d9f3f934f6946679055ce4",
       "outbound": [
         "D-001",
+        "D-004",
         "alpha-guide",
         "domains",
         "feedback-alpha-2026-12-19",
@@ -208,6 +209,48 @@
       ]
     },
     {
+      "id": "D-004",
+      "type": "decision",
+      "status": "active",
+      "authority": "source",
+      "summary": "알파의 이동 원점을 스폰으로 고정하고 매번 최신 탑뷰 타일에서 다음 이동을 결정한다.",
+      "owners": [
+        "src-tauri/src/trail.rs",
+        "src-tauri/src/navigation.rs",
+        "src-tauri/src/mobile_routes.rs",
+        "src-tauri/src/lib.rs"
+      ],
+      "tags": [
+        "alpha",
+        "navigation",
+        "tiles"
+      ],
+      "related": [
+        "spec-fishing",
+        "spec-app",
+        "spec-acceptance",
+        "tasks"
+      ],
+      "path": "docs/decisions/spawn-tiles.md",
+      "title": "D-004 스폰에서 시작하는 타일 이동",
+      "sha256": "606fbcb7a8c4e3ec88efe3e475b2f967243162fbe2bf23d10485b642d7414fef",
+      "outbound": [
+        "spec-acceptance",
+        "spec-app",
+        "spec-fishing",
+        "tasks"
+      ],
+      "inbound": [
+        "alpha-guide",
+        "current-now",
+        "feedback-alpha-2026-12-19",
+        "spec-acceptance",
+        "spec-app",
+        "spec-fishing",
+        "tasks"
+      ]
+    },
+    {
       "id": "D-001",
       "type": "decision",
       "status": "active",
@@ -293,7 +336,7 @@
       ],
       "path": "docs/mocs/domains.md",
       "title": "기능별 소스 위치",
-      "sha256": "210d5214888b281706e892f82223b72ae936d8f183d17ebcf444b5b75d0a68c9",
+      "sha256": "e6df55b45d0c75923d91afee2397b1e800c7bc4a405911b1e7b16b45b36e8b97",
       "outbound": [
         "current-now",
         "docsdb",
@@ -354,8 +397,9 @@
       ],
       "path": "docs/next.md",
       "title": "Acrux 알파 (Tauri)",
-      "sha256": "2d45256ae5985fbe8c2873c1ab0d177b2def7756348fb98a7eedddb2b32b117a",
+      "sha256": "62271400101a49ee43f13c37686819f3d5270262f34da731c594f49beb73fa54",
       "outbound": [
+        "D-004",
         "current-now"
       ],
       "inbound": [
@@ -425,12 +469,14 @@
       ],
       "path": "docs/spec/acceptance.md",
       "title": "인수 기준과 결정 사항",
-      "sha256": "b412702de57653741b46d8713f9671c8987c03b65e6aac817b5f13611ecba65f",
+      "sha256": "08557d102f084db2b5a69548e91e5008c83d89390ab9638cb8d3a16b43bc0d2d",
       "outbound": [
+        "D-004",
         "spec-home",
         "tasks"
       ],
       "inbound": [
+        "D-004",
         "docs-home",
         "docsdb",
         "domains",
@@ -495,9 +541,10 @@
       ],
       "path": "docs/spec/app.md",
       "title": "앱과 공통 동작",
-      "sha256": "b3b9c9eb37f32c012e669d6fba5cafe0a4a1f4d6d245b8b9dda5c4d0e3c4d6a2",
+      "sha256": "3849176c2c906627d3658f6f50cf8f8890a155110a44bdad040b8fe403b3b3ae",
       "outbound": [
         "D-003",
+        "D-004",
         "alpha-guide",
         "spec-acceptance",
         "spec-home",
@@ -507,6 +554,7 @@
         "D-001",
         "D-002",
         "D-003",
+        "D-004",
         "spec-api",
         "spec-home"
       ]
@@ -579,6 +627,7 @@
       "owners": [
         "src-tauri/src/fishing.rs",
         "src-tauri/src/navigation.rs",
+        "src-tauri/src/trail.rs",
         "src-tauri/src/activities.rs"
       ],
       "tags": [
@@ -590,12 +639,14 @@
       ],
       "path": "docs/spec/fishing.md",
       "title": "낚시·이동·판매",
-      "sha256": "08a5d643572dc631a3fdd1782b89db3f2fff4cec171eb83d0b8904d61f2ad0c6",
+      "sha256": "813f2285d7d66ed7701aa8d6a47e98a2ecc4ab032ad7dda20720280245582809",
       "outbound": [
+        "D-004",
         "spec-acceptance",
         "spec-home"
       ],
       "inbound": [
+        "D-004",
         "spec-home"
       ]
     },
@@ -618,8 +669,9 @@
       ],
       "path": "docs/tasks/README.md",
       "title": "후속 검증 작업",
-      "sha256": "c822b974394bd8be5c3b95a8248d605f768de39bd67018f7d81887648a66df82",
+      "sha256": "f790fa48dab4ad3e40532fbd181c97086749836a7a866765f8d0feb26f9c1b59",
       "outbound": [
+        "D-004",
         "current-now",
         "feedback-alpha-2026-12-19",
         "spec-acceptance",
@@ -627,6 +679,7 @@
       ],
       "inbound": [
         "D-001",
+        "D-004",
         "current-now",
         "docs-home",
         "docsdb",
@@ -692,8 +745,9 @@
       ],
       "path": "docs/verification/alpha-feedback-2026-12-19.md",
       "title": "알파 피드백과 재현 기록 · 2026-12-19",
-      "sha256": "f4f5cd6623a81fd012586ccbd43ae2544321c973c9b009d19387458044b9dcd5",
+      "sha256": "b6634815ff628fe823deb6346895e346d715186b362dd9a39400ac4ff3487cb4",
       "outbound": [
+        "D-004",
         "current-now",
         "spec-acceptance",
         "tasks",

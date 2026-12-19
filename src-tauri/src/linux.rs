@@ -716,9 +716,6 @@ fn perform(
         GameInput::Motion(Motion::Tap(point, ms)) => {
             click(desktop, input, target, point, false, ms, generation)
         }
-        GameInput::Motion(Motion::Click { point, right }) => {
-            click(desktop, input, target, point, right, 40, generation)
-        }
         GameInput::Motion(Motion::Keys(keys, ms)) => {
             let codes: Vec<_> = keys.iter().filter_map(|&k| keycode(k)).collect();
             if codes.len() != keys.len() {
@@ -747,37 +744,6 @@ fn perform(
             for &code in codes.iter().rev() {
                 ok &= input.key(code, false);
             }
-            ok
-        }
-        GameInput::Motion(Motion::KeyEvent { vk, down }) => {
-            keycode(vk).is_some_and(|code| input.key(code, down))
-        }
-        GameInput::Motion(Motion::KeysOverlap {
-            main,
-            extra,
-            ms,
-            extra_at,
-        }) => {
-            let (Some(main), Some(extra)) = (keycode(main), keycode(extra)) else {
-                return false;
-            };
-            let start = Instant::now();
-            let mut secondary = false;
-            let mut ok = input.key(main, true);
-            while start.elapsed() < Duration::from_millis(ms.into())
-                && current(desktop, target, generation)
-            {
-                ok &= input.key(main, true);
-                if start.elapsed() >= Duration::from_millis(extra_at.into()) {
-                    ok &= input.key(extra, true);
-                    secondary = true;
-                }
-                thread::sleep(Duration::from_millis(33));
-            }
-            if secondary {
-                ok &= input.key(extra, false);
-            }
-            ok &= input.key(main, false);
             ok
         }
         GameInput::Motion(Motion::Tilt { pixels, ms }) => {

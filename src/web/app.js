@@ -1260,7 +1260,12 @@ $('mbloodStop').addEventListener('click', () => api('mblood_stop'));
 // ---------------------------------------------------------------- 매크로 탭 · 포션 자동 제작
 const mcraft = () => (config.mcraft ||= {});
 const saveMcraft = () => queueSave({ mcraft: JSON.parse(JSON.stringify(mcraft())) });
-const routeOk = pl => !!(pl && pl.route && pl.route.ev && pl.route.ev.length);       // 길을 기록했나 (WASD · Space)
+// The shared page is also served by the stable Python app.
+const tileMode = !!window.acruxDesktopApi;
+const routeOk = pl => tileMode
+  ? pl?.route?.origin === 'spawn-tiles-v1' && Array.isArray(pl.route.marks) && pl.route.marks.length >= 2 && pl.route.marks.length <= 160
+  : !!pl?.route?.ev?.length;
+const tileGuide = '스폰에서 탑뷰를 유지하세요. 목적지가 보이면 바닥을 클릭하고, 화면 밖이면 WASD와 Space로 걸어가세요. F6 또는 [도착]으로 저장하세요.';
 const craftPlaceOk = () => (move().places || []).some(pl => pl.feat === 'mcraft' && routeOk(pl));
 // 제작할 포션: 직접 입력한 이름 → 게임에서 찾을 이름 (서버 crafter.typed_name 과 같게: 띄어쓰기 정리 · 끝 숫자 1~5 → 로마 숫자)
 const ROMAN_NUM = { 1: 'I', 2: 'II', 3: 'III', 4: 'IV', 5: 'V' };
@@ -1462,13 +1467,13 @@ document.addEventListener('change', e => {
 // feat: 설정 묶음 (base = 여러 기능이 같이 쓰는 공통 위치 / mfish = 자동 낚시만 …) · points: [키, 이름, 설명] · region: [키, 이름, 설명]
 // 저장은 서버(api)에서 · windows: 창 영역(드래그) → 안쪽 위치를 서버가 계산
 const MPOS_OPTIONAL = new Set(['menu_pos']);   // 비워 둬도 되는 위치 (기본값이 있음 · 지정 개수에 안 셈)
-const moveBaseKeys = window.acruxDesktopApi ? ['collection_pos', 'collection_close'] : ['chat_pos', 'collection_pos', 'collection_close'];
+const moveBaseKeys = tileMode ? [] : ['chat_pos', 'collection_pos', 'collection_close'];
 const MPOS = {
   base: { box: 'mposBase',
           points: [...POP_POS.map(([k, n, sub]) => [k, n, sub || '']),
-                   ...(window.acruxDesktopApi ? [] : [['chat_pos', '채팅 버튼', '왼쪽 위의 채팅 버튼']]),
+                   ...(tileMode ? [] : [['chat_pos', '채팅 버튼', '왼쪽 위의 채팅 버튼'],
                    ['collection_pos', '도감 버튼', '왼쪽 메뉴의 도감(Collection · 책 모양) 버튼'],
-                   ['collection_close', '도감 Exit', '도감을 연 상태에서 Exit(닫기) 버튼'],
+                   ['collection_close', '도감 Exit', '도감을 연 상태에서 Exit(닫기) 버튼']]),
                    ['dialog_pos', '대화창', 'NPC 대화를 넘길 곳 (Click to skip.)'],
                    ['menu_pos', '메뉴 버튼', '왼쪽 메뉴 맨 아래 줄 세 개 버튼']],
           regions: [['ocr_region', 'OCR 영역', '검색 결과 아이템 이름·개수 (예: Warp Potion x23)'],
@@ -1480,7 +1485,7 @@ const MPOS = {
                  ['notice', '알림', '쓰는 기능: 자동 낚시 (인벤토리 가득) · 포션 자동 제작 (Auto Crafted)', ['notice_region']],
                  ['ui', '대화창', '쓰는 기능: 자동 낚시 (판매) · 상인 자동 구매', ['dialog_pos']],
                  ['menu', '메뉴 버튼', '쓰는 기능: 서버 체크 (디스코드 봇) · 선택 — 비워 두면 기본 위치 (1920×1080 전체 화면 기준)', ['menu_pos']],
-                 ['move', '이동 · 기준 장소', '모든 이동의 출발점 (리셋 → 카메라 정렬 → 걷기 → 줌) · 쓰는 기능: 자동 낚시 · 포션 자동 제작 · 오토 메모리 매치',
+                 ['move', tileMode ? '스폰과 카메라' : '이동 · 기준 장소', tileMode ? '모든 이동은 스폰에서 출발합니다. 지형을 확인할 수 없으면 이동을 멈춥니다.' : '모든 이동의 출발점 (리셋 → 카메라 정렬 → 걷기 → 줌) · 쓰는 기능: 자동 낚시 · 포션 자동 제작 · 오토 메모리 매치',
                   moveBaseKeys, false, 'movebase']] },
   mfish: { box: 'mposFish',
            windows: [['panel_region', '낚시 대기 창 영역', 'Fish 버튼이 보일 때 창 테두리까지 드래그'],
@@ -1499,7 +1504,7 @@ const MPOS = {
                    ['fish_btn', 'close_pos', 'title_pos', 'bar_region']],
                   ['sell', '판매', '인벤토리가 가득 차면 물고기를 팔고 돌아옴',
                    ['sell_fish_pos', 'first_fish_pos', 'sell_all_pos', 'confirm_sell_pos', 'shop_close_pos'], true, 'sell', 'sellauto'],
-                  ['move', '이동', '매크로를 켜면 낚시 장소로, 가득 차면 판매 장소로 이동 · 기준 장소(공통 위치 → 이동 · 기준 장소)에서 출발', [], false, 'places:mfish']] },
+                  ['move', '이동', tileMode ? '스폰 → 낚시 장소 · 가방이 가득 차면 스폰 → 판매 장소 · 판매 후 다시 스폰 → 낚시 장소' : '매크로를 켜면 낚시 장소로, 가득 차면 판매 장소로 이동 · 기준 장소(공통 위치 → 이동 · 기준 장소)에서 출발', [], false, 'places:mfish']] },
 };
 MPOS.mcraft = { box: 'mposCraft',
   points: [['search_pos', '검색창', '제작 창 오른쪽 위 Search'], ['shop_close_pos', '제작 창 X', "Stella's Workshop 오른쪽 위 X"],
@@ -1508,8 +1513,8 @@ MPOS.mcraft = { box: 'mposCraft',
   regions: [['list_region', '검색 결과 목록', '검색창 아래 포션 목록 전체']],
   tabs: [['shop', '제작 창', '실행할 땐 글자로 먼저 찾고, 못 찾으면 이 위치를 씀',
           ['search_pos', 'list_region', 'shop_close_pos', 'open_recipe_pos', 'add_all_pos', 'craft_pos', 'add_close_pos'], false, '', 'craftauto'],
-         ['revbase', '반대쪽 기준 장소', '낚시와 정반대 방향 · 리셋 → 카메라 정렬 → 내려다보기+줌 → S+D → S (끝에 A 같이)', [], false, 'movebaserev'],
-         ['move', '이동', '반대쪽 기준 장소에서 포션 제작 장소까지 직접 걸어간 길 (WASD · Space)', [], false, 'places:mcraft']] };
+         ...(tileMode ? [] : [['revbase', '반대쪽 기준 장소', '낚시와 정반대 방향 · 리셋 → 카메라 정렬 → 내려다보기+줌 → S+D → S (끝에 A 같이)', [], false, 'movebaserev']]),
+         ['move', '이동', tileMode ? '스폰 → 포션 제작 장소' : '반대쪽 기준 장소에서 포션 제작 장소까지 직접 걸어간 길 (WASD · Space)', [], false, 'places:mcraft']] };
 MPOS.mmatch = { box: 'mposMatch',
   points: [['note_close_pos', '알림 창 X', 'E 를 누르면 뜨는 Notification 창 오른쪽 위 X'],
            ['note_btn_pos', 'Start / Available 버튼', '창 가운데 초록 버튼 (Start Memory Match · Available after)'],
@@ -1520,7 +1525,7 @@ MPOS.mmatch = { box: 'mposMatch',
           ['note_region', 'note_close_pos', 'note_btn_pos', 'ad_pos'], false, '', 'matchauto'],
          ['board', '카드 판', '카드 판이 떠 있을 때 자동 보정하면 카드 자리를 그 위치로 씀 · 안 하면 글자로 찾음',
           ['board_close_pos'], false, '', 'boardauto'],
-         ['move', '이동', '기준 장소 → 메모리 매치 보드 앞 (E 를 누를 수 있는 곳)', [], false, 'places:mmatch']] };
+         ['move', '이동', tileMode ? '스폰 → 메모리 매치 보드 앞' : '기준 장소 → 메모리 매치 보드 앞 (E 를 누를 수 있는 곳)', [], false, 'places:mmatch']] };
 MPOS.mmerch = { box: 'mposMerch',
   points: [['open_pos', 'Open 선택지', '대화 선택지 Open (글자로 못 찾을 때만)'],
            ['first_slot', '첫 번째 칸', '상점 맨 왼쪽 아이템 칸'],
@@ -1593,7 +1598,7 @@ let lastMove = null;
 const baseTime = m => 4.9 + (m.reset_wait ?? 3.5) + (m.w_time ?? 1) + (m.wa_time ?? 7) + Math.max(m.a_time ?? 1, m.w2_time ?? 0.25) + (m.sd_time ?? 0.25)
   + Math.max(m.o_time ?? 2.5, (m.tilt_px ?? 800) / 20 * 0.015);
 const placeTotal = pl => {
-  if (!routeOk(pl)) return '';
+  if (tileMode || !routeOk(pl)) return '';
   const m = move(), t = (pl.feat === 'mcraft' ? revTime(m) : baseTime(m)) + pl.route.len + (m.margin ?? 0.3);
   return `<em class="move-total">총 ${Math.round(t * 10) / 10}초</em>`;
 };
@@ -1725,7 +1730,7 @@ const MPOS_CUSTOM = {
     el.innerHTML = SELL_SET.map(([k, name, sub, def, min, step]) => `
       <label class="row"><span>${name}<small>${sub} · 기본 ${def}</small></span>
         <input type="number" min="${min}" step="${step}" data-sell-set="${k}" value="${m[k] ?? def}"></label>`).join('') + `
-      <div class="row"><span>판매 테스트<small>기준 장소 → 물고기 판매 장소 → 판매 → 낚시 장소 · 정지: F7</small></span>
+      <div class="row"><span>판매 테스트<small>${tileMode ? "스폰 → 판매 장소 → 판매 → 스폰 → 낚시 장소" : "기준 장소 → 물고기 판매 장소 → 판매 → 낚시 장소"} · 정지: F7</small></span>
         <span class="pos"><b class="move-state">${esc(busy ? (st.msg || '이동 중') : '대기')}</b>
         <button class="btn mini" type="button" data-sell-test ${busy ? 'disabled' : ''}>판매 테스트</button>
         <button class="btn mini ghost" type="button" data-move-stop ${busy ? '' : 'disabled'}>멈춤</button></span></div>`;
@@ -1742,12 +1747,13 @@ const MPOS_CUSTOM = {
   // 기준 장소 (모든 기능이 같이 씀): 리셋 · 카메라 정렬 · 줌 설정 + [기준 장소로 이동]
   movebase(el) {
     const m = move(), st = lastMove || {}, busy = !!st.running;
-    el.innerHTML = `
+    const settings = tileMode ? MOVE_SET.filter(([k]) => ['reset_wait', 'tilt_px', 'o_time', 'margin'].includes(k)) : MOVE_SET;
+    el.innerHTML = (tileMode ? `<div class="row"><span>스폰 기준 타일 이동<small>16px 마이너 타일 8×8개가 메이저 타일 하나를 이룹니다. 한 걸음마다 새 화면에서 길을 다시 찾습니다.</small></span></div>` : `
       <div class="row"><span>기준 장소로 이동<small>위 순서대로 테스트</small></span>
         <span class="pos"><b class="move-state">${esc(busy ? (st.msg || '이동 중') : '대기')}</b>
         <button class="btn mini" type="button" data-move-base ${busy ? 'disabled' : ''}>기준 장소로 이동</button>
-        <button class="btn mini ghost" type="button" data-move-stop ${busy ? '' : 'disabled'}>멈춤</button></span></div>` +
-      MOVE_SET.map(([k, name, sub, def, min, step]) => `
+        <button class="btn mini ghost" type="button" data-move-stop ${busy ? '' : 'disabled'}>멈춤</button></span></div>`) +
+      settings.map(([k, name, sub, def, min, step]) => `
       <label class="row"><span>${name}<small>${sub} · 기본 ${def}</small></span>
         <input type="number" min="${min}" step="${step}" data-move-set="${k}" value="${m[k] ?? def}"></label>`).join('');
     el.querySelectorAll('[data-move-set]').forEach(i => i.addEventListener('input', () => {
@@ -1757,6 +1763,7 @@ const MPOS_CUSTOM = {
         document.querySelectorAll('[data-mpos-custom^="places"]').forEach(renderMoveCustom);   // 총 시간 다시 계산
       }
     }));
+    if (tileMode) return;
     el.querySelector('[data-move-base]').addEventListener('click', () => moveCall('move_base', {}, '기준 장소로 이동 시작 · 정지: F7'));
     el.querySelector('[data-move-stop]').addEventListener('click', () => api('move_stop'));
   },
@@ -1781,19 +1788,19 @@ const MPOS_CUSTOM = {
     el.querySelector('[data-move-rev]').addEventListener('click', () => moveCall('move_base_rev', {}, '반대쪽 기준 장소로 이동 시작 · 정지: F7'));
     el.querySelector('[data-move-stop]').addEventListener('click', () => api('move_stop'));
   },
-  // 기능마다 가는 장소: 기준 장소에서 직접 걸어간 길 (WASD · Space) 을 기록 → 그대로 다시 누름
+  // 목적지별 경로와 기록 상태
   places(el, feat) {
     const m = move(), st = lastMove || {}, busy = !!st.running;
     const all = (m.places ||= []);
     const mine = all.map((pl, i) => [pl, i]).filter(([pl]) => (pl.feat || 'mfish') === feat);
     const meas = st.measuring && mine.some(([, i]) => i === st.measuring.place) ? st.measuring : null;
     const fixed = MOVE_FIXED.includes(feat);              // 정해진 장소만 쓰는 기능 (장소를 만들거나 지우지 않음)
-    const from = feat === 'mcraft' ? '반대쪽 기준 장소' : '기준 장소';
+    const from = tileMode ? '스폰' : feat === 'mcraft' ? '반대쪽 기준 장소' : '기준 장소';
     el.innerHTML = `
-      ${meas ? `<div class="row move-measure"><span>길 기록 중<small>WASD · Space 로 걸어가고 도착하면 F6 또는 [도착] · 화면은 돌리지 마세요</small></span>
+      ${meas ? `<div class="row move-measure"><span>길 기록 중<small>${tileMode ? tileGuide : "WASD · Space 로 걸어가고 도착하면 F6 또는 [도착] · 화면은 돌리지 마세요"}</small></span>
         <span class="pos"><b data-move-timer>0.0초</b><button class="btn mini" type="button" data-move-arrive>도착</button>
         <button class="btn mini ghost" type="button" data-move-stop>취소</button></span></div>` : ''}
-      <div class="row"><span>장소<small>[길 기록] → 매크로가 ${from}로 간 뒤, 직접 WASD · Space 로 걸어가서 도착하면 F6 · 그 입력을 그대로 다시 누름</small></span>
+      <div class="row"><span>장소<small>${tileMode ? tileGuide : `[길 기록] → 매크로가 ${from}로 간 뒤, 직접 WASD · Space 로 걸어가서 도착하면 F6 · 그 입력을 그대로 다시 누름`}</small></span>
         <span class="pos">${busy && !meas ? `<b class="move-state">${esc(st.msg || '이동 중')}</b>` : ''}
         ${fixed ? '' : '<button class="btn mini" type="button" data-move-add-place>장소 추가</button>'}</span></div>` +
       (mine.length ? '' : `<div class="row"><span><small>아직 장소 없음 — [장소 추가] 로 만들기</small></span></div>`) +
@@ -1801,10 +1808,11 @@ const MPOS_CUSTOM = {
       <div class="move-place">
         <div class="row"><span>${pl.key ? `<span class="move-head"><b class="move-title">${esc(pl.name)}</b>${placeTotal(pl)}</span>` :
           `<input class="move-name" data-move-name="${i}" value="${esc(pl.name || '')}" placeholder="장소 이름 (예: Captain Flarg)" maxlength="40">`}
-          <small>길 <b class="${routeOk(pl) ? '' : 'warn'}">${routeOk(pl) ? `기록됨 · ${pl.route.len}초 · 입력 ${pl.route.ev.length}개` : '기록 안 됨'}</b></small></span>
+          <small>길 <b class="${routeOk(pl) ? '' : 'warn'}">${routeOk(pl) ? (tileMode ? `스폰 경로 · 경유 지점 ${pl.route.marks.length}개` : `기록됨 · ${pl.route.len}초 · 입력 ${pl.route.ev.length}개`) : (tileMode && pl.route ? '이전 경로 · 스폰에서 다시 지정하세요' : '기록 안 됨')}</b></small></span>
           <span class="pos">
           <button class="btn mini" type="button" data-move-rec="${i}" ${busy ? 'disabled' : ''}>${routeOk(pl) ? '다시 기록' : '길 기록'}</button>
           <button class="btn mini ghost" type="button" data-move-go="${i}" ${busy || !routeOk(pl) ? 'disabled' : ''}>이 장소로 이동</button>
+          ${tileMode && pl.route ? `<button class="btn mini ghost" type="button" data-move-clear="${i}" ${busy ? 'disabled' : ''}>길 지우기</button>` : ''}
           ${pl.key ? '' : `<button class="btn mini ghost" type="button" data-move-del-place="${i}">장소 삭제</button>`}</span></div>
       </div>`).join('');
     el.querySelector('[data-move-arrive]')?.addEventListener('click', () => api('move_arrive'));
@@ -1816,11 +1824,19 @@ const MPOS_CUSTOM = {
       if (!(b._armed > Date.now())) { b._armed = Date.now() + 3000; b.textContent = '한 번 더 누르면 삭제'; return; }
       editMovePlace('delete', feat, +b.dataset.moveDelPlace);
     }));
+    el.querySelectorAll('[data-move-clear]').forEach(b => b.addEventListener('click', async () => {
+      if (!(b._armed > Date.now())) { b._armed = Date.now() + 3000; b.textContent = '한 번 더 누르면 삭제'; return; }
+      await flushSave();
+      const r = await api('move_route_clear', { place: +b.dataset.moveClear });
+      if (r.error) return toast(r.error);
+      loadMovePlaces(r);
+      rerenderMove();
+    }));
     el.querySelectorAll('[data-move-go]').forEach(b => b.addEventListener('click', () =>
       moveCall('move_place', { place: +b.dataset.moveGo }, '장소로 이동 시작 · 정지: F7')));
     el.querySelectorAll('[data-move-rec]').forEach(b => b.addEventListener('click', async () => {
       await flushSave();
-      moveCall('move_record', { place: +b.dataset.moveRec }, `${from}로 가는 중… 도착하면 WASD · Space 로 걸어가고 F6`);
+      moveCall('move_record', { place: +b.dataset.moveRec }, tileMode ? "스폰 확인 중 · 기록을 시작하면 목적지를 선택하세요" : `${from}로 가는 중… 도착하면 WASD · Space 로 걸어가고 F6`);
     }));
   },
 };
@@ -1932,6 +1948,9 @@ const FEAT_TASKS = { mpop: ['inv'], mitem: ['inv'], mblood: ['inv'],
   mfish: ['fishWin', 'notice', 'moveBase', 'mfishPlace', 'fishSell', 'dialog'],
   mcraft: ['notice', 'moveBase', 'mcraftPlace', 'craftShop'],
   mmatch: ['moveBase', 'mmatchPlace', 'matchNote', 'matchBoard'] };
+if (tileMode) {
+  for (const feat of ['mfish', 'mcraft', 'mmatch']) FEAT_TASKS[feat] = FEAT_TASKS[feat].filter(id => id !== 'moveBase');
+}
 const taskCalDone = t => !t.cal || !!featCfg(t.feat)[t.cal];
 const taskKeysOk = t => {
   if (t.places) return placesOk(t.places);
@@ -2647,14 +2666,14 @@ const Tutorial = (() => {
       const mine = all.map((pl, i) => [pl, i]).filter(([pl]) => (pl.feat || 'mfish') === t.places);
       if (!mine.length) {
         out.push({ title: `${t.label}${eul(t.label)} 지정해주세요`, target: () => $(taskBox(t.places))?.querySelector(`[data-mpos-custom="places:${t.places}"]`),
-          body: `<p><b>길 기록</b>을 누르고 기준 장소에서 직접 걸어가 도착하면 <b>F6</b> 을 눌러주세요.</p>`,
+          body: tileMode ? `<p><b>길 기록</b>을 누르세요. ${tileGuide}</p>` : `<p><b>길 기록</b>을 누르고 기준 장소에서 직접 걸어가 도착하면 <b>F6</b> 을 눌러주세요.</p>`,
           input: true, requires: () => placesOk(t.places), done: () => placesOk(t.places), needs: sideId });
       }
       for (const [pl, i] of mine) {
         const name = pl.name || t.label, row = rowOf(taskBox(t.places), `[data-move-rec="${i}"]`);
         const ok = () => routeOk((move().places || [])[i]);
         out.push({ title: `${name} 길을 기록해주세요`, target: row, input: true,
-          body: `<p><b>길 기록</b>을 누르면 캐릭터가 ${pl.feat === 'mcraft' ? '반대쪽 기준 장소' : '기준 장소'}로 갑니다. 도착하면 <b>WASD · Space</b> 로 ${esc(name)}까지 직접 걸어간 뒤 <b>F6</b> 을 눌러주세요. 매크로가 그 입력을 그대로 다시 누릅니다.</p>`,
+          body: tileMode ? `<p><b>길 기록</b>을 누르세요. ${tileGuide}</p>` : `<p><b>길 기록</b>을 누르면 캐릭터가 ${pl.feat === 'mcraft' ? '반대쪽 기준 장소' : '기준 장소'}로 갑니다. 도착하면 <b>WASD · Space</b> 로 ${esc(name)}까지 직접 걸어간 뒤 <b>F6</b> 을 눌러주세요. 매크로가 그 입력을 그대로 다시 누릅니다.</p>`,
           requires: ok, done: ok, needs: sideId });
       }
     }

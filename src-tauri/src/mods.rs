@@ -99,7 +99,6 @@ fn parse(data: &[u8]) -> Result<Manifest, String> {
                         | "mcraft_test"
                         | "mmatch_test"
                         | "mitem_test"
-                        | "move_base"
                         | "move_stop"
                 )
         })

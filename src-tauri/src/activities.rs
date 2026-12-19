@@ -179,9 +179,7 @@ fn words_text(words: &[Word]) -> String {
 }
 fn place(config: &Value, feature: &str, key: &str) -> Option<usize> {
     config["move"]["places"].as_array()?.iter().position(|p| {
-        p["feat"] == feature
-            && p["key"] == key
-            && p["route"]["ev"].as_array().is_some_and(|ev| !ev.is_empty())
+        p["feat"] == feature && p["key"] == key && crate::trail::TileRoute::available(&p["route"])
     })
 }
 fn dims(frame: Option<&Frame<'_>>) -> Option<(f64, f64)> {
@@ -1761,7 +1759,7 @@ mod pc_activity_tests {
     }
     #[test]
     fn pc_craft_executes_fill_craft_refill_then_reset() {
-        let config = json!({"mcraft":{"potion":"Fortune Potion II","f_wait":2.5,"search_pos":[0.4,0.2],"list_region":[0.2,0.3,0.8,0.9],"shop_close_pos":[0.8,0.1],"open_recipe_pos":[0.8,0.6],"add_all_pos":[0.4,0.7],"craft_pos":[0.6,0.7],"add_close_pos":[0.8,0.2]},"move":{"places":[{"feat":"mcraft","key":"craft_spot","route":{"ev":[[0.,"w",1],[1.,"w",0]],"len":1.}}]}});
+        let config = json!({"mcraft":{"potion":"Fortune Potion II","f_wait":2.5,"search_pos":[0.4,0.2],"list_region":[0.2,0.3,0.8,0.9],"shop_close_pos":[0.8,0.1],"open_recipe_pos":[0.8,0.6],"add_all_pos":[0.4,0.7],"craft_pos":[0.6,0.7],"add_close_pos":[0.8,0.2]},"move":{"places":[{"feat":"mcraft","key":"craft_spot","route":crate::trail::fixture()}]}});
         let mut craft = Crafter::new(&config, "Fortune Potion II", 0.).unwrap();
         let pixels = vec![0; 100 * 100 * 3];
         let frame = Frame::new(&pixels, 100, 100, 300, 3, false).unwrap();
