@@ -28,4 +28,5 @@ export const defaultBiome: BiomeSettings = {
   enabled: false, webhooks: [], psLink: "", everyone: true, mentions: {}, roles: {}, player: "", safeMode: true, safeV2: true,
 };
 export const biomeStatus = () => invoke<BiomeStatus>("biome_status");
-export const saveBiome = (settings: BiomeSettings) => invoke<BiomeStatus>("save_biome", { settings });
+export const saveBiome = (field: string, value: boolean | string | string[]) =>
+  invoke<BiomeStatus>("save_biome", { edit: { field, value } });

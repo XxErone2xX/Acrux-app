@@ -17,10 +17,6 @@ class LogService : Service() {
     @Volatile private var worker: Thread? = null
     @Volatile private var files: Thread? = null
     @Volatile private var testing = false
-    @Volatile private var resumeAt: String? = null
-    @Volatile private var lastLineAt = 0L
-    private val timestamp = Regex("^\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}\\.\\d{3}")
-    private val joining = Regex("! Joining game '[0-9a-fA-F-]{36}'")
 
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -30,71 +26,63 @@ class LogService : Service() {
         if (worker?.isAlive == true && (!test || testing)) return START_NOT_STICKY
         worker?.interrupt()
         files?.interrupt()
+        Native.biomeConnection(false, if (test) "로그 테스트 중" else "로그 연결 대기 중")
         testing = test
         notice(if (test) "바이옴 로그 테스트 중…" else "바이옴 로그 감시 중")
-        worker = Thread({ if (test) testLogs() else watch() }, "acrux-biome-log").also { it.start() }
+        val next = Thread({ if (test) testLogs() else watch() }, "acrux-biome-log")
+        worker = next
+        next.start()
         return START_NOT_STICKY
     }
 
     private fun current() = worker === Thread.currentThread() && !Thread.currentThread().isInterrupted
     private fun waitFor(ms: Long): Boolean = try { Thread.sleep(ms); current() } catch (_: InterruptedException) { false }
+    private fun watchFiles(owner: Thread) {
+        val tail = Thread.currentThread()
+        fun active() = worker === owner && files === tail && !tail.isInterrupted
+        while (active()) {
+            try {
+                Adb.shell(this, FILES, STREAM_MS, 20000) { line ->
+                    if (active()) Native.biomeLine(line, 2, false)
+                }
+            } catch (_: Exception) { }
+            if (!active()) return
+            try { Thread.sleep(5000) } catch (_: InterruptedException) { return }
+        }
+    }
+
     private fun watch() {
         val owner = Thread.currentThread()
-        files = Thread({
-            while (worker === owner && !Thread.currentThread().isInterrupted) {
-                if (Adb.connected) {
-                    try {
-                        Adb.shell(this, FILES, 30 * 60 * 1000L) { line ->
-                            if (worker === owner && !Thread.currentThread().isInterrupted) Native.biomeLine(line, 2, false)
-                        }
-                    } catch (_: Exception) { }
-                }
-                try { Thread.sleep(5000) } catch (_: InterruptedException) { break }
+        while (current()) {
+            val connection = Adb.connect(this)
+            adbState = connection
+            if (!current()) return
+            if (connection != "ok") {
+                Native.biomeConnection(false, if (connection == "pair") "무선 디버깅 페어링 필요" else "무선 디버깅 연결 안 됨 — 다시 시도 중")
+                if (!waitFor(10000)) return
+                continue
             }
-        }, "acrux-biome-files").also { it.start() }
-        try {
-            while (current()) {
-                val connection = Adb.connect(this)
-                adbState = connection
+            try {
+                val log = BiomeLog()
+                Adb.shell(this, SNAPSHOT, 20000, log::restore)
                 if (!current()) return
-                if (connection != "ok") {
-                    Native.biomeConnection(false, if (connection == "pair") "무선 디버깅 페어링 필요" else "무선 디버깅 연결 안 됨 — 다시 시도 중")
-                    if (!waitFor(10000)) return
-                    continue
-                }
-                var from = resumeAt
-                if (from == null || System.currentTimeMillis() - lastLineAt > 300000) {
-                    var last: String? = null
-                    var lastJoin: String? = null
-                    try {
-                        Adb.shell(this, SNAPSHOT, 20000) { line ->
-                            val time = timestamp.find(line)?.value
-                            if (time != null) from = time
-                            else if (joining.containsMatchIn(line)) lastJoin = line
-                            else if (line.contains("BloxstrapRPC") || line.contains("Client:Disconnect")) last = line
-                        }
-                        if (current()) {
-                            lastJoin?.let { Native.biomeLine(it, 1, true) }
-                            last?.let { Native.biomeLine(it, 1, true) }
-                        }
-                    } catch (_: Exception) { }
-                }
-                if (!current()) return
+                for (line in log.snapshot()) Native.biomeLine(line, 1, true)
                 Native.biomeConnection(true, "감시 중")
-                try {
-                    Adb.shell(this, "logcat -v time -T " + (from?.let { "'$it'" } ?: "1"), 30 * 60 * 1000L, 120000) { line ->
-                        if (worker === owner && !Thread.currentThread().isInterrupted) {
-                            timestamp.find(line)?.value?.let { resumeAt = it }
-                            lastLineAt = System.currentTimeMillis()
-                            Native.biomeLine(line, 1, false)
-                        }
-                    }
-                } catch (_: Exception) { }
-                if (current()) Native.biomeConnection(false, "바이옴 로그 다시 연결 중")
-                if (!waitFor(1000)) return
+                val tail = Thread({ watchFiles(owner) }, "acrux-biome-files")
+                files = tail
+                tail.start()
+                Adb.shell(this, "logcat -v time -T " + log.start(), STREAM_MS, 120000) { line ->
+                    if (current() && log.live(line)) Native.biomeLine(line, 1, false)
+                }
+            } catch (_: Exception) { }
+            finally {
+                if (worker === owner) {
+                    files?.interrupt()
+                    files = null
+                    Native.biomeConnection(false, "바이옴 로그 다시 연결 중")
+                }
             }
-        } finally {
-            if (worker === owner) files?.interrupt()
+            if (!waitFor(1000)) return
         }
     }
 
@@ -151,15 +139,18 @@ class LogService : Service() {
         worker?.interrupt()
         files?.interrupt()
         worker = null
+        files = null
+        Native.biomeConnection(false, "로그 감시 중지")
         testUntil = 0
         super.onDestroy()
     }
     companion object {
         private const val CHANNEL = "acrux_biome"
         private const val TEST = "com.acrux.next.BIOME_TEST"
-        private const val SNAPSHOT = "logcat -d -v time 2>/dev/null | tail -n 1; logcat -d -v brief 2>/dev/null | grep -a -e 'Joining game' | tail -n 1; logcat -d -v brief 2>/dev/null | grep -a -e BloxstrapRPC -e Client:Disconnect | tail -n 3"
+        private const val STREAM_MS = 24 * 60 * 60 * 1000L
+        private const val SNAPSHOT = "logcat -d -v time 2>/dev/null | grep -a -e 'Joining game' -e BloxstrapRPC -e Client:Disconnect; logcat -d -v time 2>/dev/null | tail -n 1"
         // Empty lines tick Rust's held-notification timer even when Roblox emits no new log lines.
-        private const val FILES = "p=; f=; s=0; trap '[ -n \"\$p\" ] && kill \$p 2>/dev/null' EXIT; while :; do l=\$(find /sdcard/Android/data/com.roblox.client -iname '*.log' 2>/dev/null); n=; [ -n \"\$l\" ] && n=\$(ls -t \$l 2>/dev/null | head -n 1); if [ -n \"\$n\" ] && [ \"\$n\" != \"\$f\" ]; then [ -n \"\$p\" ] && kill \$p 2>/dev/null; f=\"\$n\"; if [ \$s = 0 ]; then tail -n 0 -f \"\$f\" & else tail -n +1 -f \"\$f\" & fi; p=\$!; s=1; fi; printf '\\n'; sleep 5; done"
+        private const val FILES = "p=; f=; trap '[ -n \"\$p\" ] && kill \$p 2>/dev/null' EXIT; while :; do l=\$(find /sdcard/Android/data/com.roblox.client -iname '*.log' 2>/dev/null); n=; [ -n \"\$l\" ] && n=\$(ls -t \$l 2>/dev/null | head -n 1); if [ -n \"\$n\" ] && [ \"\$n\" != \"\$f\" ]; then [ -n \"\$p\" ] && kill \$p 2>/dev/null; f=\"\$n\"; tail -n 0 -f \"\$f\" & p=\$!; fi; printf '\\n'; sleep 5; done"
         @Volatile var adbState = "off"
         @Volatile var testOutput = ""
         @Volatile var testUntil = 0L

@@ -4,7 +4,7 @@
   "tasks": [
     {
       "path": "docs/tasks/README.md",
-      "line": 34,
+      "line": 35,
       "requirements": [
         "APP-06"
       ],
@@ -17,7 +17,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 36,
+      "line": 37,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -35,7 +35,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 37,
+      "line": 38,
       "requirements": [
         "APP-06"
       ],
@@ -48,7 +48,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 38,
+      "line": 39,
       "requirements": [
         "BIO-01",
         "BIO-02"
@@ -56,13 +56,13 @@
       "id": "WP-005",
       "status": "active",
       "depends_on": [],
-      "entry": "안전 모드에서 이탈·서버 변경·재연결 순서 재생",
-      "deliverable": "P0 · [바이옴 오발송 회귀 검사](../verification/alpha-feedback-2026-12-19.md#바이옴-알림-재생)",
-      "exit": "이전 세션의 대기·지연 알림과 멘션이 0건이고 같은 서버에서 60초 유지된 정상 시작만 한 번 전송된다."
+      "entry": "안전 모드에서 이탈·서버 변경·재연결에 알림 끄기와 다시 켜기를 조합",
+      "deliverable": "P0 · [바이옴 오발송](../verification/alpha-feedback-2026-12-19.md#바이옴-알림-재생)과 [복원 로그 검사](../verification/alpha-107-feedback.md#바이옴-알림과-재연결) · [수정 후 검증](../verification/biome-sessions.md)",
+      "exit": "이전 세션의 대기·지연 로그와 복원 기록만으로 생성된 알림과 멘션이 0건이고 같은 서버에서 60초 유지된 정상 시작만 한 번 전송된다."
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 39,
+      "line": 40,
       "requirements": [
         "APP-02",
         "FISH-01",
@@ -71,13 +71,13 @@
       "id": "WP-006",
       "status": "active",
       "depends_on": [],
-      "entry": "macOS에서 전면 창, 권한 상태, Retina 배율 및 창 크기를 바꿔 확인",
-      "deliverable": "P1 · macOS 클릭 전달 결과",
-      "exit": "수동 지정한 Fish 버튼을 누르고 선택한 목적지 타일이 실제 화면과 맞는다. 권한이나 포커스가 없으면 입력을 중단하고 사유를 보여 준다."
+      "entry": "macOS 새 설치와 업데이트 후 전면 창, 두 권한, Retina 배율 및 창 크기를 바꿔 확인",
+      "deliverable": "P0 · [macOS 권한 판정](../verification/alpha-107-feedback.md#macos-설정-차단)과 클릭 전달 결과",
+      "exit": "두 권한이 유효하면 설정을 진행하고, 부족하면 해당 권한을 표시한다. 수동 지정한 Fish 버튼을 누르고 선택한 목적지 타일이 실제 화면과 맞는다. 권한이나 포커스가 없으면 입력을 중단하고 사유를 보여 준다."
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 40,
+      "line": 41,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -87,12 +87,12 @@
       "status": "active",
       "depends_on": [],
       "entry": "Android에서 캡처·접근성·방해 금지 상태와 앱 전환을 바꿔 보정 시작",
-      "deliverable": "P1 · Android 즉시 중지 원인과 복구",
-      "exit": "준비된 환경에서 보정을 계속한다. 실패하면 구체적인 사유가 화면에 남고 조건 복원 뒤 다시 시작할 수 있다."
+      "deliverable": "P1 · Android 접근성 재연결과 보정 중단 원인",
+      "exit": "접근성을 껐다 켤 때 OS 제한과 서비스 연결 상태를 구분한다. 준비된 환경에서 보정을 계속한다. 실패하면 구체적인 사유가 화면에 남고 조건 복원 뒤 다시 시작할 수 있다."
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 41,
+      "line": 42,
       "requirements": [
         "MOVE-01",
         "APP-02"
@@ -100,13 +100,13 @@
       "id": "WP-008",
       "status": "active",
       "depends_on": [],
-      "entry": "[알파 #107의 스폰 타일 이동](../verification/alpha-107.md)을 PC와 Android에서 실행하고 줌 변경·장애물·스폰 불일치를 재현",
-      "deliverable": "P1 · 도감 없이 스폰에서 출발한 결과",
-      "exit": "도감 입력 0회, 이전 경로 실행 0회. 스폰이 확인된 경우에만 출발한다. 방향과 타일 로그를 대조하고 정체 또는 화면 이탈 시 입력 해제를 확인한다."
+      "entry": "[알파 #107의 스폰 타일 이동](../verification/alpha-107.md)을 PC와 Android에서 실행하고 줌 변경·장애물·스폰 불일치와 지형 대조 지연을 재현",
+      "deliverable": "P1 · 도감 없이 출발한 결과와 [기록 단계별 중단 사유](../verification/alpha-107-feedback.md#android-길-기록과-입력)",
+      "exit": "도감 입력 0회, 이전 경로 실행 0회. 최초 등록 실패와 기록 중 지형 이탈을 구분한다. 스폰이 확인된 경우에만 출발한다. 방향과 타일 로그를 대조하고 정체 또는 화면 이탈 시 입력 해제를 확인한다."
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 42,
+      "line": 43,
       "requirements": [
         "MOVE-01",
         "APP-05"
@@ -116,11 +116,11 @@
       "depends_on": [],
       "entry": "Android에서 조이스틱·점프 위치 저장 후 입력 취소 및 조작 창 겹침 재현",
       "deliverable": "P1 · 조이스틱·점프·길 기록 검증",
-      "exit": "앞·왼쪽·뒤·오른쪽과 제자리·이동 점프가 구분되고, 스폰 확인, 타일 경로 지정과 이동, 판매 후 복귀를 마친다. 취소 후 잔여 입력이 없다."
+      "exit": "앞·왼쪽·뒤·오른쪽과 제자리·이동 점프가 구분되고, 스폰 확인, 타일 경로 지정과 이동, 판매 후 복귀를 마친다. 취소 시 처음 실패한 방향 또는 점프 단계와 사유를 남기고 잔여 입력이 없다."
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 43,
+      "line": 44,
       "requirements": [
         "FISH-02",
         "FISH-03"
@@ -134,7 +134,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 44,
+      "line": 45,
       "requirements": [
         "APP-04",
         "DC-01",
@@ -149,7 +149,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 45,
+      "line": 46,
       "requirements": [
         "SELL-01",
         "SELL-02"
@@ -163,22 +163,23 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 46,
+      "line": 47,
       "requirements": [
         "APP-03",
         "APP-05",
-        "FISH-01"
+        "FISH-01",
+        "MOVE-01"
       ],
       "id": "WP-013",
       "status": "active",
       "depends_on": [],
       "entry": "작은 macOS 창과 Android 조작 창에서 설정을 처음부터 진행",
       "deliverable": "P2 · 설정 안내와 완료 표시",
-      "exit": "강조 영역이 실제 버튼에 맞고, 누를 수 있는 항목·저장 여부·한 판 테스트 결과를 구별할 수 있다."
+      "exit": "강조 영역이 실제 버튼에 맞고, 누를 수 있는 항목·저장 여부·한 판 테스트 결과를 구별할 수 있다. 도감 없이 탑뷰와 줌을 맞추는 법을 안내한다. 보이는 바닥은 직접 선택하고 화면 밖 목적지는 걸어간 뒤 저장하는 절차를 구분한다."
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 47,
+      "line": 48,
       "requirements": [
         "APP-02",
         "APP-05"
@@ -192,7 +193,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 48,
+      "line": 49,
       "requirements": [
         "APP-06",
         "API-01"
@@ -202,11 +203,11 @@
       "depends_on": [],
       "entry": "설치 파일 선택과 빌드 번호 확인 과정 점검",
       "deliverable": "P2 · 알파 설치·버전 확인 안내",
-      "exit": "플랫폼별 파일, 정식 앱과 별도 설치, 기존 모드 호환 범위, macOS 권한, PC #103 이하의 수동 갱신과 빌드 확인 방법을 한 곳에서 찾을 수 있다."
+      "exit": "플랫폼별 파일, 정식 앱과 별도 설치, 기존 모드 호환 범위, macOS 권한, PC #103 이하의 수동 갱신과 빌드 확인 방법을 한 곳에서 찾을 수 있다. #107에서는 일반 설정 유지와 이전 경로 재지정을 구분한다."
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 35,
+      "line": 36,
       "requirements": [
         "APP-06"
       ],

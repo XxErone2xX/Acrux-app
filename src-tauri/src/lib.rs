@@ -2105,10 +2105,10 @@ fn biome_status() -> biome::Status {
 }
 
 #[tauri::command]
-fn save_biome(settings: biome::Settings) -> Result<biome::Status, String> {
-    let settings = settings.normalized();
-    settings.validate()?;
+fn save_biome(edit: biome::Edit) -> Result<biome::Status, String> {
     let state = runtime();
+    let settings = edit.apply(biome::settings());
+    settings.validate()?;
     state.save_biome_profile(state.fishing.tuning, settings.clone())?;
     biome::configure(settings);
     Ok(biome::status())

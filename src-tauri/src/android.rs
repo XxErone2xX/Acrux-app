@@ -631,9 +631,10 @@ extern "system" fn Java_com_acrux_next_Native_biomeStatus(env: JNIEnv, _: JClass
 }
 #[no_mangle]
 extern "system" fn Java_com_acrux_next_Native_biomeToggle(env: JNIEnv, _: JClass) -> jstring {
-    let mut settings = crate::biome::settings();
-    settings.enabled = !settings.enabled;
-    reply(&env, crate::save_biome(settings).map(|_| ()))
+    reply(
+        &env,
+        crate::save_biome(crate::biome::Edit::Toggle).map(|_| ()),
+    )
 }
 #[no_mangle]
 extern "system" fn Java_com_acrux_next_Native_biomeLine(

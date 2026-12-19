@@ -444,7 +444,7 @@ async function refresh() {
   try {
     const next = await status();
     if (document.getElementById("discord-status")) discord = await discordState();
-    biome = await biomeStatus();
+    const nextBiome = await biomeStatus();
     transport = await invoke<typeof transport>("biome_transport");
     online = await invoke<typeof online>("online_status");
     const nextReports = next.platform === "android" && (page === "settings" || page === "log") ? await reportAction("get") : undefined;
@@ -452,6 +452,7 @@ async function refresh() {
     const nextNavigation = page === "fish" || page === "move" || page === "bot" || page === "items" || guide?.id === "move" || guide?.id === "sell"
       ? await invoke<NavigationState>("navigation_status") : undefined;
     if (ticket !== request) return;
+    biome = nextBiome;
     const initial = !current;
     current = next;
     if (nextNavigation) nav = nextNavigation;
@@ -777,7 +778,7 @@ document.addEventListener("change", async event => {
       const field = input.dataset.biome;
       const value = field === "webhooks" ? input.value.split(/[\s,]+/).filter(Boolean)
         : input.type === "checkbox" ? input.checked : input.value.trim();
-      biome = await saveBiome({ ...biome.settings, [field]: value });
+      biome = await saveBiome(field, value);
       await setup("biome", { action: "refresh" });
     } catch (error) { message(String(error)); }
     finally { busy = false; void refresh(); }

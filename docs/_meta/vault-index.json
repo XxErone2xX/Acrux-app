@@ -83,7 +83,8 @@
         "docs/verification/alpha-104.md",
         "docs/verification/alpha-107.md",
         "docs/tasks/README.md",
-        "docs/verification/alpha-feedback-2026-12-19.md"
+        "docs/verification/alpha-feedback-2026-12-19.md",
+        "docs/verification/alpha-107-feedback.md"
       ],
       "tags": [
         "dev",
@@ -92,12 +93,13 @@
       "related": [],
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "709bfa3e5355f06aaf41dd3d1b0f4a6bcf4c6eec575fb4c2503c135fe80a576f",
+      "sha256": "b8b423b0a61ee5e99f1840649bf1ad97425ac9e9190e425c85bef0a58fff8747",
       "outbound": [
         "D-001",
         "D-004",
         "alpha-guide",
         "domains",
+        "feedback-alpha-107",
         "feedback-alpha-2026-12-19",
         "spec-home",
         "tasks",
@@ -109,6 +111,7 @@
         "docs-home",
         "docsdb",
         "domains",
+        "feedback-alpha-107",
         "feedback-alpha-2026-12-19",
         "tasks"
       ]
@@ -245,6 +248,7 @@
       "inbound": [
         "alpha-guide",
         "current-now",
+        "feedback-alpha-107",
         "feedback-alpha-2026-12-19",
         "spec-acceptance",
         "spec-app",
@@ -408,6 +412,7 @@
         "D-001",
         "current-now",
         "docs-home",
+        "feedback-alpha-107",
         "spec-app",
         "spec-home"
       ]
@@ -610,14 +615,16 @@
       ],
       "path": "docs/spec/connections.md",
       "title": "바이옴·Discord·서버 복귀",
-      "sha256": "4278aec7a3ebde19161edc56e89a2e2589c86e8619c596156c14651aad6a99ac",
+      "sha256": "aff30802ae1f5b521f071cc38f2ac609defc788b93854a63c61e70b1b9ac28b9",
       "outbound": [
         "spec-acceptance",
         "spec-automation",
-        "spec-home"
+        "spec-home",
+        "verify-biome-sessions"
       ],
       "inbound": [
-        "spec-home"
+        "spec-home",
+        "verify-biome-sessions"
       ]
     },
     {
@@ -667,17 +674,20 @@
       ],
       "related": [
         "verify-alpha-104",
-        "feedback-alpha-2026-12-19"
+        "feedback-alpha-2026-12-19",
+        "feedback-alpha-107"
       ],
       "path": "docs/tasks/README.md",
       "title": "후속 검증 작업",
-      "sha256": "542309dfc5d365f82de06355af58e269a6fa0f09ff671219a92b7480f0c8f27b",
+      "sha256": "583dcabe394b8f29fa1af8b2fb8059c807816f007ec33453472f66d7d7b01eec",
       "outbound": [
         "current-now",
+        "feedback-alpha-107",
         "feedback-alpha-2026-12-19",
         "spec-acceptance",
         "verify-alpha-104",
-        "verify-alpha-107"
+        "verify-alpha-107",
+        "verify-biome-sessions"
       ],
       "inbound": [
         "D-001",
@@ -685,11 +695,13 @@
         "current-now",
         "docs-home",
         "docsdb",
+        "feedback-alpha-107",
         "feedback-alpha-2026-12-19",
         "meta-schema",
         "spec-acceptance",
         "verify-alpha-104",
-        "verify-alpha-107"
+        "verify-alpha-107",
+        "verify-biome-sessions"
       ]
     },
     {
@@ -725,6 +737,52 @@
       ]
     },
     {
+      "id": "feedback-alpha-107",
+      "type": "history",
+      "status": "historical",
+      "authority": "historical",
+      "summary": "알파",
+      "owners": [
+        "docs/verification/alpha-107.md",
+        "src-tauri/src/biome.rs",
+        "src-tauri/src/macos.rs",
+        "src-tauri/native/macos.m",
+        "src-tauri/src/navigation.rs",
+        "src-tauri/src/trail.rs",
+        "src-tauri/src/android.rs",
+        "src-tauri/gen/android/app/src/main/java/com/acrux/next/LogService.kt",
+        "src-tauri/gen/android/app/src/main/java/com/acrux/next/Overlay.kt",
+        "src-tauri/gen/android/app/src/main/java/com/acrux/next/TapService.kt"
+      ],
+      "tags": [
+        "alpha",
+        "feedback",
+        "verification"
+      ],
+      "related": [
+        "tasks",
+        "current-now",
+        "D-004",
+        "feedback-alpha-2026-12-19"
+      ],
+      "path": "docs/verification/alpha-107-feedback.md",
+      "title": "알파 #107 공지 이후 피드백 · 2026-12-19",
+      "sha256": "8f9c141ece22f432424897bc51632f0b1e60e92be22b7fedfc7cac111298bbdc",
+      "outbound": [
+        "D-004",
+        "alpha-guide",
+        "current-now",
+        "feedback-alpha-2026-12-19",
+        "tasks",
+        "verify-alpha-107"
+      ],
+      "inbound": [
+        "current-now",
+        "tasks",
+        "verify-biome-sessions"
+      ]
+    },
+    {
       "id": "verify-alpha-107",
       "type": "history",
       "status": "historical",
@@ -756,6 +814,7 @@
       ],
       "inbound": [
         "current-now",
+        "feedback-alpha-107",
         "tasks"
       ]
     },
@@ -793,8 +852,44 @@
       ],
       "inbound": [
         "current-now",
+        "feedback-alpha-107",
         "tasks",
         "verify-alpha-107"
+      ]
+    },
+    {
+      "id": "verify-biome-sessions",
+      "type": "history",
+      "status": "historical",
+      "authority": "historical",
+      "summary": "서버 이탈 뒤 보류 알림과 복원 기록의 재발송을 막는 검사와 Android 로그 감시의 검증 범위를 기록한다.",
+      "owners": [
+        "src-tauri/src/biome.rs",
+        "src-tauri/gen/android/app/src/main/java/com/acrux/next/LogService.kt",
+        "src-tauri/gen/android/app/src/main/java/com/acrux/next/BiomeLog.kt",
+        "src-tauri/gen/android/app/src/test/java/com/acrux/next/BiomeLogTest.kt"
+      ],
+      "tags": [
+        "alpha",
+        "verification",
+        "biome"
+      ],
+      "related": [
+        "feedback-alpha-107",
+        "tasks",
+        "spec-connections"
+      ],
+      "path": "docs/verification/biome-sessions.md",
+      "title": "바이옴 알림과 서버 전환 검증",
+      "sha256": "c72b3696c0f74b5e28118d7a031b64660522a077ac90f5a456f6c211eae3591c",
+      "outbound": [
+        "feedback-alpha-107",
+        "spec-connections",
+        "tasks"
+      ],
+      "inbound": [
+        "spec-connections",
+        "tasks"
       ]
     }
   ]

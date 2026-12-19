@@ -4,7 +4,7 @@ type: current
 status: active
 authority: derived
 summary: 알파 배포 기준과 아직 확인해야 할 환경을 구분한다.
-owners: [docs/next.md, docs/verification/alpha-104.md, docs/verification/alpha-107.md, docs/tasks/README.md, docs/verification/alpha-feedback-2026-12-19.md]
+owners: [docs/next.md, docs/verification/alpha-104.md, docs/verification/alpha-107.md, docs/tasks/README.md, docs/verification/alpha-feedback-2026-12-19.md, docs/verification/alpha-107-feedback.md]
 tags: [dev, alpha]
 related: []
 ---
@@ -17,7 +17,7 @@ related: []
 
 **스폰 타일 이동**  [알파 #107](../verification/alpha-107.md)에서 출발점을 스폰으로 통일했다. 구버전의 길은 [새 절차](../next.md#스폰에서-길-지정)로 다시 지정한다. [구현 및 검증 범위](../decisions/spawn-tiles.md)를 기준으로 WP-008·009를 실기기에서 확인한다.
 
-**12월 19일 우선 작업**  [바이옴 알림 재생](../verification/alpha-feedback-2026-12-19.md#바이옴-알림-재생)에서 서버가 바뀌어도 이전 알림이 남는 것을 확인했다. [WP-005](../tasks/README.md#이번-피드백의-우선순위)에서 이탈·서버 교체 시 발송을 차단하는 동작을 먼저 검증한다. macOS 클릭 실패와 Android 보정 중단은 실기기 재현이 필요하다.
+**12월 19일 우선 작업**  [#107 공지 이후 조사](../verification/alpha-107-feedback.md)에서 서버 이탈 후에도 전체 멘션이 생성되는 경로를 재현했다. Mac에서는 두 권한이 설정 화면에 켜져 있어도 설정 진행이 막혔다. [WP-005·006](../tasks/README.md#이번-피드백의-우선순위)을 먼저 확인한다. Android는 기록 패드가 나타난 뒤의 지형 추적 중단을 스폰 등록 실패와 구분한다.
 
 - **PC**  #104부터 실행 시 새 알파를 검사한다. #103까지의 PC 알파 사용자는 자동 업데이트가 포함된 빌드를 한 번 직접 받아야 한다. 실행 중에는 작업을 이어 가며 새 버전을 알린다. [설치 안내](../next.md#pc-알파-자동-업데이트)와 [동작 결정](../decisions/updates.md)을 참고한다.
 - **Android**  실행 중인 게임 위에서 알파 업데이트 소식을 확인할 수 있다. 기기별 알림 권한, 오버레이와 설치 승인 흐름은 실기기 확인 대상이다.
