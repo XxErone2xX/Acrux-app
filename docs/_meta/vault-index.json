@@ -81,7 +81,8 @@
       "owners": [
         "docs/next.md",
         "docs/verification/alpha-104.md",
-        "docs/tasks/README.md"
+        "docs/tasks/README.md",
+        "docs/verification/alpha-feedback-2026-12-19.md"
       ],
       "tags": [
         "dev",
@@ -90,11 +91,12 @@
       "related": [],
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "0561011ca8e86ec51d5d3bf4e366177b9631e9044fad1881eb423aa8f89fc904",
+      "sha256": "f0031ef1e8139996f6540aad9470af12445a41bade2306ff82c910db94403f82",
       "outbound": [
         "D-001",
         "alpha-guide",
         "domains",
+        "feedback-alpha-2026-12-19",
         "spec-home",
         "tasks",
         "verify-alpha-104"
@@ -104,6 +106,7 @@
         "docs-home",
         "docsdb",
         "domains",
+        "feedback-alpha-2026-12-19",
         "tasks"
       ]
     },
@@ -431,6 +434,7 @@
         "docs-home",
         "docsdb",
         "domains",
+        "feedback-alpha-2026-12-19",
         "meta-schema",
         "spec-api",
         "spec-app",
@@ -609,13 +613,15 @@
         "verification"
       ],
       "related": [
-        "verify-alpha-104"
+        "verify-alpha-104",
+        "feedback-alpha-2026-12-19"
       ],
       "path": "docs/tasks/README.md",
       "title": "후속 검증 작업",
-      "sha256": "e5dc892508d7cc4c25989c4d5e36096abb0d0e948a569c2c4a4c76186534b7d2",
+      "sha256": "c822b974394bd8be5c3b95a8248d605f768de39bd67018f7d81887648a66df82",
       "outbound": [
         "current-now",
+        "feedback-alpha-2026-12-19",
         "spec-acceptance",
         "verify-alpha-104"
       ],
@@ -624,6 +630,7 @@
         "current-now",
         "docs-home",
         "docsdb",
+        "feedback-alpha-2026-12-19",
         "meta-schema",
         "spec-acceptance",
         "verify-alpha-104"
@@ -657,6 +664,43 @@
         "docs-home",
         "docsdb",
         "domains",
+        "feedback-alpha-2026-12-19",
+        "tasks"
+      ]
+    },
+    {
+      "id": "feedback-alpha-2026-12-19",
+      "type": "history",
+      "status": "historical",
+      "authority": "historical",
+      "summary": "12월 18~19일 알파 제보를 분류하고 바이옴 알림을 오프라인에서 재현한 결과와 기기별 재검증 조건을 기록한다.",
+      "owners": [
+        "docs/verification/alpha-104.md",
+        "src-tauri/src/biome.rs",
+        "src-tauri/src/navigation.rs",
+        "src-tauri/gen/android/app/src/main/java/com/acrux/next/LogService.kt"
+      ],
+      "tags": [
+        "alpha",
+        "feedback",
+        "verification"
+      ],
+      "related": [
+        "tasks",
+        "current-now",
+        "spec-acceptance"
+      ],
+      "path": "docs/verification/alpha-feedback-2026-12-19.md",
+      "title": "알파 피드백과 재현 기록 · 2026-12-19",
+      "sha256": "f4f5cd6623a81fd012586ccbd43ae2544321c973c9b009d19387458044b9dcd5",
+      "outbound": [
+        "current-now",
+        "spec-acceptance",
+        "tasks",
+        "verify-alpha-104"
+      ],
+      "inbound": [
+        "current-now",
         "tasks"
       ]
     }

@@ -26,7 +26,7 @@
       "id": "current-now",
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "0561011ca8e86ec51d5d3bf4e366177b9631e9044fad1881eb423aa8f89fc904",
+      "sha256": "f0031ef1e8139996f6540aad9470af12445a41bade2306ff82c910db94403f82",
       "status": "active",
       "requirement_refs": []
     },
@@ -270,14 +270,26 @@
       "id": "tasks",
       "path": "docs/tasks/README.md",
       "title": "후속 검증 작업",
-      "sha256": "e5dc892508d7cc4c25989c4d5e36096abb0d0e948a569c2c4a4c76186534b7d2",
+      "sha256": "c822b974394bd8be5c3b95a8248d605f768de39bd67018f7d81887648a66df82",
       "status": "active",
       "requirement_refs": [
+        "API-01",
         "APP-01",
+        "APP-02",
+        "APP-03",
+        "APP-04",
+        "APP-05",
         "APP-06",
+        "BIO-01",
+        "BIO-02",
+        "DC-01",
+        "FISH-01",
         "FISH-02",
         "FISH-03",
-        "PS-02"
+        "MOVE-01",
+        "PS-02",
+        "SELL-01",
+        "SELL-02"
       ]
     },
     {
@@ -292,6 +304,27 @@
         "FISH-02",
         "FISH-03",
         "PS-02"
+      ]
+    },
+    {
+      "id": "feedback-alpha-2026-12-19",
+      "path": "docs/verification/alpha-feedback-2026-12-19.md",
+      "title": "알파 피드백과 재현 기록 · 2026-12-19",
+      "sha256": "f4f5cd6623a81fd012586ccbd43ae2544321c973c9b009d19387458044b9dcd5",
+      "status": "historical",
+      "requirement_refs": [
+        "APP-01",
+        "APP-02",
+        "APP-04",
+        "BIO-01",
+        "BIO-02",
+        "DC-01",
+        "FISH-01",
+        "FISH-02",
+        "FISH-03",
+        "MOVE-01",
+        "SELL-01",
+        "SELL-02"
       ]
     }
   ],
@@ -1454,12 +1487,99 @@
       "verified": "Rust 84건과 데스크톱 13건을 확인했다. Linux 임시 프로필에서 낮은 빌드 번호를 부여한 실행기로 배포본을 받아 다시 열고 설정 유지를 확인했다.",
       "pending": "Windows·macOS의 기존 아이콘에서 실제 업데이트 전환",
       "evidence": "[f168b75](https://github.com/XxErone2xX/Acrux-app/commit/f168b75563d1072d40f7e3919afa361207c754f9) · [빌드](https://github.com/XxErone2xX/Acrux-app/actions/runs/50289676997)"
+    },
+    {
+      "path": "docs/verification/alpha-feedback-2026-12-19.md",
+      "line": 24,
+      "requirements": [
+        "BIO-01",
+        "BIO-02"
+      ],
+      "build": "#104 코드",
+      "verified": "WP-005. 안전 모드 대기 중 이탈하거나 서버를 바꾸면 이전 서버의 대기 알림이 살아남았다.",
+      "pending": "제보 기기의 새 접속 여부, 로그 순서, 중계 시점과 실제 바이옴",
+      "evidence": "[오프라인 재생](#바이옴-알림-재생)"
+    },
+    {
+      "path": "docs/verification/alpha-feedback-2026-12-19.md",
+      "line": 25,
+      "requirements": [
+        "APP-02",
+        "MOVE-01",
+        "FISH-01"
+      ],
+      "build": "macOS · 빌드 미상",
+      "verified": "WP-006·008. 수동 도감 조작 후 자동 이동에서 도감이 다시 열리지 않은 채 캐릭터가 이동했다. 낚시 버튼과 보정 클릭 실패도 제보됐다.",
+      "pending": "입력 권한, 전면 창, 화면 배율, 클릭 도착 여부와 로딩 지연을 분리해 확인",
+      "evidence": "[클릭 처리](../../src-tauri/src/macos.rs) · [네이티브 입력](../../src-tauri/native/macos.m)"
+    },
+    {
+      "path": "docs/verification/alpha-feedback-2026-12-19.md",
+      "line": 26,
+      "requirements": [
+        "APP-01",
+        "APP-02",
+        "FISH-01"
+      ],
+      "build": "Android · 빌드 미상",
+      "verified": "WP-007. 영상에서 낚시 자동 보정 안내가 보인 직후 중지 상태로 돌아갔다. 다른 환경에서는 보정과 한 판 테스트가 성공했다.",
+      "pending": "캡처 세션, 게임 전면 판정, 방해 금지 권한, 중지 이유가 덮이는 시점",
+      "evidence": "[오버레이](../../src-tauri/gen/android/app/src/main/java/com/acrux/next/Overlay.kt) · [터치 서비스](../../src-tauri/gen/android/app/src/main/java/com/acrux/next/TapService.kt)"
+    },
+    {
+      "path": "docs/verification/alpha-feedback-2026-12-19.md",
+      "line": 27,
+      "requirements": [
+        "MOVE-01",
+        "APP-02"
+      ],
+      "build": "Android · 빌드 미상",
+      "verified": "WP-008·009. 도감 로딩 중 닫기 실패로 길 기록이 막혔다. 조이스틱이 전진만 하거나 점프·기준 장소 테스트가 실패했다는 제보와 터치 취소 화면이 있다.",
+      "pending": "도감 열림·닫힘과 제스처 수락·취소를 단계별로 기록",
+      "evidence": "[이동 순서](../../src-tauri/src/navigation.rs) · [Android 입력 결과](../../src-tauri/src/android.rs)"
+    },
+    {
+      "path": "docs/verification/alpha-feedback-2026-12-19.md",
+      "line": 28,
+      "requirements": [
+        "FISH-02",
+        "FISH-03"
+      ],
+      "build": "Android · 빌드 미상",
+      "verified": "WP-010. 낚시 실패 결과창이 열려 있는 상태에서 화면을 찾지 못해 중지한 장면을 확인했다.",
+      "pending": "결과 검출, 닫기 좌표, 닫은 뒤 재인식 중 실패 단계",
+      "evidence": "[낚시 상태 처리](../../src-tauri/src/fishing.rs)"
+    },
+    {
+      "path": "docs/verification/alpha-feedback-2026-12-19.md",
+      "line": 29,
+      "requirements": [
+        "APP-04",
+        "DC-01",
+        "BIO-01"
+      ],
+      "build": "Android #103 및 미상",
+      "verified": "WP-011. #103의 봇 명령어·바이옴 탭 본문이 세로로 압축됐다. 로그 탭에서도 같은 모양을 확인했으나 빌드 표시는 없었다.",
+      "pending": "탭 전환, 회전·복귀, 화면 배율과 WebView 버전별 재현",
+      "evidence": "[탭 구성](../../frontend/main.ts) · [레이아웃](../../frontend/style.css)"
+    },
+    {
+      "path": "docs/verification/alpha-feedback-2026-12-19.md",
+      "line": 30,
+      "requirements": [
+        "SELL-01",
+        "SELL-02"
+      ],
+      "build": "PC·Android · 빌드 미상",
+      "verified": "WP-012. PC 로그에는 상점과 Sell All, Buy·Sell 탭 탐색 실패가 남았다. Windows 한 환경은 OCR을 바꾼 뒤 판매에 성공했다. Android 판매 보정 실패도 별도로 보고됐다.",
+      "pending": "플랫폼별 보정과 판매 동작, OCR별 차이, 실패 시 기존 설정 보존",
+      "evidence": "[판매 보정](../../src-tauri/src/activities.rs) · [판매 경로](../../src-tauri/src/navigation.rs)"
     }
   ],
   "work_packages": [
     {
       "path": "docs/tasks/README.md",
-      "line": 22,
+      "line": 34,
       "requirements": [
         "APP-06"
       ],
@@ -1472,9 +1592,11 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 24,
+      "line": 36,
       "requirements": [
         "APP-01",
+        "APP-02",
+        "MOVE-01",
         "FISH-02",
         "FISH-03",
         "PS-02"
@@ -1484,11 +1606,11 @@
       "depends_on": [],
       "entry": "#103 이후의 PC·Android에서 테스트 환경 확보",
       "deliverable": "조작과 복구 단계별 결과",
-      "exit": "단축키와 입장 테스트, 낚시 결과 지연 및 정지 화면을 재현해 정상 복귀와 실패 처리를 기록한다."
+      "exit": "[#103 재검증 항목](../verification/alpha-feedback-2026-12-19.md#패치-뒤-재검증)에 따라 채팅 입력, 단축키, 점프, 입장·복귀, 위치 이탈과 정지 화면의 결과를 기록한다."
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 25,
+      "line": 37,
       "requirements": [
         "APP-06"
       ],
@@ -1501,7 +1623,165 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 23,
+      "line": 38,
+      "requirements": [
+        "BIO-01",
+        "BIO-02"
+      ],
+      "id": "WP-005",
+      "status": "active",
+      "depends_on": [],
+      "entry": "안전 모드에서 이탈·서버 변경·재연결 순서 재생",
+      "deliverable": "P0 · [바이옴 오발송 회귀 검사](../verification/alpha-feedback-2026-12-19.md#바이옴-알림-재생)",
+      "exit": "이전 세션의 대기·지연 알림과 멘션이 0건이고 같은 서버에서 60초 유지된 정상 시작만 한 번 전송된다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 39,
+      "requirements": [
+        "APP-02",
+        "FISH-01",
+        "MOVE-01"
+      ],
+      "id": "WP-006",
+      "status": "active",
+      "depends_on": [],
+      "entry": "macOS에서 전면 창, 권한 상태, Retina 배율 및 창 크기를 바꿔 확인",
+      "deliverable": "P1 · macOS 클릭 전달 결과",
+      "exit": "수동 지정한 도감과 Fish 버튼을 실제로 누른다. 권한이나 포커스가 없으면 입력을 중단하고 사유를 보여 준다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 40,
+      "requirements": [
+        "APP-01",
+        "APP-02",
+        "FISH-01"
+      ],
+      "id": "WP-007",
+      "status": "active",
+      "depends_on": [],
+      "entry": "Android에서 캡처·접근성·방해 금지 상태와 앱 전환을 바꿔 보정 시작",
+      "deliverable": "P1 · Android 즉시 중지 원인과 복구",
+      "exit": "준비된 환경에서 보정을 계속한다. 실패하면 구체적인 사유가 화면에 남고 조건 복원 뒤 다시 시작할 수 있다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 41,
+      "requirements": [
+        "MOVE-01",
+        "APP-02"
+      ],
+      "id": "WP-008",
+      "status": "active",
+      "depends_on": [],
+      "entry": "도감이 늦게 열리거나 열기·Exit 입력이 빠지는 상황 재생",
+      "deliverable": "P1 · 도감 전환 확인과 이동 차단",
+      "exit": "닫힘까지 확인한 뒤에만 이동한다. 실패 시 제한된 재시도 후 중지하며 길 기록과 기존 경로를 보존한다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 42,
+      "requirements": [
+        "MOVE-01",
+        "APP-05"
+      ],
+      "id": "WP-009",
+      "status": "active",
+      "depends_on": [],
+      "entry": "Android에서 조이스틱·점프 위치 저장 후 입력 취소 및 조작 창 겹침 재현",
+      "deliverable": "P1 · 조이스틱·점프·길 기록 검증",
+      "exit": "앞·왼쪽·뒤·오른쪽과 제자리·이동 점프가 구분되고, 기준 장소 복귀와 경로 기록·재생을 마친다. 취소 후 잔여 입력이 없다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 43,
+      "requirements": [
+        "FISH-02",
+        "FISH-03"
+      ],
+      "id": "WP-010",
+      "status": "active",
+      "depends_on": [],
+      "entry": "Android 한 판 테스트와 연속 낚시에서 실패 결과창·닫기 지연 재생",
+      "deliverable": "P1 · 낚시 실패 결과창 복구",
+      "exit": "실패를 한 번만 집계한다. 닫힘을 확인한 후 다음 투척으로 진행하거나 테스트를 끝내고, 복구 한도 초과 시 원인을 남긴다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 44,
+      "requirements": [
+        "APP-04",
+        "DC-01",
+        "BIO-01"
+      ],
+      "id": "WP-011",
+      "status": "active",
+      "depends_on": [],
+      "entry": "Android 로그·봇 명령어·바이옴 탭에서 화면 회전, 복귀, 글꼴 배율 변경",
+      "deliverable": "P1 · 탭 본문 압축 재현과 수정",
+      "exit": "각 탭의 본문과 버튼이 읽고 누를 수 있는 크기를 유지하며 마지막 항목까지 스크롤된다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 45,
+      "requirements": [
+        "SELL-01",
+        "SELL-02"
+      ],
+      "id": "WP-012",
+      "status": "active",
+      "depends_on": [],
+      "entry": "상점 열기부터 Sell All까지 PC OCR별 결과와 Android 설정 비교",
+      "deliverable": "P2 · 판매 보정과 실제 판매 단계별 검사",
+      "exit": "상점·탭·판매 버튼을 구별한다. 불명확하면 구매나 판매를 실행하지 않고 기존 좌표를 유지한다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 46,
+      "requirements": [
+        "APP-03",
+        "APP-05",
+        "FISH-01"
+      ],
+      "id": "WP-013",
+      "status": "active",
+      "depends_on": [],
+      "entry": "작은 macOS 창과 Android 조작 창에서 설정을 처음부터 진행",
+      "deliverable": "P2 · 설정 안내와 완료 표시",
+      "exit": "강조 영역이 실제 버튼에 맞고, 누를 수 있는 항목·저장 여부·한 판 테스트 결과를 구별할 수 있다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 47,
+      "requirements": [
+        "APP-02",
+        "APP-05"
+      ],
+      "id": "WP-014",
+      "status": "active",
+      "depends_on": [],
+      "entry": "Android 매크로 시작·정지와 캡처 세션의 연동 요청 검토",
+      "deliverable": "P2 · 캡처 제어 설계안",
+      "exit": "사용자 승인, 수동 종료, 재시작, 보정·테스트 등 캡처가 필요한 다른 작업의 처리 규칙과 화면 안내를 정한다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 48,
+      "requirements": [
+        "APP-06",
+        "API-01"
+      ],
+      "id": "WP-015",
+      "status": "active",
+      "depends_on": [],
+      "entry": "설치 파일 선택과 빌드 번호 확인 과정 점검",
+      "deliverable": "P2 · 알파 설치·버전 확인 안내",
+      "exit": "플랫폼별 파일, 정식 앱과 별도 설치, 기존 모드 호환 범위, macOS 권한, PC #103 이하의 수동 갱신과 빌드 확인 방법을 한 곳에서 찾을 수 있다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 35,
       "requirements": [
         "APP-06"
       ],

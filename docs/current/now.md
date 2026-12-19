@@ -4,7 +4,7 @@ type: current
 status: active
 authority: derived
 summary: 알파 배포 기준과 아직 확인해야 할 환경을 구분한다.
-owners: [docs/next.md, docs/verification/alpha-104.md, docs/tasks/README.md]
+owners: [docs/next.md, docs/verification/alpha-104.md, docs/tasks/README.md, docs/verification/alpha-feedback-2026-12-19.md]
 tags: [dev, alpha]
 related: []
 ---
@@ -14,6 +14,8 @@ related: []
 저자: Shebern_Park / Maintainer
 
 기록 기준은 2026-12-19의 `dev`, 알파 [#104 · f168b75](https://github.com/XxErone2xX/Acrux-app/commit/f168b75563d1072d40f7e3919afa361207c754f9)다. 새 배포를 확인하면 이 문서의 기준 빌드와 검증 링크를 함께 갱신한다.
+
+**12월 19일 우선 작업**  [바이옴 알림 재생](../verification/alpha-feedback-2026-12-19.md#바이옴-알림-재생)에서 서버가 바뀌어도 이전 알림이 남는 것을 확인했다. [WP-005](../tasks/README.md#이번-피드백의-우선순위)에서 이탈·서버 교체 시 발송을 차단하는 동작을 먼저 검증한다. macOS 클릭 실패와 Android 보정 중단은 실기기 재현이 필요하다.
 
 - **PC**  #104부터 실행 시 새 알파를 검사한다. #103까지의 PC 알파 사용자는 자동 업데이트가 포함된 빌드를 한 번 직접 받아야 한다. 실행 중에는 작업을 이어 가며 새 버전을 알린다. [설치 안내](../next.md#pc-알파-자동-업데이트)와 [동작 결정](../decisions/updates.md)을 참고한다.
 - **Android**  실행 중인 게임 위에서 알파 업데이트 소식을 확인할 수 있다. 기기별 알림 권한, 오버레이와 설치 승인 흐름은 실기기 확인 대상이다.
