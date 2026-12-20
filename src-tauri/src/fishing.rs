@@ -247,6 +247,17 @@ impl Phase {
     pub fn active(self) -> bool {
         self != Self::Idle
     }
+
+    // Preserve the fast feedback loop while the reel or calibration is live.
+    #[cfg(any(test, target_os = "android", target_os = "macos"))]
+    pub fn capture_interval_ms(self) -> u64 {
+        match self {
+            Self::Idle => 0,
+            Self::Reeling | Self::Calibrating => 8,
+            Self::Casting | Self::Moving => 15,
+            Self::Recording | Self::Waiting | Self::Searching | Self::Result | Self::Selling => 30,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -299,7 +310,6 @@ pub struct Fishing {
     calibration_window: Option<Rect>,
     configured_positions: Option<(serde_json::Value, (usize, usize))>,
     result_baseline: Option<Catch>,
-    remembered_close: Option<Point>,
     panel_x: Option<Point>,
     panel_x_taps: u8,
     exit_retry_at: Option<f64>,
@@ -343,7 +353,6 @@ impl Default for Fishing {
             calibration_window: None,
             configured_positions: None,
             result_baseline: None,
-            remembered_close: None,
             panel_x: None,
             panel_x_taps: 0,
             exit_retry_at: None,
@@ -398,18 +407,20 @@ impl Fishing {
             "close_pos",
             "title_pos",
         ];
+        if self
+            .configured_positions
+            .as_ref()
+            .is_some_and(|(previous, size)| {
+                *size == geometry && keys.iter().all(|&key| previous[key] == source[key])
+            })
+        {
+            return Ok(());
+        }
         let signature = serde_json::Value::Object(
             keys.into_iter()
                 .map(|key| (key.to_owned(), source[key].clone()))
                 .collect(),
         );
-        if self
-            .configured_positions
-            .as_ref()
-            .is_some_and(|(previous, size)| *size == geometry && *previous == signature)
-        {
-            return Ok(());
-        }
         let rect = |key: &str| -> Result<Option<Rect>, &'static str> {
             let value = &source[key];
             if value.is_null() {
@@ -961,13 +972,16 @@ impl Fishing {
                 } else if now - self.last_scan >= 0.1 {
                     self.last_scan = now;
                     let current = self.result_window(frame);
-                    if let Some(result) = self.stable_calibration_window(current) {
+                    if let Some((result, close)) = self
+                        .stable_calibration_window(current)
+                        .and_then(|rect| frame.detect_result_close(rect).map(|p| (rect, p)))
+                    {
                         calibration.result = Some(result);
-                        calibration.close_position = Some(result.at(0.9222, 0.0579));
+                        calibration.close_position = Some(close);
                         calibration.title_position = Some(result.at(0.4972, 0.0913));
                         self.calibration = Some(calibration);
                         self.calibration_changed = true;
-                        return Some(Self::tap(frame, frame.result_close(result), 40));
+                        return Some(Self::tap(frame, close, 40));
                     }
                     if now - self.phase_at >= 10.0 {
                         self.stop(
@@ -1101,22 +1115,12 @@ impl Fishing {
                         (_, Catch::Junk) => Some(Catch::Junk),
                     };
                 }
-                let detected = window
-                    .and_then(|rect| frame.detect_result_close(rect))
-                    .or_else(|| {
-                        cfg!(target_os = "android")
-                            .then(|| {
-                                let point = calibration.close_position?;
-                                let width = frame.height as f64 / frame.width as f64 * 0.2;
-                                frame.find_close(Frame::centered(point, width, 0.2), point)
-                            })
-                            .flatten()
-                    });
-                self.remembered_close = detected.or(self.remembered_close);
-                let close = detected
-                    .or(calibration.close_position)
-                    .or(self.remembered_close)
-                    .or_else(|| window.map(|rect| rect.at(0.9222, 0.0579)));
+                // Only the current X is authoritative for an observed window.
+                // A point-only manual setup has no window geometry to search.
+                let close = match window {
+                    Some(rect) => frame.detect_result_close(rect),
+                    None => calibration.close_position,
+                };
                 if let Some(close) = close {
                     return Some(Self::tap(frame, close, 40));
                 }
@@ -1777,9 +1781,15 @@ mod tests {
         assert!(matches!(engine.calibration_step, CalibrationStep::Result));
         assert!(engine.frame(2.8, &frame(&result)).is_none());
         assert!(engine.calibration.unwrap().result.is_none());
-        assert!(engine.frame(2.95, &frame(&result)).is_some());
+        assert!(engine.frame(2.95, &frame(&result)).is_none());
+        for i in 0..7 {
+            for x in [278 + i, 284 - i] {
+                put(&mut result, x, 75 + i, [235; 3]);
+            }
+        }
+        assert!(engine.frame(3.1, &frame(&result)).is_some());
         assert!(engine.calibration.unwrap().result.is_some());
-        engine.frame(3., &frame(&fish));
+        engine.frame(3.3, &frame(&fish));
         assert!(engine.phase == Phase::Idle);
         assert_eq!(engine.message, "자동 보정 완료");
         assert!(engine.stats == Stats::default());
@@ -1814,6 +1824,34 @@ mod tests {
     }
 
     #[test]
+    fn a_title_x_cannot_replace_a_dim_or_missing_close_after_return() {
+        let mut engine = ready();
+        let rect = Rect(0.3, 0.2, 0.7, 0.8);
+        let calibration = engine.calibration.as_mut().unwrap();
+        calibration.result = Some(rect);
+        calibration.close_position = Some(rect.at(0.9222, 0.0579));
+        calibration.aspect = 1280. / 720.;
+        engine.phase(Phase::Result, 1., "결과창 닫는 중");
+        for (step, brightness) in [255, 140, 0, 255].into_iter().enumerate() {
+            let mut pixels = vec![40; 1280 * 720 * 3];
+            for (cx, cy, shade) in [(764, 183, 235), (856, 169, brightness)] {
+                for d in -5i32..=5 {
+                    for x in [cx + d, cx - d] {
+                        let p = ((cy + d) * 1280 + x) as usize * 3;
+                        pixels[p..p + 3].fill(shade);
+                    }
+                }
+            }
+            let f = Frame::new(&pixels, 1280, 720, 1280 * 3, 3, false).unwrap();
+            let tap = engine.frame(1.2 + step as f64 * 0.2, &f);
+            assert_eq!(
+                tap.map(|t| (t.x, t.y)),
+                (brightness == 255).then_some((856, 169))
+            );
+        }
+    }
+
+    #[test]
     fn finds_displaced_x_on_a_bright_result_window() {
         let mut bytes = vec![65; STRIDE * H];
         window(&mut bytes, 185, 70, 290, 214);
@@ -1825,7 +1863,10 @@ mod tests {
         let frame = frame(&bytes);
         let mut engine = Fishing::default();
         let result = engine.result_window(&frame).unwrap();
-        assert_eq!(frame.position(frame.result_close(result)), (268, 89));
+        assert_eq!(
+            frame.position(frame.detect_result_close(result).unwrap()),
+            (268, 89)
+        );
     }
 
     #[test]

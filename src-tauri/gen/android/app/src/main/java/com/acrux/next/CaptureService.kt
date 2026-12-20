@@ -157,14 +157,15 @@ class CaptureService : Service() {
                 tapper.locateStick(image)
                 return
             }
-            if (!Native.active()) return
+            val interval = Native.frameIntervalMs()
+            if (interval == 0) return
             if (tapper?.gameVisible != true) {
                 Native.noTarget()
                 return
             }
             if (tapper.gesturePending) return
             // A display can produce more frames than the reel loop consumes.
-            if (image.timestamp - previousFrame < 8_000_000L) return
+            if (image.timestamp > previousFrame && image.timestamp - previousFrame < interval * 1_000_000L) return
             previousFrame = image.timestamp
             val plane = image.planes[0]
             val tap = Native.frame(plane.buffer, image.width, image.height, plane.rowStride, plane.pixelStride, tapper.debugVisible())

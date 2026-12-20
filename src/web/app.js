@@ -579,6 +579,7 @@ async function writePending() {
       if ('move' in p && !('move' in pending)) rerenderMove();
     }
     renderSummary();
+    return !rejected;
   }
   catch {
     // 못 보낸 값은 버리지 않고 다시 보냄 (그 사이에 바뀐 값이 우선) · 알림은 처음 한 번만
@@ -586,6 +587,7 @@ async function writePending() {
     if (!saveFails++) toast('설정 저장 실패 · 다시 시도 중');
     clearTimeout(saveTimer);
     saveTimer = setTimeout(sendSave, Math.min(10000, 1500 * saveFails));
+    return false;
   }
 }
 let saveFails = 0;
@@ -593,7 +595,7 @@ let saveFails = 0;
 async function flushSave() {
   if (!saveTimer) return saving;
   clearTimeout(saveTimer);
-  await sendSave();
+  return sendSave();
 }
 
 // ---------------------------------------------------------------- 로그
@@ -2378,8 +2380,11 @@ $('retFromBiome').addEventListener('click', () => {
   ret().ps_link = l; fillRet(); saveRet(); toast('브섭 링크 가져옴'); Tutorial.refresh();
 });
 $('retTest').addEventListener('click', async () => {
+  if (await flushSave() === false) return;
   const r = await api('ret_test');
-  toast(r.error || '로블록스 종료 → 1초 → 내 서버 접속 → Play');
+  toast(r.error || (r.manual
+    ? '내 서버 링크를 열었습니다. Play와 Skip 위치가 지정되지 않아 직접 입장해야 합니다.'
+    : '로블록스 종료 → 내 서버 접속 → Play'));
 });
 function updateRet(st) {
   st = Mods.pipe('ret', st);                       // 모드가 상태를 덧붙임 (모드 일이 도는 중)

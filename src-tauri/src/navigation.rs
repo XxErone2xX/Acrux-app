@@ -587,6 +587,8 @@ pub struct Job {
     pub control_areas: Vec<Rect>,
     test_step: Option<&'static str>,
     signup: Option<f64>,
+    tracking_paused: bool,
+    spawn_mismatch: bool,
     candidate: Option<Recording>,
     reference: Option<Spawn>,
     picking: bool,
@@ -615,6 +617,8 @@ impl Job {
             control_areas: vec![],
             test_step: None,
             signup: None,
+            tracking_paused: false,
+            spawn_mismatch: false,
             candidate: None,
             reference: None,
             picking: false,
@@ -776,6 +780,10 @@ impl Job {
         self.sale_draft.take()
     }
 
+    pub fn frame_due(&self, now: f64) -> bool {
+        self.needs_frame() && now >= self.ready_at && !self.picking
+    }
+
     pub fn needs_frame(&self) -> bool {
         self.recording.is_some()
             || matches!(
@@ -867,10 +875,23 @@ impl Job {
         }
         if let Some(rec) = self.recording.as_mut() {
             self.ready_at = now + 0.10;
-            return match rec.sample(frame.unwrap(), now, &self.control_areas) {
-                Ok(()) => Tick::Wait,
-                Err(e) => Tick::Failed(e),
-            };
+            if let Err(e) = rec.sample(frame.unwrap(), now, &self.control_areas) {
+                return Tick::Failed(e);
+            }
+            if rec.paused(now) != self.tracking_paused {
+                self.tracking_paused = rec.paused(now);
+                let (samples, last) = rec.observation();
+                let event = if self.tracking_paused {
+                    "지형 추적 일시 정지"
+                } else {
+                    "지형 추적 재개"
+                };
+                self.tile_log = Some(format!(
+                    "{event} · {}×{} · 기준 표본 {samples}개 · 가림 영역 {}개 · 마지막 일치 {:.2}초 전",
+                    geometry.0, geometry.1, self.control_areas.len(), now - last
+                ));
+            }
+            return Tick::Wait;
         }
         let Some(step) = self.steps.pop_front() else {
             return Tick::Done {
@@ -922,22 +943,29 @@ impl Job {
             Step::Register => {
                 let frame = frame.unwrap();
                 if now - *self.signup.get_or_insert(now) > 6. {
-                    return Tick::Failed(
-                        "스폰 지형을 확인할 수 없습니다. 다른 경로와 같은 탑뷰와 줌을 사용하세요.",
-                    );
+                    return Tick::Failed(if self.spawn_mismatch {
+                        "기존 경로와 스폰 지형이 다릅니다. 같은 위치와 탑뷰, 줌으로 다시 시도하세요."
+                    } else {
+                        "스폰 지형을 연속으로 확인하지 못했습니다. 화면을 가리지 말고 탑뷰에서 잠시 멈춰 주세요."
+                    });
                 }
                 self.ready_at = now + 0.12;
-                let next = Recording::begin(frame, now, &self.control_areas)
-                    .filter(|rec| self.reference.as_ref().is_none_or(|r| r.matches(rec)));
-                if self
-                    .candidate
-                    .take()
-                    .zip(next.as_ref())
-                    .is_some_and(|(prev, rec)| prev.agrees(rec))
+                let next = Recording::begin(frame, now, &self.control_areas).filter(|rec| {
+                    self.spawn_mismatch = self.reference.as_ref().is_some_and(|r| !r.matches(rec));
+                    !self.spawn_mismatch
+                });
+                let previous = self.candidate.take();
+                if let Some(rec) = next
+                    .as_ref()
+                    .filter(|rec| previous.is_some_and(|prev| prev.agrees(rec)))
                 {
+                    let samples = rec.observation().0;
                     self.recording = next;
                     self.recording_at = Some(now);
-                    self.tile_log = Some("스폰 원점 (0, 0, 0) · 타일 기록 시작".into());
+                    self.tile_log = Some(format!(
+                        "스폰 원점 (0, 0, 0) · 타일 기록 시작 · {}×{} · 기준 표본 {samples}개",
+                        geometry.0, geometry.1
+                    ));
                 } else {
                     self.candidate = next;
                     self.steps.push_front(Step::Register);
@@ -1633,6 +1661,21 @@ mod tests {
         }
         assert!(job.desktop_recording());
         job
+    }
+
+    #[test]
+    fn frame_deadline_skips_capture_until_the_next_observation() {
+        let mut job = recording_at_spawn();
+        assert!(!job.frame_due(0.25));
+        assert!(job.frame_due(0.33));
+        assert!(matches!(
+            job.tick_without_frame(0.33, (1024, 768)),
+            Tick::Observe
+        ));
+        job.picking_goal(true, 0.34);
+        assert!(!job.frame_due(0.5));
+        job.picking_goal(false, 0.6);
+        assert!(job.frame_due(1.));
     }
 
     #[test]

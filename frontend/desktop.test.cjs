@@ -369,3 +369,50 @@ test('Mac permission panel shows only missing grants and never retries game inpu
   dialogs()[0].close();
   assert.equal(app.focus.size, 0);
 });
+
+test('editing live settings and saving after an F7 stop never restart the spawn route', async () => {
+  const app = desktop();
+  Object.assign(app.current, { macroRunning: true, phase: 'moving' });
+  await app.api('state', {});
+  const edit = { ret: { ps_link: 'https://www.roblox.com/share?code=example&type=Server' } };
+  await app.api('set_config', { patch: edit });
+  assert.equal(app.current.macroRunning, true);
+  assert.equal(app.current.phase, 'moving');
+  Object.assign(app.current, { macroRunning: false, phase: 'idle' });
+  await app.api('set_config', { patch: { ret: { ...edit.ret, start_wait: 5 } } });
+  assert.equal(app.current.macroRunning, false);
+  assert.equal(app.calls.some(([cmd]) => cmd === 'macro_action'), false);
+  assert.equal(app.stored().ret.start_wait, 5);
+});
+
+test('rejoin awaits the debounced form save and does not open an old link on failure', async () => {
+  const app = fs.readFileSync(path.join(__dirname, '../src/web/app.js'), 'utf8');
+  const fragment = app.slice(app.indexOf("$('retTest').addEventListener"), app.indexOf('function updateRet('));
+  const calls = [];
+  let click, finish;
+  const context = {
+    $: () => ({ addEventListener: (_, fn) => click = fn }),
+    flushSave: () => new Promise(resolve => { finish = resolve; }),
+    api: async name => { calls.push(name); return { ok: true, manual: true }; },
+    toast: message => calls.push(message),
+  };
+  vm.runInNewContext(fragment, context);
+  const failed = click();
+  assert.deepEqual(calls, []);
+  finish(false); await failed;
+  assert.deepEqual(calls, []);
+  const saved = click();
+  assert.deepEqual(calls, []);
+  finish(true); await saved;
+  assert.equal(calls[0], 'ret_test');
+  assert.match(calls[1], /직접 입장/);
+});
+
+test('F3 start failure is displayed once even if the log request is repeated', async () => {
+  const app = desktop();
+  const msg = 'F3 시작 실패 · 낚시 장소의 길을 먼저 기록하세요.';
+  app.current.logs = [{ seq: 1, time: Date.now()/1000 + 1, msg }];
+  await app.api('poll', {});
+  await app.api('poll', {});
+  assert.deepEqual(app.errors, [msg]);
+});

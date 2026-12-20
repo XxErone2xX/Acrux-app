@@ -35,7 +35,7 @@ extern "C" {
     fn acrux_pressed(key: u16) -> bool;
     fn acrux_left() -> bool;
     fn acrux_key(pid: i32, key: u16, down: bool);
-    fn acrux_mouse(pid: i32, kind: i32, x: f64, y: f64) -> bool;
+    fn acrux_mouse(pid: i32, kind: i32, x: f64, y: f64, delta_y: i32) -> bool;
     fn acrux_text(pid: i32, text: *const u16, n: usize);
 }
 pub fn request_notifications() {
@@ -130,7 +130,7 @@ fn activate_game() -> Result<(), String> {
     Err("Roblox 창을 활성화하지 못했습니다.".into())
 }
 static CAPTURE: Mutex<()> = Mutex::new(());
-fn capture(w: Window) -> Result<Vec<u8>, String> {
+fn capture(w: Window, pixels: &mut Vec<u8>) -> Result<(), String> {
     let _guard = CAPTURE
         .lock()
         .map_err(|_| "화면 캡처 중 오류가 발생했습니다.")?;
@@ -139,17 +139,19 @@ fn capture(w: Window) -> Result<Vec<u8>, String> {
     if len > 256 * 1024 * 1024 {
         return Err("게임 화면이 너무 큽니다.".into());
     }
-    let mut pixels = vec![0; 8 + len];
+    pixels.resize(8 + len, 0);
     pixels[..4].copy_from_slice(&(width as u32).to_le_bytes());
     pixels[4..8].copy_from_slice(&(height as u32).to_le_bytes());
     if !unsafe { acrux_snapshot(w, pixels[8..].as_mut_ptr(), width, height) } {
         permissions(0).require(false)?;
         return Err("Roblox 화면을 읽지 못했습니다. 게임 창이 화면에 보이는지 확인하세요.".into());
     }
-    Ok(pixels)
+    Ok(())
 }
 pub fn snapshot() -> Result<Vec<u8>, String> {
-    capture(window(true).ok_or("Roblox 창을 활성화하세요.")?)
+    let mut bytes = Vec::new();
+    capture(window(true).ok_or("Roblox 창을 활성화하세요.")?, &mut bytes)?;
+    Ok(bytes)
 }
 pub fn open_game() -> Result<(), String> {
     if game_available() {
@@ -293,15 +295,15 @@ impl Input {
             self.window.y + point.1 * self.window.h,
         );
         let kind = if right { 2 } else { 0 };
-        if !unsafe { acrux_mouse(self.window.pid, 5, x, y) }
+        if !unsafe { acrux_mouse(self.window.pid, 5, x, y, 0) }
             || !self.wait(25)
-            || !unsafe { acrux_mouse(self.window.pid, kind, x, y) }
+            || !unsafe { acrux_mouse(self.window.pid, kind, x, y, 0) }
         {
             return false;
         }
         let ok = self.wait(ms);
         unsafe {
-            acrux_mouse(self.window.pid, kind + 1, x, y);
+            acrux_mouse(self.window.pid, kind + 1, x, y, 0);
         }
         ok
     }
@@ -345,17 +347,26 @@ impl Input {
                     let w = self.window;
                     let (x, y) = (w.x + w.w / 2., w.y + w.h / 2.);
                     if pixels != 0 {
-                        if !unsafe { acrux_mouse(w.pid, 5, x, y) }
+                        if !unsafe { acrux_mouse(w.pid, 5, x, y, 0) }
                             || !self.wait(25)
-                            || !unsafe { acrux_mouse(w.pid, 2, x, y) }
+                            || !unsafe { acrux_mouse(w.pid, 2, x, y, 0) }
                         {
                             return false;
                         }
-                        let limit = (w.h / 2. - 1.).max(0.);
-                        let end = y + (pixels as f64).clamp(-limit, limit);
-                        let moved = self.wait(20) && unsafe { acrux_mouse(w.pid, 4, x, end) };
-                        unsafe { acrux_mouse(w.pid, 3, x, end) };
-                        if !moved {
+                        // Match the bounded desktop drag, including relative
+                        // motion for games that keep the pointer centered.
+                        let limit = (w.h / 2. - 1.).max(0.) as i32;
+                        let target = pixels.clamp(-limit, limit);
+                        let mut moved = 0;
+                        while moved != target && self.wait(10) {
+                            let dy = (target - moved).clamp(-20, 20);
+                            if !unsafe { acrux_mouse(w.pid, 4, x, y + f64::from(moved + dy), dy) } {
+                                break;
+                            }
+                            moved += dy;
+                        }
+                        let released = unsafe { acrux_mouse(w.pid, 3, x, y + f64::from(moved), 0) };
+                        if !released || moved != target {
                             return false;
                         }
                     }
@@ -384,6 +395,7 @@ pub fn start() -> io::Result<()> {
         .name("acrux-macos".into())
         .spawn(|| {
             let mut stateful: Option<Input> = None;
+            let mut pixels = Vec::new();
             let mut arrive = false;
             let mut skip = false;
             let mut last_access = Instant::now();
@@ -414,6 +426,7 @@ pub fn start() -> io::Result<()> {
                 let finish = pressed && !arrive;
                 arrive = pressed;
                 if !phase.active() {
+                    pixels = Vec::new();
                     thread::sleep(Duration::from_millis(35));
                     continue;
                 }
@@ -454,8 +467,8 @@ pub fn start() -> io::Result<()> {
                     (cmd, s.needs_frame(), s.generation)
                 };
                 if command.is_none() && needs {
-                    if let Ok(bytes) = capture(w) {
-                        if let Some(frame) = Frame::from_snapshot(&bytes) {
+                    if capture(w, &mut pixels).is_ok() {
+                        if let Some(frame) = Frame::from_snapshot(&pixels) {
                             command = crate::desktop_frame(&frame);
                         }
                     } else {
@@ -486,7 +499,13 @@ pub fn start() -> io::Result<()> {
                         }
                     }
                 }
-                thread::sleep(Duration::from_millis(8));
+                // Keep F6 and movement responsive even between terrain captures.
+                let interval = if needs && phase != crate::Phase::Recording {
+                    phase.capture_interval_ms()
+                } else {
+                    8
+                };
+                thread::sleep(Duration::from_millis(interval));
             }
         })?;
     Ok(())

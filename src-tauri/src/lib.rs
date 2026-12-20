@@ -97,7 +97,7 @@ struct Runtime {
     coordinator: coordinator::Coordinator,
     fish_retry_at: f64,
     fish_backoff: f64,
-    fish_started: bool,
+    next_poll: f64,
     background_ocr: Option<u64>,
 }
 
@@ -333,6 +333,7 @@ impl Runtime {
         input
     }
     fn status(&self) -> Status {
+        let game_available = game_available();
         Status {
             platform: std::env::consts::OS,
             version: env!("CARGO_PKG_VERSION"),
@@ -352,7 +353,7 @@ impl Runtime {
                 .map(|(place, elapsed)| RecordingStatus { place, elapsed }),
             capture_ready: self.capture,
             input_ready: self.input,
-            game_available: game_available(),
+            game_available,
             connection_message: {
                 #[cfg(target_os = "linux")]
                 {
@@ -360,7 +361,7 @@ impl Runtime {
                 }
                 #[cfg(not(target_os = "linux"))]
                 {
-                    if game_available() {
+                    if game_available {
                         "Roblox 연결됨"
                     } else {
                         "Roblox 창을 열어 주세요."
@@ -381,8 +382,7 @@ impl Runtime {
                 .as_ref()
                 .is_some_and(|play| play.standalone),
             feature_statuses: {
-                let config = self.macro_config();
-                let mut statuses = self.coordinator.statuses(&config, now());
+                let mut statuses = self.coordinator.statuses(&self.macro_settings, now());
                 if !statuses["mfish"]["running"].as_bool().unwrap_or(false) {
                     statuses["mfish"]["running"] = self.fishing.phase.active().into();
                     statuses["mfish"]["msg"] = self.fishing.message.into();
@@ -705,10 +705,23 @@ impl Runtime {
             #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
             return None;
         }
-        let config = self.macro_config();
-        self.coordinator.poll(&config, &biome::status(), now());
+        // Timers and biome events do not require parsing the entire profile
+        // at input/capture frequency. Input, OCR and stop signals still run
+        // on every tick, including while an activity is in progress.
+        let at = now();
+        if self.coordinator.running && at >= self.next_poll {
+            self.next_poll = at + 0.1;
+            let config = self.macro_config();
+            self.coordinator.poll(&config, &biome::status(), at);
+        }
+        #[cfg(target_os = "android")]
+        let fishing = self.mobile_fishing;
+        #[cfg(not(target_os = "android"))]
+        let fishing = self.macro_settings["mfish"]["enabled"]
+            .as_bool()
+            .unwrap_or(false);
         if self.coordinator.running
-            && !config["mfish"]["enabled"].as_bool().unwrap_or(false)
+            && !fishing
             && self.fishing.phase.active()
             && self.fishing.phase != Phase::Calibrating
         {
@@ -763,7 +776,7 @@ impl Runtime {
         }
         if self.coordinator.running
             && !self.coordinator.has_job()
-            && config["mfish"]["enabled"].as_bool().unwrap_or(false)
+            && fishing
             && !self.fishing.phase.active()
             && now() >= self.fish_retry_at
         {
@@ -773,8 +786,11 @@ impl Runtime {
     }
 
     fn needs_frame(&self) -> bool {
+        if now() < self.returning_until {
+            return false;
+        }
         if let Some(job) = self.job.as_ref() {
-            return job.needs_frame();
+            return job.frame_due(now());
         }
         if let Some(request) = self.coordinator.observation() {
             if request.background && self.background_ocr == Some(request.token) {
@@ -908,16 +924,11 @@ impl Runtime {
     fn begin_fishing(&mut self) {
         if self.navigation.options.use_move || self.navigation.desktop.is_some() {
             match self.navigation.job(Task::Fish, now(), true) {
-                Ok(job) => {
-                    self.job = Some(job);
-                    self.fish_started = true;
-                }
+                Ok(job) => self.job = Some(job),
                 Err(error) => self.block_fishing(error),
             }
         } else if let Err(error) = self.fishing.start(now()) {
             self.block_fishing(error);
-        } else {
-            self.fish_started = true;
         }
     }
 
@@ -1153,23 +1164,32 @@ impl Runtime {
         if action == Action::TestFish {
             return self.fishing.start_test(now()).map_err(str::to_owned);
         }
+        if action == Action::Start && self.coordinator.running {
+            return Err("이미 매크로가 실행 중입니다.".into());
+        }
+        #[cfg(desktop)]
         if action == Action::Start {
+            let config = self.macro_config();
+            // F3 can start the macro without invoking the desktop settings command.
+            let navigation = Navigation::from_saved(&config)?;
+            let fishing = config["mfish"]["enabled"].as_bool().unwrap_or(false);
+            if fishing {
+                navigation.job(Task::Fish, now(), true)?;
+                if self.fishing.calibration.is_none() {
+                    return Err(
+                        "낚시 버튼과 릴링 영역을 지정하거나 낚시 자동 보정을 먼저 실행하세요."
+                            .into(),
+                    );
+                }
+            }
+            self.coordinator.start(&config, now())?;
+            self.navigation = navigation;
+            self.next_poll = 0.;
             self.fishing.reset_failures();
             self.macro_since = Some(now());
-        }
-        #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
-        if action == Action::Start {
             self.fish_retry_at = 0.;
             self.fish_backoff = 0.;
             self.empty_sales = 0;
-            let config = self.macro_config();
-            // F3 can start the macro without invoking the desktop settings command.
-            self.navigation = Navigation::from_saved(&config)?;
-            let fishing = config["mfish"]["enabled"].as_bool().unwrap_or(false);
-            if fishing {
-                self.navigation.job(Task::Fish, now(), true)?;
-            }
-            self.coordinator.start(&config, now())?;
             // Fishing already resets at the start of its route.
             if !fishing {
                 self.coordinator.startup_reset(&config, now());
@@ -1177,6 +1197,9 @@ impl Runtime {
             return Ok(());
         }
         if action == Action::Start {
+            self.next_poll = 0.;
+            self.fishing.reset_failures();
+            self.macro_since = Some(now());
             self.empty_sales = 0;
         }
         if action == Action::Start && self.navigation.options.use_move {
@@ -1489,21 +1512,19 @@ fn begin_return(test: bool) -> serde_json::Value {
     {
         let (link, generation) = {
             let mut state = runtime();
-            let Some(link) = private_link(&state) else {
+            // An explicit test must never fall back to a different server.
+            let link = if test {
+                state.macro_settings["ret"]["ps_link"]
+                    .as_str()
+                    .and_then(server_check::roblox_deep_link)
+            } else {
+                private_link(&state)
+            };
+            let Some(link) = link else {
                 return error("no_link");
             };
             if now() < state.returning_until {
                 return error("returning");
-            }
-            #[cfg(desktop)]
-            if test {
-                let config = state.macro_config();
-                if ["pos", "skip_pos"]
-                    .iter()
-                    .any(|key| items::read_point(&config["play"][*key]).is_none())
-                {
-                    return error("play_pos");
-                }
             }
             if state.job.is_some()
                 || state.coordinator.active()
@@ -1540,6 +1561,10 @@ fn begin_return(test: bool) -> serde_json::Value {
             }
             return error("error");
         }
+        #[cfg(target_os = "android")]
+        let manual = false;
+        #[cfg(desktop)]
+        let manual;
         #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
         {
             {
@@ -1553,11 +1578,14 @@ fn begin_return(test: bool) -> serde_json::Value {
                     .unwrap_or(300.)
                     .clamp(10., 600.);
                 state.returning_until = now() + if test { max_time.min(90.) } else { max_time };
-                state.return_play = Some(server_check::Play::new(&config, false));
+                let play = server_check::Play::new(&config, false);
+                manual = play.manual();
+                state.return_play = Some(play);
+                state.record();
             }
             std::thread::spawn(move || server_check::watch_join(generation, original_log));
         }
-        json!({"ok":true, "why":""})
+        json!({"ok":true, "why":"", "manual":manual})
     }
 }
 
@@ -1719,6 +1747,20 @@ fn save_macro_settings(
     config["stats"] = current["stats"].clone();
     config["stats_since"] = current["stats_since"].clone();
     let places_changed = config["move"]["places"] != current["move"]["places"];
+    #[cfg(desktop)]
+    let updated_navigation = if state.coordinator.running
+        && (config["move"] != current["move"]
+            || config["mfish"] != current["mfish"]
+            || config["base"] != current["base"])
+    {
+        let nav = Navigation::from_saved(&config)?;
+        if config["mfish"]["enabled"] == true {
+            nav.job(Task::Fish, now(), true)?;
+        }
+        Some(nav)
+    } else {
+        None
+    };
     config["macro_on"] = false.into();
     let mut tuning = serde_json::to_value(state.fishing.tuning).map_err(|e| e.to_string())?;
     for (ui, key) in [
@@ -1781,8 +1823,35 @@ fn save_macro_settings(
     if places_changed {
         state.routes_version += 1;
     }
+    #[cfg(desktop)]
+    if let Some(nav) = updated_navigation {
+        state.navigation = nav;
+    }
     state.macro_settings = config;
+    state.next_poll = 0.;
     state.fishing.tuning = tuning;
+    #[cfg(desktop)]
+    if state.coordinator.running {
+        if !coordinator::FEATURES
+            .iter()
+            .any(|&key| state.macro_settings[key]["enabled"] == true)
+        {
+            state.stop("실행할 기능이 없어 중지했습니다.");
+        } else if current["mfish"]["enabled"] == true
+            && state.macro_settings["mfish"]["enabled"] != true
+        {
+            if !state.coordinator.traveling()
+                && state
+                    .job
+                    .as_ref()
+                    .is_some_and(|job| matches!(job.action, Task::Fish | Task::Sell))
+            {
+                state.job = None;
+                state.generation = state.generation.wrapping_add(1);
+            }
+            state.fishing.stop("자동 낚시 꺼짐");
+        }
+    }
     if !state.coordinator.running && !state.coordinator.screen_job() {
         state.generation = state.generation.wrapping_add(1);
     }
@@ -2329,4 +2398,110 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("could not launch Acrux");
+}
+
+#[cfg(all(test, desktop))]
+#[test]
+fn start_checks_fishing_before_reset_and_does_not_queue_a_second_spawn() {
+    let mut state = Runtime {
+        capture: true,
+        input: true,
+        ..Runtime::default()
+    };
+    let mut config = state.macro_config();
+    config["mfish"]["enabled"] = true.into();
+    state.macro_settings = config;
+    assert!(state
+        .control(Action::Start)
+        .unwrap_err()
+        .contains("길을 먼저"));
+    state.macro_settings["move"]["places"][0]["route"] = trail::fixture();
+    assert!(state.control(Action::Start).unwrap_err().contains("보정"));
+    assert!(state.macro_since.is_none() && !state.coordinator.running && state.job.is_none());
+    let pos = serde_json::json!({"fish_btn":[0.42,0.3], "bar_region":[0.2,0.5,0.8,0.6]});
+    state
+        .fishing
+        .configure_positions(&pos, (1024, 768))
+        .unwrap();
+    state.control(Action::Start).unwrap();
+    assert!(state.control(Action::Start).is_err());
+    assert!(!state.coordinator.has_job());
+    assert!(state.headless_navigation((1024, 768)).is_none());
+    assert!(state
+        .job
+        .as_ref()
+        .is_some_and(|job| job.action == Task::Fish));
+    state.control(Action::Stop).unwrap();
+    assert!(state.headless_navigation((1024, 768)).is_none());
+    assert!(state.job.is_none() && !state.coordinator.running);
+}
+
+#[cfg(test)]
+#[test]
+fn capture_keeps_the_fast_reel_interval() {
+    assert_eq!(Phase::Idle.capture_interval_ms(), 0);
+    assert_eq!(Phase::Reeling.capture_interval_ms(), 8);
+    assert_eq!(Phase::Calibrating.capture_interval_ms(), 8);
+    assert!(Phase::Searching.capture_interval_ms() > Phase::Reeling.capture_interval_ms());
+}
+
+/// CPU cost only. No system capture, game input, or disk-backed profile.
+#[cfg(all(test, desktop))]
+#[test]
+#[ignore = "run with cargo test --release --lib frame_cost -- --ignored --nocapture"]
+fn frame_cost() {
+    use std::hint::black_box;
+    fn measure(label: &str, rounds: u32, mut f: impl FnMut()) {
+        f();
+        let mut runs = [0; 5];
+        for run in &mut runs {
+            let t = Instant::now();
+            for _ in 0..rounds {
+                f();
+            }
+            *run = (t.elapsed() / rounds).as_nanos();
+        }
+        runs.sort_unstable();
+        eprintln!("{label} median {} ns/op {runs:?}", runs[2]);
+    }
+    let mut state = Runtime::default();
+    let mut config = state.macro_config();
+    let mut route = trail::fixture();
+    let source = route["marks"][0].clone();
+    route["marks"] = vec![source; 80].into();
+    for place in 0..2 {
+        config["move"]["places"][place]["route"] = route.clone();
+    }
+    state.macro_settings = config;
+    state.coordinator.running = true;
+    // Model the old 4 ms input tick. Include every 100 ms poll, even
+    // though this benchmark itself runs much faster than wall time.
+    let mut tick = 0;
+    measure("scheduler", 500, || {
+        if tick % 25 == 0 {
+            state.next_poll = 0.;
+        }
+        tick += 1;
+        black_box(state.headless_navigation((1920, 1080)));
+    });
+    let bytes = trail::tests::terrain(0);
+    let frame = trail::tests::frame(&bytes);
+    let mut rec = trail::Recording::begin(&frame, 0., &[]).unwrap();
+    measure("record 1024x768", 160, || {
+        rec.sample(black_box(&frame), 1., &[]).unwrap();
+        assert!(rec.has_recent_view(1.));
+    });
+    let mut finder = vision::WindowFinder::default();
+    let mut pixels = vec![40; 1920 * 1080 * 4];
+    for (i, p) in pixels.chunks_exact_mut(4).enumerate() {
+        if i % 107 == 0 {
+            p.fill(248);
+        } else if i % 59 == 0 {
+            p.fill(222);
+        }
+    }
+    let frame = vision::Frame::new(&pixels, 1920, 1080, 1920 * 4, 4, false).unwrap();
+    measure("panel miss 1920x1080", 12, || {
+        assert!(finder.find(black_box(&frame), |_, _| true).is_none());
+    });
 }

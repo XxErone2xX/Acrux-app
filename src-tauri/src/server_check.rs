@@ -400,8 +400,25 @@ mod tests {
             Some(share)
         );
         assert_eq!(roblox_deep_link(share).as_deref(), Some(share));
+        assert_eq!(
+            roblox_deep_link("https://www.roblox.com/ko/share?type=Server&code=abc_123").as_deref(),
+            Some(share)
+        );
         let private = "roblox://placeId=123&linkCode=abc";
         assert_eq!(roblox_deep_link(private).as_deref(), Some(private));
+        assert_eq!(
+            roblox_deep_link(
+                "https://www.roblox.com/en-us/games/123/title?privateServerLinkCode=abc"
+            )
+            .as_deref(),
+            Some(private)
+        );
+        assert!(
+            roblox_deep_link("https://www.roblox.com/profile/share?code=abc&type=Server").is_none()
+        );
+        assert!(
+            roblox_deep_link("https://www.roblox.com/ko/share?code=abc&type=PrivateChat").is_none()
+        );
         assert_eq!(
             roblox_deep_link("https://www.roblox.com/games/123/title?privateServerLinkCode=abc")
                 .as_deref(),
@@ -468,9 +485,22 @@ pub(crate) fn roblox_deep_link(value: &str) -> Option<String> {
             .find(|(name, _)| name.eq_ignore_ascii_case(key))
             .map(|(_, value)| value.as_str())
     };
+    // Localized browser links may prefix the route with /ko or /en-us.
+    let path = url.path();
+    let path = path
+        .trim_start_matches('/')
+        .split_once('/')
+        .and_then(|(locale, rest)| {
+            let letters = |s: &str| s.len() == 2 && s.bytes().all(|c| c.is_ascii_alphabetic());
+            (letters(locale)
+                || locale
+                    .split_once('-')
+                    .is_some_and(|(a, b)| letters(a) && letters(b)))
+            .then_some(rest)
+        })
+        .unwrap_or_else(|| path.trim_start_matches('/'));
     let place = field("placeId").or_else(|| {
-        url.path()
-            .strip_prefix("/games/")
+        path.strip_prefix("games/")
             .and_then(|tail| tail.split('/').next())
     });
     if let (Some(place), Some(code)) = (
@@ -484,7 +514,7 @@ pub(crate) fn roblox_deep_link(value: &str) -> Option<String> {
     ) {
         return Some(format!("roblox://placeId={place}&linkCode={code}"));
     }
-    matches!(url.path(), "/share" | "/share/" | "/share_links")
+    matches!(path, "share" | "share/" | "share_links")
         .then(|| field("code").filter(|code| code_ok(code)))
         .flatten()
         .filter(|_| field("type").is_none_or(|kind| kind.eq_ignore_ascii_case("server")))
@@ -510,10 +540,10 @@ impl Play {
                 .ok()
                 .filter(|p| (0. ..1.).contains(&p.0) && (0. ..1.).contains(&p.1))
         };
-        let points = [point("pos"), point("skip_pos")]
-            .into_iter()
-            .flatten()
-            .collect();
+        let points = match (point("pos"), point("skip_pos")) {
+            (Some(play), Some(skip)) => vec![play, skip],
+            _ => Vec::new(),
+        };
         Self {
             standalone,
             points,
@@ -536,8 +566,14 @@ impl Play {
         }
     }
 
+    pub(crate) fn manual(&self) -> bool {
+        self.points.is_empty()
+    }
+
     pub(crate) fn status(&self, left: f64) -> String {
-        let stage = if self.next == 0. {
+        let stage = if self.manual() {
+            "직접 입장해 주세요 · 입장 로그 확인 중".to_owned()
+        } else if self.next == 0. {
             "Roblox 창 대기".to_owned()
         } else if self.taps == 0 {
             "게임 로딩 대기".to_owned()
@@ -658,6 +694,7 @@ pub(crate) fn watch_join(generation: i32, cursor: Option<(std::path::PathBuf, u6
     if state.generation == generation && state.returning_until > 0. {
         state.returning_until = 0.;
         let reason = match state.return_play.take() {
+            Some(play) if play.manual() => "직접 입장 확인 시간 초과 · Roblox 로그를 확인하세요.",
             Some(play) if play.taps > 0 => {
                 "입장 확인 시간 초과 · Play와 Skip 위치, Roblox 로그를 확인하세요."
             }
@@ -679,4 +716,18 @@ fn entry_accepts_plain_and_escaped_logs_and_reports_progress() {
     assert!(matches!(p.tap(11.), Some(Motion::Tap(Point(0.3, 0.7), _))));
     assert!(matches!(p.tap(11.2), Some(Motion::Tap(Point(0.4, 0.8), _))));
     assert!(p.status(23.5).contains("24초"));
+}
+
+#[cfg(desktop)]
+#[test]
+fn incomplete_play_coordinates_never_send_partial_input() {
+    for play in [
+        serde_json::json!({}),
+        serde_json::json!({"pos":[0.1, 0.8]}),
+        serde_json::json!({"pos":[0.1, 0.8], "skip_pos":[1.2, 0.3]}),
+    ] {
+        let mut p = Play::new(&serde_json::json!({"play":play}), false);
+        assert!(p.manual() && p.status(45.).contains("직접 입장"));
+        assert!(p.tap(0.).is_none() && p.tap(20.).is_none());
+    }
 }

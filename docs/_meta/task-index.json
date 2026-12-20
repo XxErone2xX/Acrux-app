@@ -4,7 +4,7 @@
   "tasks": [
     {
       "path": "docs/tasks/README.md",
-      "line": 38,
+      "line": 42,
       "requirements": [
         "APP-06"
       ],
@@ -17,7 +17,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 40,
+      "line": 44,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -30,12 +30,12 @@
       "status": "active",
       "depends_on": [],
       "entry": "#103 이후의 PC·Android에서 테스트 환경 확보",
-      "deliverable": "조작과 복구 단계별 결과",
-      "exit": "[#103 재검증 항목](../verification/alpha-feedback-2026-12-19.md#패치-뒤-재검증)에 따라 채팅 입력, 단축키, 점프, 입장·복귀, 위치 이탈과 정지 화면의 결과를 기록한다."
+      "deliverable": "[시작과 복구](../verification/alpha-110-feedback.md#시작과-복구) 단계별 로그",
+      "exit": "F3과 화면 버튼의 시작 또는 거절 사유를 비교한다. 한 번의 시작에 채팅 입력과 중복 리스폰이 없고 첫 투척까지 진행한다. 재접속 테스트는 입장 결과나 실패 단계를 남긴다. [#103 재검증 항목](../verification/alpha-feedback-2026-12-19.md#패치-뒤-재검증)에 따라 채팅 입력, 단축키, 점프, 입장·복귀, 위치 이탈과 정지 화면의 결과를 기록한다."
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 41,
+      "line": 45,
       "requirements": [
         "APP-06"
       ],
@@ -48,7 +48,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 42,
+      "line": 46,
       "requirements": [
         "BIO-01",
         "BIO-02"
@@ -62,7 +62,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 43,
+      "line": 47,
       "requirements": [
         "APP-02",
         "FISH-01",
@@ -77,7 +77,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 44,
+      "line": 48,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -92,7 +92,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 45,
+      "line": 49,
       "requirements": [
         "MOVE-01",
         "APP-02"
@@ -100,13 +100,13 @@
       "id": "WP-008",
       "status": "active",
       "depends_on": [],
-      "entry": "[알파 #107의 스폰 타일 이동](../verification/alpha-107.md)을 PC와 Android에서 실행하고 줌 변경·장애물·스폰 불일치와 지형 대조 지연을 재현",
-      "deliverable": "P1 · 도감 없이 출발한 결과와 [기록 단계별 중단 사유](../verification/alpha-107-feedback.md#android-길-기록과-입력)",
-      "exit": "도감 입력 0회, 이전 경로 실행 0회. 최초 등록 실패와 기록 중 지형 이탈을 구분한다. 스폰이 확인된 경우에만 출발한다. 줌 조절 후 첫 방향 입력과 비가 올 때의 캡처 간격·지형 대조 결과를 기록한다. 방향과 타일 로그를 대조하고 정체 또는 화면 이탈 시 입력 해제를 확인한다."
+      "entry": "[스폰 타일 이동](../verification/alpha-107.md)을 PC와 Android의 최신 알파에서 실행하고 줌 변경·장애물·스폰 불일치와 지형 대조 지연을 재현",
+      "deliverable": "P0 · [스폰 등록과 지형 유실](../verification/alpha-110-feedback.md#태블릿-영상) 비교",
+      "exit": "도감 입력 0회, 이전 경로 실행 0회. 최초 등록 실패와 기록 중 지형 이탈을 구분한다. 스폰이 확인된 경우에만 출발한다. 줌 조절 후 첫 방향 입력과 비·밤·Null 환경별 캡처 크기와 간격, 지형 대조 결과를 기록한다. 방향과 타일 로그를 대조하고 정체 또는 화면 이탈 시 입력 해제를 확인한다."
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 46,
+      "line": 50,
       "requirements": [
         "MOVE-01",
         "APP-05"
@@ -115,12 +115,12 @@
       "status": "active",
       "depends_on": [],
       "entry": "Android에서 조이스틱·점프 위치 저장 후 입력 취소 및 조작 창 겹침 재현",
-      "deliverable": "P1 · 조이스틱·점프·길 기록 검증",
-      "exit": "앞·왼쪽·뒤·오른쪽과 제자리·이동 점프가 구분되고, 스폰 확인, 타일 경로 지정과 이동, 판매 후 복귀를 마친다. 취소 시 처음 실패한 방향 또는 점프 단계와 사유를 남기고 잔여 입력이 없다."
+      "deliverable": "P0 · [패드 표시 전후](../verification/alpha-110-feedback.md#촬영-화면-재생)의 가림 영역, 표본 수와 마지막 지형 일치 시각",
+      "exit": "같은 지형에서 패드가 나타나도 추적을 유지한다. 앞·왼쪽·뒤·오른쪽과 제자리·이동 점프가 구분되고, 스폰 확인, 타일 경로 지정과 이동, 판매 후 복귀를 마친다. 취소 시 처음 실패한 방향 또는 점프 단계와 사유를 남기고 잔여 입력이 없다."
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 47,
+      "line": 51,
       "requirements": [
         "FISH-02",
         "FISH-03"
@@ -134,7 +134,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 48,
+      "line": 52,
       "requirements": [
         "APP-04",
         "DC-01",
@@ -149,7 +149,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 49,
+      "line": 53,
       "requirements": [
         "SELL-01",
         "SELL-02"
@@ -163,7 +163,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 50,
+      "line": 54,
       "requirements": [
         "APP-03",
         "APP-05",
@@ -179,7 +179,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 51,
+      "line": 55,
       "requirements": [
         "APP-02",
         "APP-05"
@@ -193,7 +193,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 52,
+      "line": 56,
       "requirements": [
         "APP-06",
         "API-01"
@@ -207,7 +207,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 53,
+      "line": 57,
       "requirements": [
         "MOVE-01",
         "APP-02"
@@ -221,7 +221,22 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 39,
+      "line": 58,
+      "requirements": [
+        "FISH-02",
+        "FISH-03",
+        "SELL-01"
+      ],
+      "id": "WP-017",
+      "status": "active",
+      "depends_on": [],
+      "entry": "Windows에서 판매 전과 복귀 후에 낚시 창의 닫기 버튼이 선명하거나 흐리거나 사라진 화면 확보",
+      "deliverable": "P1 · [닫기 위치](../verification/alpha-110-feedback.md#닫기-위치)의 후보와 최종 클릭 좌표",
+      "exit": "제목과 주변 UI에 대한 오클릭이 없다. 버튼이 보이면 정상적으로 닫고 불명확하면 입력을 보류한다. 닫힘을 확인한 뒤에만 다음 투척을 진행한다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 43,
       "requirements": [
         "APP-06"
       ],

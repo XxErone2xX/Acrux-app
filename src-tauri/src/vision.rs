@@ -329,16 +329,14 @@ impl<'a> Frame<'a> {
         None
     }
 
-    pub fn result_close(&self, window: Rect) -> Point {
-        self.detect_result_close(window)
-            .unwrap_or_else(|| window.at(0.9222, 0.0579))
-    }
-
     pub fn detect_result_close(&self, window: Rect) -> Option<Point> {
-        self.find_close(
-            window.inset(0.6, -0.03, 1.05, 0.25),
-            window.at(0.9222, 0.0579),
-        )
+        // The title can contain a brighter X than the actual button.
+        // Limit both the search work and the allowed displacement.
+        let expected = window.at(0.9222, 0.0579);
+        let found = self.find_close(window.inset(0.74, -0.08, 1.05, 0.21), expected)?;
+        ((found.0 - expected.0).abs() <= 0.15 * (window.2 - window.0)
+            && (found.1 - expected.1).abs() <= 0.12 * (window.3 - window.1))
+            .then_some(found)
     }
 
     pub(crate) fn find_close(&self, region: Rect, expected: Point) -> Option<Point> {
@@ -477,7 +475,7 @@ fn fill(p: [u8; 3]) -> bool {
 #[derive(Default)]
 pub struct Bar {
     band: Vec<[u8; 3]>,
-    sample: Vec<u8>,
+    samples: [Vec<u8>; 3],
     counts: Vec<usize>,
     zones: Vec<(f64, f64)>,
     fill: Option<[u8; 3]>,
@@ -496,15 +494,21 @@ impl Bar {
             return false;
         }
         self.band.resize(w, [0; 3]);
-        self.sample.resize(y1 - y0, 0);
-        let mid = self.sample.len() / 2;
+        let [red, green, blue] = &mut self.samples;
+        let height = y1 - y0;
+        red.resize(height, 0);
+        green.resize(height, 0);
+        blue.resize(height, 0);
+        let mid = height / 2;
         for (x, color) in self.band.iter_mut().enumerate() {
-            for (channel, value) in color.iter_mut().enumerate() {
-                for (y, sample) in self.sample.iter_mut().enumerate() {
-                    *sample = frame.pixel(x0 + x, y0 + y)[channel];
-                }
-                *value = *self.sample.select_nth_unstable(mid).1;
+            for y in 0..height {
+                [red[y], green[y], blue[y]] = frame.pixel(x0 + x, y0 + y);
             }
+            *color = [
+                *red.select_nth_unstable(mid).1,
+                *green.select_nth_unstable(mid).1,
+                *blue.select_nth_unstable(mid).1,
+            ];
         }
         let dark_or_fill = |p| max(p) < 45 || fill(p);
         let head = (w * 4 / 100).max(3);
@@ -587,9 +591,13 @@ impl Bar {
         self.counts.resize(w, 0);
         self.counts.fill(0);
         let mut peak = 0;
-        for y in top..bottom.saturating_sub(1) {
+        'peak: for y in top..bottom.saturating_sub(1) {
             for x in 0..w {
                 peak = peak.max(min(frame.pixel(left + x, y)));
+                // Higher peaks all yield the same clamped threshold below.
+                if peak >= 210 {
+                    break 'peak;
+                }
             }
         }
         let threshold = peak.saturating_sub(25).clamp(140, 185);
@@ -657,94 +665,70 @@ pub struct WindowFinder {
 
 impl WindowFinder {
     pub fn find(&mut self, frame: &Frame<'_>, accepts: impl Fn(Rect, f64) -> bool) -> Option<Rect> {
-        // One flag byte per sampled pixel, reused for threshold and the four arm directions.
-        const WHITE: u8 = 1;
-        const LEFT: u8 = 2;
-        const RIGHT: u8 = 4;
-        const UP: u8 = 8;
-        const DOWN: u8 = 16;
         let step = frame.width.max(frame.height).div_ceil(1280);
         let (w, h) = (frame.width.div_ceil(step), frame.height.div_ceil(step));
         if w < 40 || h < 40 {
             return None;
         }
         let arm = (w / 250).max(4);
+        // Both brightness cutoffs use the same pixels. A block keeps the
+        // brightest neutral pixel, including the partial last row/column.
+        self.mask.clear();
         self.mask.resize(w * h, 0);
-        let has = |flags: u8, required: u8| flags & required == required;
+        for y in 0..frame.height {
+            let row = &mut self.mask[(y / step) * w..][..w];
+            for x in 0..frame.width {
+                let color = frame.pixel(x, y);
+                if color[0] <= 215 {
+                    continue;
+                }
+                let lo = min(color);
+                if lo > 215 && max(color) - lo < 35 {
+                    let cell = &mut row[x / step];
+                    *cell = (*cell).max(lo);
+                }
+            }
+        }
 
         for threshold in [215, 238] {
-            for y in 0..h {
-                for x in 0..w {
-                    let (x0, y0) = (x * step, y * step);
-                    let white = (y0..(y0 + step).min(frame.height)).any(|yy| {
-                        (x0..(x0 + step).min(frame.width)).any(|xx| {
-                            let p = frame.pixel(xx, yy);
-                            min(p) > threshold && max(p) - min(p) < 35
-                        })
-                    });
-                    self.mask[y * w + x] = if white { WHITE } else { 0 };
+            let white = |x: usize, y: usize| self.mask[y * w + x] > threshold;
+            // Check arms only at possible corners, not in four passes over
+            // every cell. x and y are always in bounds, even on thin frames.
+            let corner = |x: usize, y: usize, left: bool, up: bool| {
+                if (if left { x + 1 < arm } else { x + arm > w })
+                    || (if up { y + 1 < arm } else { y + arm > h })
+                {
+                    return false;
                 }
-            }
-            for y in 0..h {
-                let row = &mut self.mask[y * w..(y + 1) * w];
-                let mut len = 0;
-                for cell in row.iter_mut() {
-                    len = if has(*cell, WHITE) { len + 1 } else { 0 };
-                    if len >= arm {
-                        *cell |= LEFT;
-                    }
-                }
-                len = 0;
-                for cell in row.iter_mut().rev() {
-                    len = if has(*cell, WHITE) { len + 1 } else { 0 };
-                    if len >= arm {
-                        *cell |= RIGHT;
-                    }
-                }
-            }
-            for x in 0..w {
-                let mut len = 0;
-                for cell in self.mask[x..].iter_mut().step_by(w) {
-                    len = if has(*cell, WHITE) { len + 1 } else { 0 };
-                    if len >= arm {
-                        *cell |= UP;
-                    }
-                }
-                len = 0;
-                for y in (0..h).rev() {
-                    let cell = &mut self.mask[y * w + x];
-                    len = if has(*cell, WHITE) { len + 1 } else { 0 };
-                    if len >= arm {
-                        *cell |= DOWN;
-                    }
-                }
-            }
-
+                (0..arm).all(|d| {
+                    white(if left { x - d } else { x + d }, y)
+                        && white(x, if up { y - d } else { y + d })
+                })
+            };
             self.top_left.clear();
             self.bottom_right.clear();
-            let mask = &self.mask;
-            let white = |x: usize, y: usize| has(mask[y * w + x], WHITE);
             for y in 0..h {
                 for x in 0..w {
-                    let flags = mask[y * w + x];
-                    if has(flags, RIGHT | DOWN)
-                        && (x == 0 || !white(x - 1, y))
+                    if !white(x, y) {
+                        continue;
+                    }
+                    if (x == 0 || !white(x - 1, y))
                         && (y == 0 || !white(x, y - 1))
+                        && corner(x, y, false, false)
                     {
                         self.top_left.push((x, y));
                     }
-                    if has(flags, LEFT | UP)
-                        && (x + 1 == w || !white(x + 1, y))
+                    if (x + 1 == w || !white(x + 1, y))
                         && (y + 1 == h || !white(x, y + 1))
+                        && corner(x, y, true, true)
                     {
                         self.bottom_right.push((x, y));
                     }
                 }
             }
-            let near = |x: usize, y: usize, flags| {
+            let near = |x: usize, y: usize, left| {
                 (y.saturating_sub(3)..=(y + 3).min(h - 1)).any(|yy| {
-                    (x.saturating_sub(3)..=(x + 3).min(w - 1))
-                        .any(|xx| has(mask[yy * w + xx], flags))
+                    (x.saturating_sub(3)..=(x + 3).min(w - 1)).any(|xx| corner(xx, yy, left, !left))
                 })
             };
             let mut best = None;
@@ -759,8 +743,8 @@ impl WindowFinder {
                     let x = |n| (n * step) as f64 / frame.width as f64;
                     let y = |n| (n * step) as f64 / frame.height as f64;
                     let rect = Rect(x(x0), y(y0), x(x1), y(y1));
-                    if near(x1, y0, LEFT | DOWN)
-                        && near(x0, y1, RIGHT | UP)
+                    if near(x1, y0, true)
+                        && near(x0, y1, false)
                         && accepts(rect, dx as f64 / dy as f64)
                     {
                         best = Some(rect);

@@ -232,7 +232,7 @@ fn worker() {
         }
         let headless_job = !runtime().needs_frame();
         let period = if headless_job {
-            4
+            12
         } else if active == Phase::Reeling {
             8
         } else {
@@ -539,9 +539,17 @@ fn pressed(key: u16) -> bool {
     unsafe { GetAsyncKeyState(i32::from(key)) < 0 }
 }
 
+fn chat_key(key: u16, scan: u16) -> bool {
+    matches!(key, 0xbf | 0x6f) || scan & 0xff == 0x35
+}
+
 fn key_input(key: u16, release: bool) -> bool {
     let scan = unsafe { MapVirtualKeyW(u32::from(key), MAPVK_VK_TO_VSC) } as u16;
     if scan == 0 {
+        return false;
+    }
+    if !release && chat_key(key, scan) {
+        runtime().push_log("채팅을 여는 슬래시 키 입력을 차단했습니다.".into());
         return false;
     }
     let extended = matches!(key, 0x21..=0x28 | 0x2d | 0x2e | 0x5b | 0x5c);
@@ -590,7 +598,11 @@ fn unicode_input(unit: u16, release: bool) -> bool {
 
 /// Replace the already-focused search/amount field; never append to its old text.
 fn replace_text(hwnd: HWND, text: &str, submit: bool, generation: i32) -> bool {
-    if text.encode_utf16().count() > 8192 || text.contains('\0') || !keep_input(hwnd, generation) {
+    if text.trim_start().starts_with('/')
+        || text.encode_utf16().count() > 8192
+        || text.contains('\0')
+        || !keep_input(hwnd, generation)
+    {
         return false;
     }
     if !hold_keys(hwnd, &[0x11, 0x41], 30, generation)
@@ -625,6 +637,8 @@ fn replace_text(hwnd: HWND, text: &str, submit: bool, generation: i32) -> bool {
 }
 
 fn hold_keys(hwnd: HWND, keys: &[u16], ms: u32, generation: i32) -> bool {
+    // A held key needs a single down/up pair. Extra key-downs also
+    // retrigger menu actions and type characters into a focused text box.
     let mut down = 0;
     for &key in keys {
         if !keep_input(hwnd, generation) || !key_input(key, false) {
@@ -639,18 +653,6 @@ fn hold_keys(hwnd: HWND, keys: &[u16], ms: u32, generation: i32) -> bool {
             thread::sleep(
                 Duration::from_millis(33).min(end.saturating_duration_since(Instant::now())),
             );
-            if Instant::now() >= end || !keep_input(hwnd, generation) {
-                break;
-            }
-            for &key in keys {
-                if !key_input(key, false) {
-                    ok = false;
-                    break;
-                }
-            }
-            if !ok {
-                break;
-            }
         }
     }
     for &key in keys[..down].iter().rev() {
@@ -689,7 +691,6 @@ fn tilt(
     let mut ok = (ms == 0 || zoom) && (pixels == 0 || dragging);
     let start = Instant::now();
     let duration = Duration::from_millis(ms.into());
-    let mut next_key = start + Duration::from_millis(33);
     let mut moved = 0;
     while ok && (start.elapsed() < duration || dragging) && keep_input(hwnd, generation) {
         if dragging {
@@ -701,10 +702,6 @@ fn tilt(
                 ok &= mouse(MOUSEEVENTF_RIGHTUP, 0);
                 dragging = false;
             }
-        }
-        if zoom && Instant::now() >= next_key && start.elapsed() < duration {
-            ok &= key_input(0x4f, false);
-            next_key = Instant::now() + Duration::from_millis(33);
         }
         thread::sleep(Duration::from_millis(10));
     }
@@ -932,6 +929,23 @@ impl Drop for Surface {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chat_guard_keeps_movement_zoom_and_reset_keys() {
+        for (vk, sc) in [(0xbf, 0x35), (0x6f, 0xe035), (0x41, 0x35)] {
+            assert!(chat_key(vk, sc));
+        }
+        for (vk, sc) in [
+            (0x57, 0x11),
+            (0x41, 0x1e),
+            (0x4f, 0x18),
+            (0x1b, 1),
+            (0x52, 0x13),
+            (0x0d, 0x1c),
+        ] {
+            assert!(!chat_key(vk, sc));
+        }
+    }
 
     #[test]
     fn player_process_identity_does_not_accept_studio_or_similar_names() {

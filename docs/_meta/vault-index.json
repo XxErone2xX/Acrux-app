@@ -88,7 +88,9 @@
         "docs/verification/biome-sessions.md",
         "docs/verification/device-input.md",
         "docs/verification/alpha-109-feedback.md",
-        "docs/verification/route-arrival.md"
+        "docs/verification/route-arrival.md",
+        "docs/verification/alpha-110-feedback.md",
+        "docs/verification/runtime-cost.md"
       ],
       "tags": [
         "dev",
@@ -100,7 +102,7 @@
       ],
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "88e02d64fc34ed4f3d4f0d4a6d18a0a5524176541dd3c9985238ac2f2e0282bc",
+      "sha256": "77474af49e66f33f8fbc93bab67acbd87505b255fbe038cdd5abe240c79f3f5d",
       "outbound": [
         "D-001",
         "D-004",
@@ -108,6 +110,7 @@
         "domains",
         "feedback-alpha-107",
         "feedback-alpha-109",
+        "feedback-alpha-110",
         "feedback-alpha-2026-12-19",
         "spec-home",
         "tasks",
@@ -115,7 +118,8 @@
         "verify-alpha-107",
         "verify-biome-sessions",
         "verify-device-input",
-        "verify-route-arrival"
+        "verify-route-arrival",
+        "verify-runtime-cost"
       ],
       "inbound": [
         "alpha-guide",
@@ -124,9 +128,11 @@
         "domains",
         "feedback-alpha-107",
         "feedback-alpha-109",
+        "feedback-alpha-110",
         "feedback-alpha-2026-12-19",
         "tasks",
-        "verify-route-arrival"
+        "verify-route-arrival",
+        "verify-runtime-cost"
       ]
     },
     {
@@ -251,7 +257,7 @@
       ],
       "path": "docs/decisions/spawn-tiles.md",
       "title": "D-004 스폰에서 시작하는 타일 이동",
-      "sha256": "5c1d58d3dd4108f813b3bac608ec6315edd5767e881e9bbc577bdbc4bb6896d3",
+      "sha256": "a79757ac9e843235dbf20f211c44c965dc8ef92412953661c160d97c4bbf830a",
       "outbound": [
         "feedback-alpha-109",
         "spec-acceptance",
@@ -259,20 +265,23 @@
         "spec-fishing",
         "tasks",
         "verify-device-input",
-        "verify-route-arrival"
+        "verify-route-arrival",
+        "verify-runtime-cost"
       ],
       "inbound": [
         "alpha-guide",
         "current-now",
         "feedback-alpha-107",
         "feedback-alpha-109",
+        "feedback-alpha-110",
         "feedback-alpha-2026-12-19",
         "spec-acceptance",
         "spec-app",
         "spec-fishing",
         "verify-alpha-107",
         "verify-device-input",
-        "verify-route-arrival"
+        "verify-route-arrival",
+        "verify-runtime-cost"
       ]
     },
     {
@@ -422,7 +431,7 @@
       ],
       "path": "docs/next.md",
       "title": "Acrux 알파 (Tauri)",
-      "sha256": "7880c1ab5cdb37407286fee2e4030c935eb6c47512dd715a041804c97969d968",
+      "sha256": "2333068454a38af59eb47c324e857f378d583f8a9a4012f5a85e2d3e9ae2327b",
       "outbound": [
         "D-004",
         "current-now"
@@ -569,7 +578,7 @@
       ],
       "path": "docs/spec/app.md",
       "title": "앱과 공통 동작",
-      "sha256": "3849176c2c906627d3658f6f50cf8f8890a155110a44bdad040b8fe403b3b3ae",
+      "sha256": "b4813eabcd2a6fab06ad58e300cff48534f9c5a7832a9520b0bdbf3936c5add4",
       "outbound": [
         "D-003",
         "D-004",
@@ -636,7 +645,7 @@
       ],
       "path": "docs/spec/connections.md",
       "title": "바이옴·Discord·서버 복귀",
-      "sha256": "aff30802ae1f5b521f071cc38f2ac609defc788b93854a63c61e70b1b9ac28b9",
+      "sha256": "126dffeb0500f8f6d3bfe9b7b0a099975619c458c0e01ba3c80a0a394524b9ba",
       "outbound": [
         "spec-acceptance",
         "spec-automation",
@@ -669,7 +678,7 @@
       ],
       "path": "docs/spec/fishing.md",
       "title": "낚시·이동·판매",
-      "sha256": "6e5b809e9b1d310e3151f48ecce6595a5e69a22c595c4ce97c8c6c9b9f86d29a",
+      "sha256": "5a5ff720c698824392a0bfed0b6ed7a63186cedf8d6bb3d1f1bc62c68354526b",
       "outbound": [
         "D-004",
         "spec-acceptance",
@@ -699,23 +708,27 @@
         "feedback-alpha-107",
         "verify-biome-sessions",
         "verify-device-input",
-        "feedback-alpha-109"
+        "feedback-alpha-109",
+        "feedback-alpha-110",
+        "verify-runtime-cost"
       ],
       "path": "docs/tasks/README.md",
       "title": "후속 검증 작업",
-      "sha256": "63bc0245dea947391af0a587f674079b4df224a52aea6bf40b15f04d7bd3eea3",
+      "sha256": "48f3f22f20e8ed223674dfdc8d769fa9951b22d9e3d2b70d9ebe7dbbd7be4f19",
       "outbound": [
         "alpha-guide",
         "current-now",
         "feedback-alpha-107",
         "feedback-alpha-109",
+        "feedback-alpha-110",
         "feedback-alpha-2026-12-19",
         "spec-acceptance",
         "verify-alpha-104",
         "verify-alpha-107",
         "verify-biome-sessions",
         "verify-device-input",
-        "verify-route-arrival"
+        "verify-route-arrival",
+        "verify-runtime-cost"
       ],
       "inbound": [
         "D-001",
@@ -725,6 +738,7 @@
         "docsdb",
         "feedback-alpha-107",
         "feedback-alpha-109",
+        "feedback-alpha-110",
         "feedback-alpha-2026-12-19",
         "meta-schema",
         "spec-acceptance",
@@ -732,7 +746,8 @@
         "verify-alpha-107",
         "verify-biome-sessions",
         "verify-device-input",
-        "verify-route-arrival"
+        "verify-route-arrival",
+        "verify-runtime-cost"
       ]
     },
     {
@@ -893,8 +908,56 @@
       "inbound": [
         "D-004",
         "current-now",
+        "feedback-alpha-110",
         "tasks",
         "verify-route-arrival"
+      ]
+    },
+    {
+      "id": "feedback-alpha-110",
+      "type": "history",
+      "status": "historical",
+      "authority": "historical",
+      "summary": "알파 110 공지 이후의 Windows 입력과 낚시, Android 경로 기록, macOS 권한 제보를 분류하고 촬영 영상과 합성 화면으로 일부 판정을 재현했다.",
+      "owners": [
+        "src-tauri/src/navigation.rs",
+        "src-tauri/src/trail.rs",
+        "src-tauri/src/tiles.rs",
+        "src-tauri/src/vision.rs",
+        "src-tauri/src/fishing.rs",
+        "src-tauri/src/desktop_ui.rs",
+        "src-tauri/src/lib.rs",
+        "src-tauri/src/windows.rs",
+        "src-tauri/src/server_check.rs",
+        "frontend/desktop.ts",
+        "src-tauri/gen/android/app/src/main/java/com/acrux/next/RouteDriver.kt"
+      ],
+      "tags": [
+        "alpha",
+        "feedback",
+        "verification"
+      ],
+      "related": [
+        "tasks",
+        "current-now",
+        "D-004",
+        "feedback-alpha-109",
+        "verify-route-arrival"
+      ],
+      "path": "docs/verification/alpha-110-feedback.md",
+      "title": "알파 #110 공지 이후 피드백",
+      "sha256": "e41dc7a615719524bdeec93426c109ba56400dcbf6c70bff4cb91cede1b3dadb",
+      "outbound": [
+        "D-004",
+        "current-now",
+        "feedback-alpha-109",
+        "tasks",
+        "verify-route-arrival"
+      ],
+      "inbound": [
+        "current-now",
+        "tasks",
+        "verify-runtime-cost"
       ]
     },
     {
@@ -1062,6 +1125,58 @@
         "current-now",
         "feedback-alpha-109",
         "tasks"
+      ],
+      "inbound": [
+        "D-004",
+        "current-now",
+        "feedback-alpha-110",
+        "tasks",
+        "verify-runtime-cost"
+      ]
+    },
+    {
+      "id": "verify-runtime-cost",
+      "type": "history",
+      "status": "historical",
+      "authority": "historical",
+      "summary": "알파 110 이후의 화면 탐색, 지형 추적과 설정 처리 비용을 비교하고 입력과 복귀 동작을 검증했다.",
+      "owners": [
+        "src-tauri/src/lib.rs",
+        "src-tauri/src/navigation.rs",
+        "src-tauri/src/trail.rs",
+        "src-tauri/src/vision.rs",
+        "src-tauri/src/fishing.rs",
+        "src-tauri/src/windows.rs",
+        "src-tauri/src/macos.rs",
+        "src-tauri/native/macos.m",
+        "src-tauri/src/server_check.rs",
+        "src-tauri/src/android.rs",
+        "src-tauri/gen/android/app/src/main/java/com/acrux/next/CaptureService.kt",
+        "frontend/desktop.ts",
+        "frontend/desktop.test.cjs",
+        "src/web/app.js"
+      ],
+      "tags": [
+        "alpha",
+        "feedback",
+        "verification"
+      ],
+      "related": [
+        "current-now",
+        "tasks",
+        "D-004",
+        "feedback-alpha-110",
+        "verify-route-arrival"
+      ],
+      "path": "docs/verification/runtime-cost.md",
+      "title": "화면 처리 비용과 입력 검증",
+      "sha256": "aba1e823d40c29d19f34c76c0b9069f304c6b740909186a7cf7835cd988dd293",
+      "outbound": [
+        "D-004",
+        "current-now",
+        "feedback-alpha-110",
+        "tasks",
+        "verify-route-arrival"
       ],
       "inbound": [
         "D-004",

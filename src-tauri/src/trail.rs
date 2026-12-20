@@ -12,6 +12,8 @@ const RADIUS: i32 = 19;
 const PAUSE_AFTER: f64 = 0.7;
 const RECOVER_FOR: f64 = 12.;
 const SEARCH: i32 = 12;
+const SAMPLE_RADIUS: i32 = 36;
+const MIN_SAMPLES: usize = 10;
 // One camera-relative unit is 1/48 of the capture height. Keep the same
 // limit for registration and playback, including the first movement.
 const SPAWN_DRIFT: i32 = 4;
@@ -145,39 +147,55 @@ impl View {
     // Store sparse, distinctive terrain samples on both sides of edges.
     // Ignore the player's sprite, the HUD margins and the lower controls.
     fn landmark(&self, anchor: Offset) -> Option<Landmark> {
-        let mut samples = Vec::new();
-        for y in (-RADIUS..=RADIUS - 3).step_by(4) {
-            for x in (-RADIUS..=RADIUS).step_by(4) {
-                let mut best = None;
-                for dy in 0..4 {
-                    for dx in 0..4 {
-                        let (a, b) = (x + dx + anchor.0, y + dy + anchor.1);
-                        if a.abs().max(b.abs()) <= 3 || !self.interior((a, b)) {
-                            continue;
-                        }
-                        let Some(c) = self.sample((a, b)) else {
-                            continue;
-                        };
-                        let contrast = [(a - 1, b), (a + 1, b), (a, b - 1), (a, b + 1)]
-                            .into_iter()
-                            .filter_map(|p| self.sample(p))
-                            .map(|d| distance(d, c))
-                            .max()
-                            .unwrap_or(0);
-                        if contrast >= 40
-                            && best.as_ref().is_none_or(|(score, _)| contrast > *score)
-                        {
-                            best = Some((
-                                contrast,
-                                Sample((a - anchor.0) as i8, (b - anchor.1) as i8, c),
-                            ));
-                        }
+        let mut samples = Vec::with_capacity(100);
+        let mut dim = Vec::new();
+        // Keep the dense centre. On wide screens the two outer strips
+        // contain terrain that remains visible when the pads appear.
+        let blocks = (-RADIUS..=RADIUS - 3)
+            .step_by(4)
+            .flat_map(|y| (-RADIUS..=RADIUS).step_by(4).map(move |x| (x, y)));
+        let sides = (-RADIUS..=RADIUS - 3)
+            .step_by(4)
+            .flat_map(|y| [-31, 25, -27, 21].map(|x| (x, y)));
+        for (x, y) in blocks.chain(sides) {
+            let mut best = None;
+            for dy in 0..4 {
+                for dx in 0..4 {
+                    let (a, b) = (x + dx + anchor.0, y + dy + anchor.1);
+                    if a.abs().max(b.abs()) <= 3 || !self.interior((a, b)) {
+                        continue;
+                    }
+                    let Some(c) = self.sample((a, b)) else {
+                        continue;
+                    };
+                    let contrast = [(a - 1, b), (a + 1, b), (a, b - 1), (a, b + 1)]
+                        .into_iter()
+                        .filter_map(|p| self.sample(p))
+                        .map(|d| distance(d, c))
+                        .max()
+                        .unwrap_or(0);
+                    if contrast >= 20 && best.as_ref().is_none_or(|(score, _)| contrast > *score) {
+                        best = Some((
+                            contrast,
+                            Sample((a - anchor.0) as i8, (b - anchor.1) as i8, c),
+                        ));
                     }
                 }
-                if let Some((_, sample)) = best {
+            }
+            if let Some((contrast, sample)) = best {
+                if contrast >= 40 {
                     samples.push(sample);
+                    if samples.len() == 100 {
+                        break;
+                    }
+                } else if samples.len() < MIN_SAMPLES {
+                    dim.push(sample);
                 }
             }
+        }
+        // For dim scenes retain the same ground and unique translation checks.
+        if samples.len() < MIN_SAMPLES {
+            samples.extend(dim.into_iter().take(100 - samples.len()));
         }
         let mark = Landmark {
             samples,
@@ -370,38 +388,76 @@ impl Landmark {
         (-256..=256).contains(&self.anchor.0)
             && (-24..=24).contains(&self.anchor.1)
             && self.residual.iter().all(|d| d.abs() <= 0.5)
-            && (10..=100).contains(&self.samples.len())
-            && self
-                .samples
-                .iter()
-                .all(|s| i32::from(s.0).abs() <= 36 && i32::from(s.1).abs() <= 36)
+            && (MIN_SAMPLES..=100).contains(&self.samples.len())
+            && self.samples.iter().all(|s| {
+                i32::from(s.0).abs() <= SAMPLE_RADIUS && i32::from(s.1).abs() <= SAMPLE_RADIUS
+            })
     }
 
     // Fit a translation of the recorded camera-relative landmark. If a
     // rotation, occlusion or repeated pattern makes the fit ambiguous, wait.
     fn locate(&self, view: &View, (cx, cy): Offset) -> Option<Offset> {
-        let mut candidates = Vec::new();
+        // A sample coordinate is shared by hundreds of candidates. Resolve
+        // rounding and the HUD margins once per axis, not per candidate pixel.
+        const R: i32 = SAMPLE_RADIUS + SEARCH;
+        let axis =
+            |center: i32, size: usize, horizontal: bool| -> [Option<usize>; (2 * R + 1) as usize] {
+                std::array::from_fn(|i| {
+                    let p = (size as f64 / 2. + (center + i as i32 - R) as f64 * view.unit).round()
+                        as i32;
+                    let p = usize::try_from(p).ok()?;
+                    (p * 10 >= size
+                        && if horizontal {
+                            p * 10 < size * 9
+                        } else {
+                            p * 6 < size * 5
+                        })
+                    .then_some(p / MINOR_PX)
+                })
+            };
+        let columns = axis(cx, view.grid.width, true);
+        let rows = axis(cy, view.grid.height, false);
+        let mut candidates = Vec::with_capacity(((SEARCH * 2 + 1).pow(2)) as usize);
         let mut deltas = Vec::with_capacity(self.samples.len());
         for y in cy - SEARCH..=cy + SEARCH {
             for x in cx - SEARCH..=cx + SEARCH {
                 deltas.clear();
                 let mut total = 0;
+                let mut masked = 0;
                 for &Sample(a, b, c) in &self.samples {
-                    let p = (a as i32 + x, b as i32 + y);
-                    if !view.interior(p) || p.0.abs().max(p.1.abs()) <= 3 {
+                    let (px, py) = (a as i32 + x, b as i32 + y);
+                    if px.abs().max(py.abs()) <= 3 {
                         continue;
                     }
-                    if let Some(current) = view.sample(p) {
-                        let delta: [i32; 3] =
-                            std::array::from_fn(|i| current[i] as i32 - c[i] as i32);
-                        total += delta.iter().sum::<i32>().clamp(-96, 96);
-                        deltas.push(delta);
+                    let (Some(col), Some(row)) = (
+                        columns[(px - cx + R) as usize],
+                        rows[(py - cy + R) as usize],
+                    ) else {
+                        continue;
+                    };
+                    let i = row * view.columns + col;
+                    if view.covered.get(i) == Some(&true) {
+                        masked += 1;
+                        continue;
                     }
+                    let current = view.cells[i];
+                    let delta: [i32; 3] = std::array::from_fn(|i| current[i] as i32 - c[i] as i32);
+                    total += delta.iter().sum::<i32>().clamp(-96, 96);
+                    deltas.push(delta);
                 }
-                let visible = deltas.len() as i32;
-                if visible * 2 < self.samples.len() as i32 {
+                // A pad can appear between registration and the first step.
+                // Discount only known UI occlusion. A partial match still needs
+                // independent evidence and must beat all competing positions.
+                let count = self.samples.len();
+                let visible = deltas.len();
+                if visible * 2 < count
+                    && (visible < MIN_SAMPLES
+                        || visible * 4 < count
+                        || visible * 2 < count - masked)
+                {
                     continue;
                 }
+                let visible = visible as i32;
                 // Compensate only a common change in light, never a separate
                 // offset per pixel or channel. Preserve colour and contrast.
                 let light = total / (3 * visible);
@@ -508,6 +564,12 @@ impl Recording {
     pub fn paused(&self, now: f64) -> bool {
         now - self.last_seen > PAUSE_AFTER
     }
+    pub fn observation(&self) -> (usize, f64) {
+        (
+            self.marks.last().map_or(0, |(_, mark)| mark.samples.len()),
+            self.last_seen,
+        )
+    }
     #[cfg(any(test, target_os = "android"))]
     pub fn resume_after_picker(&mut self, now: f64) {
         // The full-screen picker isn't a terrain observation. It cannot
@@ -584,12 +646,14 @@ impl Recording {
         if dist >= 2 {
             self.target = None;
         }
-        self.current = (2..5).contains(&dist).then(|| (now, mark.clone()));
+        self.current = None;
         if dist >= 5 {
             if self.marks.len() >= MAX_MARKS - 1 {
                 return Err("경로가 너무 깁니다. 가까운 목적지를 지정하세요.");
             }
             self.marks.push((now, mark));
+        } else if dist >= 2 {
+            self.current = Some((now, mark));
         }
         Ok(())
     }
@@ -927,6 +991,45 @@ pub(crate) mod tests {
         rec.sample(&blank, 26., &[]).unwrap();
         assert!(rec.sample(&blank, 38., &[]).unwrap_err().contains("12초"));
         assert!(rec.finish(38.).is_err());
+    }
+
+    #[test]
+    fn dim_ground_still_needs_distinct_terrain() {
+        let mut bytes = terrain(0);
+        for pixel in bytes.chunks_exact_mut(4) {
+            for channel in &mut pixel[..3] {
+                *channel /= 3;
+            }
+        }
+        let start = frame(&bytes);
+        let mut rec = Recording::begin(&start, 0., &[]).unwrap();
+        assert!(rec.agrees(&Recording::begin(&start, 0.1, &[]).unwrap()));
+        let flat = vec![44; bytes.len()];
+        assert!(Recording::begin(&frame(&flat), 0.2, &[]).is_none());
+        rec.sample(&frame(&flat), 1., &[]).unwrap();
+        assert!(rec.paused(1.));
+        assert!(rec.finish(1.).is_err());
+    }
+
+    #[test]
+    fn late_pad_preserves_a_unique_match_but_never_total_occlusion() {
+        let bytes = terrain(0);
+        let start = frame(&bytes);
+        let mut rec = Recording::begin(&start, 0., &[]).unwrap();
+        let controls = [Rect(0.12, 0.35, 0.46, 0.87), Rect(0.54, 0.35, 0.88, 0.87)];
+        let mut view = View::read(&start).unwrap();
+        view.mask(&controls);
+        let samples = &rec.marks[0].1.samples;
+        let visible = samples
+            .iter()
+            .filter(|s| view.sample((s.0.into(), s.1.into())).is_some())
+            .count();
+        assert!(visible >= MIN_SAMPLES && visible * 2 < samples.len());
+        rec.sample(&start, 1., &controls).unwrap();
+        assert!(rec.has_recent_view(1.));
+        rec.sample(&start, 2., &[Rect(0., 0., 1., 1.)]).unwrap();
+        assert!(rec.paused(2.));
+        assert!(rec.sample(&start, 14., &[Rect(0., 0., 1., 1.)]).is_err());
     }
 
     #[test]

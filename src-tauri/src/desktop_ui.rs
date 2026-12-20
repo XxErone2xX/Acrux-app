@@ -34,9 +34,7 @@ pub fn shortcuts(toggle: bool, stop: bool) -> bool {
     drop(state);
     if action == crate::Action::Stop {
         runtime().stop("단축키로 중지됨");
-    } else if let Err(error) =
-        crate::desktop_navigation().and_then(|_| crate::control(action, Some(generation)))
-    {
+    } else if let Err(error) = crate::control(action, Some(generation)) {
         runtime().push_log(format!("F3 시작 실패 · {error}"));
     }
     true

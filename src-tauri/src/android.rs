@@ -231,6 +231,11 @@ extern "system" fn Java_com_acrux_next_Native_active(_: JNIEnv, _: JClass) -> jb
 }
 
 #[no_mangle]
+extern "system" fn Java_com_acrux_next_Native_frameIntervalMs(_: JNIEnv, _: JClass) -> jint {
+    runtime().phase().capture_interval_ms() as jint
+}
+
+#[no_mangle]
 extern "system" fn Java_com_acrux_next_Native_inputCurrent(
     _: JNIEnv,
     _: JClass,

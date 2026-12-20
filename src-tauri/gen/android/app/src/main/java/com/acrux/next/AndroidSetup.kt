@@ -315,6 +315,7 @@ object Native {
     @JvmStatic external fun capture(ready: Boolean)
     @JvmStatic external fun accessibility(ready: Boolean)
     @JvmStatic external fun active(): Boolean
+    @JvmStatic external fun frameIntervalMs(): Int
     @JvmStatic external fun inputCurrent(generation: Int): Boolean
     @JvmStatic external fun overlayPhase(): Int
     @JvmStatic external fun calibrated(): Boolean

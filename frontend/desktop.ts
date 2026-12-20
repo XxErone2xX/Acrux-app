@@ -98,7 +98,6 @@ function showUpdate(build: string) {
 function applyStatus(s: Status) {
   if (s.updateAvailable) showUpdate(s.updateAvailable);
   config.macro_on = s.macroRunning === true;
-  if (!pendingConfigSaves) desiredMacro = config.macro_on;
   routeVersion = s.routesVersion ?? routeVersion;
   const positions = s.positions;
   if (positions) Object.assign(config.mfish, {
@@ -131,17 +130,12 @@ async function loadNativeConfig() {
 let configSaves = Promise.resolve();
 let macroRevision = 0;
 let desiredMacro = false;
-let pendingConfigSaves = 0;
 async function syncMacro(revision: number) {
   const current = await status();
   if (revision !== macroRevision || !desiredMacro) return;
   if (current.phase === "calibrating") throw new Error("자동 보정을 마친 뒤 시작하세요.");
   if (!current.macroRunning) {
-    await configureDesktop();
-    if (revision !== macroRevision || !desiredMacro) return;
-    const ready = await status();
-    if (revision !== macroRevision || !desiredMacro) return;
-    const started = await macroAction("start", {}, ready.generation);
+    const started = await macroAction("start", {}, current.generation);
     if (revision !== macroRevision || !desiredMacro) applyStatus(await macroAction("stop"));
     else applyStatus(started);
   } else {
@@ -161,25 +155,26 @@ async function moveTask(task: string) {
 
 async function setConfig(patch: Bag, editPlaces?: number) {
   if (!patch || typeof patch !== "object" || Array.isArray(patch)) return { ...saved(), error: "저장할 설정을 확인하세요." };
-  if ("macro_on" in patch) desiredMacro = patch.macro_on === true;
-  const revision = ++macroRevision;
+  if ("macro_on" in patch) {
+    desiredMacro = patch.macro_on === true;
+    ++macroRevision;
+  }
+  const revision = macroRevision;
   if (patch.macro_on === false) {
     config.macro_on = false;
     await invoke("desktop_cancel_pick");
     applyStatus(await macroAction("stop"));
     persist();
   }
-  pendingConfigSaves++;
   const save = configSaves.then(async () => {
     await loadNativeConfig();
     const next = normalize({ ...structuredClone(config), ...structuredClone(patch),
       move: { ...config.move, ...(patch.move as Partial<Movement> | undefined) } });
-    const current = await status();
-    if (current.phase !== "idle" || current.macroRunning) await macroAction("stop");
-    // Native validation, profile persistence and engine tuning form one transaction.
+    // Saving an edit must not interrupt a route, restart fishing from spawn
+    // or undo an F7 stop. Only a deliberate start may send a start command.
     const native = await invoke<Config>("save_macro_settings", { config: next, editPlaces });
     Object.assign(config, normalize(native));
-    if (revision === macroRevision && desiredMacro) {
+    if (patch.macro_on === true && revision === macroRevision && desiredMacro) {
       await syncMacro(revision);
     }
     applyStatus(await status());
@@ -189,12 +184,12 @@ async function setConfig(patch: Bag, editPlaces?: number) {
   configSaves = save.then(() => undefined, () => undefined);
   try { return await save; }
   catch (error) {
-    if (revision === macroRevision) { desiredMacro = false; config.macro_on = false; }
+    if (patch.macro_on === true && revision === macroRevision) { desiredMacro = false; config.macro_on = false; }
     persist();
     const message = error instanceof Error ? error.message : String(error);
     reportError(message);
     return { ...saved(), error: message };
-  } finally { pendingConfigSaves--; }
+  }
 }
 
 const calibrations = new Map<string, FeatureName>();
@@ -495,6 +490,7 @@ async function readPlaces() {
   return r;
 }
 const openedAt = Date.now() / 1000;
+let lastShortcutError = 0;
 function statusLabel(s: Status) {
   if (s.settingsError) return ["error", s.settingsError];
   return s.macroRunning || s.phase !== "idle" ? ["flux", s.message || "실행 중"] : stopped;
@@ -543,6 +539,12 @@ async function request(name: string, payload: Bag) {
     }
     case "poll": {
       const s = await status(Math.max(0, Math.trunc(Number(payload.since) || 0)));
+      for (const line of s.logs ?? []) {
+        if (line.seq > lastShortcutError && line.time >= openedAt && line.msg.startsWith("F3 시작 실패")) {
+          lastShortcutError = line.seq;
+          reportError(line.msg);
+        }
+      }
       const [biome, online] = await Promise.allSettled([biomeStatus(), invoke<{ online: number | null }>("online_status")]);
       updateConnection(s);
       applyStatus(s);
@@ -575,10 +577,9 @@ async function request(name: string, payload: Bag) {
     case "discord_logout": return unlinkDiscord();
     case "ret_test": {
       await configSaves;
-      const result = await invoke<{ ok: boolean; why: string }>("desktop_return_private");
+      const result = await invoke<{ ok: boolean; why: string; manual?: boolean }>("desktop_return_private");
       const errors: Record<string, string> = {
         no_link: "복귀에 사용할 Roblox 비공개 서버 링크를 입력하세요.",
-        play_pos: "복귀 테스트 전에 Play와 Click to skip 위치를 지정하세요.",
         busy: "실행 중인 작업이 끝난 뒤 다시 시도하세요.",
         returning: "이미 비공개 서버로 복귀 중입니다.",
       };

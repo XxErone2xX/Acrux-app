@@ -113,7 +113,7 @@ void acrux_key(int32_t pid,uint16_t key,bool down){
     if (down && (!CGPreflightPostEventAccess() || ![NSRunningApplication runningApplicationWithProcessIdentifier:pid].active)) return;
     CGEventRef e=CGEventCreateKeyboardEvent(NULL,key,down); if(e){CGEventPostToPid(pid,e);CFRelease(e);}
 }
-bool acrux_mouse(int32_t pid,int kind,double x,double y){
+bool acrux_mouse(int32_t pid,int kind,double x,double y,int32_t deltaY){
     @autoreleasepool {
         const CGEventType types[]={kCGEventLeftMouseDown,kCGEventLeftMouseUp,kCGEventRightMouseDown,kCGEventRightMouseUp,kCGEventRightMouseDragged,kCGEventMouseMoved};
         if (kind < 0 || kind >= 6) return false;
@@ -128,6 +128,7 @@ bool acrux_mouse(int32_t pid,int kind,double x,double y){
             (kind >= 2 && kind <= 4) ? kCGMouseButtonRight : kCGMouseButtonLeft);
         if (!e) return false;
         if (kind < 4) CGEventSetIntegerValueField(e,kCGMouseEventClickState,1);
+        if (kind == 4) CGEventSetIntegerValueField(e,kCGMouseEventDeltaY,deltaY);
         CGEventPostToPid(pid,e);
         CFRelease(e);
         return true;
