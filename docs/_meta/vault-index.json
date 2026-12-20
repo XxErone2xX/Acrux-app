@@ -102,7 +102,7 @@
       ],
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "77474af49e66f33f8fbc93bab67acbd87505b255fbe038cdd5abe240c79f3f5d",
+      "sha256": "79e82c06ededaa582ac16ee641791e5d720a3516d9d2969b508604f295d0118b",
       "outbound": [
         "D-001",
         "D-004",
@@ -1170,7 +1170,7 @@
       ],
       "path": "docs/verification/runtime-cost.md",
       "title": "화면 처리 비용과 입력 검증",
-      "sha256": "aba1e823d40c29d19f34c76c0b9069f304c6b740909186a7cf7835cd988dd293",
+      "sha256": "6dfd930fe248e1320fb891f49892e9c9210f286fe8ebff4b388e3560d9193cff",
       "outbound": [
         "D-004",
         "current-now",
