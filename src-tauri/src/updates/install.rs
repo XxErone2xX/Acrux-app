@@ -295,7 +295,10 @@ pub(crate) fn forward() -> bool {
     if std::env::current_exe().and_then(fs::canonicalize).ok() == exe.canonicalize().ok() {
         return false;
     }
-    Command::new(exe).spawn().is_ok()
+    Command::new(exe)
+        .arg(crate::background::Command::current().switch())
+        .spawn()
+        .is_ok()
 }
 
 fn unpack(dir: &Path) -> Result<()> {
@@ -461,9 +464,11 @@ fn check(app: &AppHandle, local: &Installed) -> Result<bool> {
     fs::rename(dir, &dest).map_err(|_| STORAGE)?;
     let gate = File::create_new(dest.join("handoff")).map_err(|_| STORAGE)?;
     gate.lock().map_err(|_| STORAGE)?;
-    Command::new(dest.join(EXECUTABLE))
-        .spawn()
-        .map_err(|_| "새 버전을 실행하지 못했습니다.")?;
+    let mut next = Command::new(dest.join(EXECUTABLE));
+    if crate::background::resident() {
+        next.arg(crate::background::Command::Background.switch());
+    }
+    next.spawn().map_err(|_| "새 버전을 실행하지 못했습니다.")?;
     let _ = HANDOFF.set(gate);
     app.exit(0);
     Ok(true)

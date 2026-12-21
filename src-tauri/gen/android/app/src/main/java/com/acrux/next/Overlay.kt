@@ -72,7 +72,10 @@ class Overlay(private val service: TapService) {
 
     fun update(gameVisible: Boolean, appVisible: Boolean, reset: Boolean) {
         inGame = gameVisible
-        if (!inGame) dismissUpdate()
+        if (!inGame) {
+            dismissUpdate()
+            debug.update(null)
+        }
         val visible = prefs.getBoolean("visible", true) && (gameVisible || appVisible && !prefs.getBoolean("hideOnApp", true))
         if (!visible || lang != prefs.getString("lang", "ko")) remove()
         if (!visible) return
@@ -89,15 +92,19 @@ class Overlay(private val service: TapService) {
     }
 
     fun refresh() {
+        if (!inGame && panel == null) return
         if (inGame && AlphaUpdates.pings.pending && updatePopup == null) showUpdate()
         debug.update(if (inGame) Native.debugGeometry(prefs.getBoolean("debug", false)) else null)
         val phase = Native.overlayPhase()
         updateGuide(phase)
         status?.setTextIfChanged(t(if (Native.captureReady()) Native.message().let { if (it == "대기 중") "대기" else it } else "화면 캡처 꺼짐 · 앱에서 시작"))
         biome?.apply {
-            val state = JSONObject(Native.biomeStatus())
-            val enabled = state.getJSONObject("settings").optBoolean("enabled")
-            setTextColor(if (!enabled) MUTED else if (state.optBoolean("watching")) GREEN else YELLOW)
+            val color = when (Native.biomeIndicator()) {
+                Native.BIOME_OFF -> MUTED
+                Native.BIOME_WATCHING -> GREEN
+                else -> YELLOW
+            }
+            if (currentTextColor != color) setTextColor(color)
         }
         if (phase == 3 && recording == null && inGame) showRecorder()
         if (phase in 2..3 && picker == null && inGame) panel?.let(service.routes::updateAreas)
@@ -284,6 +291,7 @@ class Overlay(private val service: TapService) {
     private fun operation(operation: Int) {
         if (operation != 0 && !readyToRun()) return
         Native.control(operation)?.let { Toast.makeText(service, t(it), Toast.LENGTH_SHORT).show() }
+        CaptureService.refresh()
         refresh()
     }
 
@@ -446,6 +454,7 @@ class Overlay(private val service: TapService) {
     private fun task(name: String) {
         if (!readyToRun()) return
         val error = Native.task(name)
+        CaptureService.refresh()
         feedback(error)
         if (error == null) closeMenu()
         refresh()

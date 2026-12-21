@@ -369,7 +369,7 @@ fn reply(need: &str, lines: usize, progress: impl Fn(&str)) -> Value {
             response["action"] = json!(if running {
                 app.message()
             } else {
-                "꺼짐".to_owned()
+                "꺼짐".into()
             });
             response["biome"] = json!(crate::biome::status().current);
             response["started"] = json!(app.macro_since.filter(|_| running).map(|at| {

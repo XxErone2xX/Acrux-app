@@ -1,6 +1,8 @@
 mod activities;
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(desktop)]
+mod background;
 mod biome;
 mod coordinator;
 mod desktop_ui;
@@ -40,6 +42,7 @@ use fishing::{Calibration, CalibrationPositions, Fishing, Phase, Stats, Tuning};
 use navigation::{Job, Motion, Navigation, Options, Place, Task, Tick};
 use serde::{Deserialize, Serialize};
 use std::{
+    borrow::Cow,
     collections::VecDeque,
     fs,
     path::PathBuf,
@@ -48,6 +51,8 @@ use std::{
 };
 use tauri::Manager;
 
+static SESSION_STARTED: LazyLock<f64> =
+    LazyLock::new(|| chrono::Utc::now().timestamp_millis() as f64 / 1000.);
 static STARTED: LazyLock<Instant> = LazyLock::new(Instant::now);
 static RUNTIME: LazyLock<Mutex<Runtime>> = LazyLock::new(|| Mutex::new(Runtime::default()));
 
@@ -179,9 +184,6 @@ enum GameInput {
 struct BackgroundOcr {
     request: coordinator::Observation,
     generation: i32,
-    width: usize,
-    height: usize,
-    pixels: Vec<u8>,
     words: Result<Vec<ocr::Word>, String>,
 }
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
@@ -197,40 +199,35 @@ fn desktop_frame(frame: &vision::Frame<'_>) -> Option<GameInput> {
         state
             .coordinator
             .observation()
+            .filter(|request| state.background_ocr != Some(request.token))
             .map(|request| (request, state.generation))
     };
     if let Some((request, generation)) = request {
-        if request.background {
+        if request.background() {
             use std::sync::atomic::Ordering;
             if !OCR_BUSY.swap(true, Ordering::AcqRel) {
-                let mut pixels = Vec::with_capacity(frame.width * frame.height * 3);
-                for y in 0..frame.height {
-                    for x in 0..frame.width {
-                        pixels.extend_from_slice(&frame.pixel(x, y));
+                if !request.needs_ocr(frame) {
+                    OCR_BUSY.store(false, Ordering::Release);
+                    let mut state = runtime();
+                    if state.generation != generation {
+                        return None;
                     }
+                    // No notice on this frame. Keep serving the fishing loop.
+                    return state
+                        .complete_observation(request, None, Ok(Vec::new()))
+                        .or_else(|| state.frame(frame));
                 }
+                let crop =
+                    ocr::BackgroundCrop::capture(frame, request.region, request.scale, request.pad);
                 runtime().background_ocr = Some(request.token);
-                let (width, height) = (frame.width, frame.height);
                 if let Err(error) = std::thread::Builder::new()
                     .name("acrux-feature-ocr".into())
                     .spawn(move || {
-                        let words = vision::Frame::new(&pixels, width, height, width * 3, 3, false)
-                            .ok_or_else(|| "OCR 화면을 읽지 못했습니다.".into())
-                            .and_then(|frame| {
-                                ocr::read_with_options(
-                                    &frame,
-                                    request.region,
-                                    request.scale,
-                                    request.pad,
-                                )
-                            });
+                        let words = crop.and_then(ocr::BackgroundCrop::read);
                         *OCR_INBOX.lock().unwrap_or_else(|e| e.into_inner()) =
                             Some(BackgroundOcr {
                                 request,
                                 generation,
-                                width,
-                                height,
-                                pixels,
                                 words,
                             });
                         OCR_BUSY.store(false, Ordering::Release);
@@ -239,22 +236,19 @@ fn desktop_frame(frame: &vision::Frame<'_>) -> Option<GameInput> {
                     OCR_BUSY.store(false, Ordering::Release);
                     let mut state = runtime();
                     state.background_ocr = None;
-                    let config = state.macro_config();
-                    let step = state.coordinator.observed(
-                        request.token,
-                        &config,
-                        now(),
-                        frame,
+                    if state.generation != generation {
+                        return None;
+                    }
+                    return state.complete_observation(
+                        request,
+                        None,
                         Err(format!("OCR 작업을 시작하지 못했습니다: {error}")),
                     );
-                    let input = step.and_then(|step| state.macro_step(step));
-                    state.macro_updates();
-                    return input;
                 }
             }
             return runtime().frame(frame);
         }
-        let words = if request.ocr {
+        let words = if request.needs_ocr(frame) {
             ocr::read_with_options(frame, request.region, request.scale, request.pad)
         } else {
             Ok(Vec::new())
@@ -263,13 +257,7 @@ fn desktop_frame(frame: &vision::Frame<'_>) -> Option<GameInput> {
         if state.generation != generation {
             return None;
         }
-        let config = state.macro_config();
-        let step = state
-            .coordinator
-            .observed(request.token, &config, now(), frame, words);
-        let input = step.and_then(|step| state.macro_step(step));
-        state.macro_updates();
-        input
+        state.complete_observation(request, Some(frame), words)
     } else {
         let (region, generation) = {
             let mut state = runtime();
@@ -316,18 +304,23 @@ impl Runtime {
         if self.generation != result.generation {
             return None;
         }
-        let frame = vision::Frame::new(
-            &result.pixels,
-            result.width,
-            result.height,
-            result.width * 3,
-            3,
-            false,
-        )?;
-        let config = self.macro_config();
-        let step =
-            self.coordinator
-                .observed(result.request.token, &config, now(), &frame, result.words);
+        self.complete_observation(result.request, None, result.words)
+    }
+
+    fn complete_observation(
+        &mut self,
+        request: coordinator::Observation,
+        frame: Option<&vision::Frame<'_>>,
+        words: Result<Vec<ocr::Word>, String>,
+    ) -> Option<GameInput> {
+        // Active schedules have already merged the defaults. A manual
+        // merchant check can also run before any schedule has started.
+        let manual =
+            (request.background() && !self.coordinator.running).then(|| self.macro_config());
+        let config = manual.as_ref().unwrap_or(&self.macro_settings);
+        let step = self
+            .coordinator
+            .observed(request.token, config, now(), frame, words);
         let input = step.and_then(|step| self.macro_step(step));
         self.macro_updates();
         input
@@ -343,7 +336,7 @@ impl Runtime {
             generation: self.generation,
             routes_version: self.routes_version,
             log_seq: self.log_seq,
-            feature_stats: serde_json::json!({"session":self.coordinator.session_stats(), "all":self.macro_settings["stats"],"since":self.macro_settings["stats_since"]}),
+            feature_stats: serde_json::json!({"started":*SESSION_STARTED, "session":self.coordinator.session_stats(), "all":self.macro_settings["stats"],"since":self.macro_settings["stats_since"]}),
             recovery_left: self.crash_until.map(|until| (until - now()).max(0.)),
             logs: Vec::new(),
             recording: self
@@ -373,7 +366,7 @@ impl Runtime {
             reel_measurement: self.fishing.reel_learning.measurement(),
             positions: self.fishing.calibration.map(Calibration::positions),
             phase: self.phase(),
-            message: self.message(),
+            message: self.message().into_owned(),
             macro_running: self.coordinator.running,
             returning: now() < self.returning_until,
             #[cfg(desktop)]
@@ -711,8 +704,9 @@ impl Runtime {
         let at = now();
         if self.coordinator.running && at >= self.next_poll {
             self.next_poll = at + 0.1;
-            let config = self.macro_config();
-            self.coordinator.poll(&config, &biome::status(), at);
+            // Starts and committed edits install the merged settings once.
+            // A timer tick must never copy the routes or the UI log.
+            self.coordinator.poll(&self.macro_settings, at);
         }
         #[cfg(target_os = "android")]
         let fishing = self.mobile_fishing;
@@ -785,6 +779,22 @@ impl Runtime {
         None
     }
 
+    #[cfg(any(test, target_os = "android"))]
+    fn mobile_frame_interval(&self, at: f64) -> u64 {
+        // A standalone route observes at its own deadlines. Drain the Image
+        // in Kotlin, but don't map its planes or enter the frame pipeline early.
+        // Jobs driven by the coordinator still need their input/OCR ticks.
+        if !self.coordinator.active()
+            && self
+                .job
+                .as_ref()
+                .is_some_and(|job| job.needs_frame() && !job.frame_due(at))
+        {
+            return 0;
+        }
+        self.phase().capture_interval_ms()
+    }
+
     fn needs_frame(&self) -> bool {
         if now() < self.returning_until {
             return false;
@@ -793,7 +803,7 @@ impl Runtime {
             return job.frame_due(now());
         }
         if let Some(request) = self.coordinator.observation() {
-            if request.background && self.background_ocr == Some(request.token) {
+            if request.background() && self.background_ocr == Some(request.token) {
                 return self.fishing.phase.active() && !self.fishing.is_yielded();
             }
             return true;
@@ -889,6 +899,8 @@ impl Runtime {
                 self.macro_settings = old;
                 self.settings_error = Some(error.clone());
                 self.push_log(error);
+            } else {
+                self.settings_applied();
             }
         }
         if let Some(restart) = self.coordinator.take_release() {
@@ -1048,11 +1060,11 @@ impl Runtime {
         }
     }
 
-    fn message(&self) -> String {
+    fn message(&self) -> Cow<'static, str> {
         if now() < self.returning_until {
             #[cfg(desktop)]
             if let Some(play) = &self.return_play {
-                return play.status(self.returning_until - now());
+                return play.status(self.returning_until - now()).into();
             }
             return "비공개 서버로 복귀 중".into();
         }
@@ -1061,7 +1073,7 @@ impl Runtime {
         }
         self.coordinator
             .message()
-            .unwrap_or_else(|| self.fishing.message.into())
+            .map_or(Cow::Borrowed(self.fishing.message), Cow::Owned)
     }
 
     fn stop(&mut self, message: &'static str) {
@@ -1131,9 +1143,10 @@ impl Runtime {
 
     fn record(&mut self) {
         let message = self.message();
-        if self.logged.as_deref() == Some(message.as_str()) {
+        if self.logged.as_deref() == Some(message.as_ref()) {
             return;
         }
+        let message = message.into_owned();
         self.push_log(message.clone());
         self.logged = Some(message);
     }
@@ -1148,6 +1161,18 @@ impl Runtime {
             chrono::Utc::now().timestamp_millis() as f64 / 1000.,
             message,
         ));
+    }
+
+    fn settings_applied(&mut self) {
+        self.coordinator.update_items(&self.macro_settings);
+        self.next_poll = 0.;
+    }
+
+    fn start_schedule(&mut self, config: serde_json::Value) -> Result<(), String> {
+        self.coordinator.start(&config, now())?;
+        self.macro_settings = config;
+        self.next_poll = 0.;
+        Ok(())
     }
 
     fn control(&mut self, action: Action) -> Result<(), String> {
@@ -1182,9 +1207,8 @@ impl Runtime {
                     );
                 }
             }
-            self.coordinator.start(&config, now())?;
+            self.start_schedule(config)?;
             self.navigation = navigation;
-            self.next_poll = 0.;
             self.fishing.reset_failures();
             self.macro_since = Some(now());
             self.fish_retry_at = 0.;
@@ -1192,7 +1216,7 @@ impl Runtime {
             self.empty_sales = 0;
             // Fishing already resets at the start of its route.
             if !fishing {
-                self.coordinator.startup_reset(&config, now());
+                self.coordinator.startup_reset(&self.macro_settings, now());
             }
             return Ok(());
         }
@@ -1235,7 +1259,7 @@ impl Runtime {
         self.mobile_fishing = true;
         let cfg = self.macro_config();
         if cfg["mitem"]["enabled"] == true {
-            let _ = self.coordinator.start(&cfg, now());
+            let _ = self.start_schedule(cfg);
         }
     }
 
@@ -1828,7 +1852,7 @@ fn save_macro_settings(
         state.navigation = nav;
     }
     state.macro_settings = config;
-    state.next_poll = 0.;
+    state.settings_applied();
     state.fishing.tuning = tuning;
     #[cfg(desktop)]
     if state.coordinator.running {
@@ -2311,16 +2335,32 @@ pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android::plugin());
-    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
-        if let Some(window) = app.get_webview_window("main") {
-            let _ = window.unminimize();
-            let _ = window.show();
-            let _ = window.set_focus();
+    let context = tauri::generate_context!();
+    #[cfg(desktop)]
+    let command = background::Command::current();
+    #[cfg(desktop)]
+    let context = {
+        let mut context = context;
+        if command != background::Command::Show {
+            context.config_mut().app.windows[0].create = false;
         }
+        context
+    };
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _| {
+        let command = background::Command::parse(args.get(1..).unwrap_or_default());
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || background::dispatch(&handle, command));
     }));
-    builder
-        .setup(|app| {
+    let app = builder
+        .setup(move |app| {
+            #[cfg(desktop)]
+            if !command.starts_session() {
+                // A control-only invocation without an existing instance.
+                app.handle().exit(0);
+                return Ok(());
+            }
+            LazyLock::force(&SESSION_STARTED);
             let dir = app.path().app_config_dir()?;
             fs::create_dir_all(&dir)?;
             runtime().load(dir.join("main-port-profile.json"));
@@ -2331,7 +2371,10 @@ pub fn run() {
                 }
             }
             #[cfg(desktop)]
-            updates::start(app.handle().clone());
+            {
+                background::init(app.handle(), command);
+                updates::start(app.handle().clone());
+            }
             #[cfg(target_os = "android")]
             android::remember_app(app.handle().clone());
             #[cfg(mobile)]
@@ -2339,6 +2382,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            #[cfg(desktop)]
+            background::desktop_window,
             desktop_update_status,
             status,
             biome_status,
@@ -2396,8 +2441,12 @@ pub fn run() {
             desktop_pick,
             desktop_cancel_pick
         ])
-        .run(tauri::generate_context!())
+        .build(context)
         .expect("could not launch Acrux");
+    #[cfg(desktop)]
+    app.run(background::event);
+    #[cfg(mobile)]
+    app.run(|_, _| {});
 }
 
 #[cfg(all(test, desktop))]
@@ -2489,6 +2538,38 @@ fn frame_cost() {
     let mut rec = trail::Recording::begin(&frame, 0., &[]).unwrap();
     measure("record 1024x768", 160, || {
         rec.sample(black_box(&frame), 1., &[]).unwrap();
+        assert!(rec.has_recent_view(1.));
+    });
+    let controls = [
+        vision::Rect(0.83, 0.055, 1., 0.35),
+        vision::Rect(0.22, 0.5, 0.41, 0.81),
+        vision::Rect(0.61, 0.5, 0.75, 0.8),
+    ];
+    let bytes = trail::tests::terrain_at(2560, 1600, 0);
+    let shaded = bytes
+        .iter()
+        .map(|p| p.saturating_sub(5))
+        .collect::<Vec<_>>();
+    let tablet = |pixels| vision::Frame::new(pixels, 2560, 1600, 2560 * 4, 4, false).unwrap();
+    let frame = tablet(&bytes);
+    let shadow = tablet(&shaded);
+    let mut rec = trail::Recording::register(&frame, 0., &controls).unwrap();
+    measure("register 2560x1600", 40, || {
+        black_box(trail::Recording::register(&frame, 0., &controls).unwrap());
+    });
+    measure("record 2560x1600", 140, || {
+        rec.sample(black_box(&frame), 1., &controls).unwrap();
+        assert!(rec.has_recent_view(1.));
+    });
+    let mut alternate = false;
+    measure("record light change 2560x1600", 140, || {
+        alternate = !alternate;
+        rec.sample(
+            black_box(if alternate { &shadow } else { &frame }),
+            1.,
+            &controls,
+        )
+        .unwrap();
         assert!(rec.has_recent_view(1.));
     });
     let mut finder = vision::WindowFinder::default();

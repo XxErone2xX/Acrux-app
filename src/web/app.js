@@ -598,6 +598,19 @@ async function flushSave() {
   return sendSave();
 }
 
+// The desktop host can release this WebView while the native session runs.
+if (window.acruxDesktopApi) window.acruxFlushSettings = async () => {
+  do {
+    if (await flushSave() === false) {
+      // A rejected form has already been restored. Let a later close proceed
+      // once the user has seen the error. Transport failures keep their retry.
+      if (!saveTimer) saving = Promise.resolve();
+      return false;
+    }
+  } while (saveTimer);
+  return true;
+};
+
 // ---------------------------------------------------------------- 로그
 function fmtTime(t) {
   const d = new Date(t * 1000), p = n => String(n).padStart(2, '0');

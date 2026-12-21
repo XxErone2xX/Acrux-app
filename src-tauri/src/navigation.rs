@@ -3,7 +3,7 @@ use crate::vision::{Frame, Point, Rect};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 
-use crate::trail::{Decision, Follower, Recording, Spawn, TileRoute};
+use crate::trail::{Decision, Follower, Recording, Spawn, TerrainIssue, TileRoute};
 
 const ARRIVAL_TIMEOUT: &str = "도착 확인 시간이 지났습니다. 게임에서 멈춘 뒤 F6을 다시 누르세요.";
 const RESET: [&str; 3] = ["menu_btn", "reset_btn", "reset_confirm"];
@@ -589,6 +589,7 @@ pub struct Job {
     signup: Option<f64>,
     tracking_paused: bool,
     spawn_mismatch: bool,
+    registration_issue: Option<TerrainIssue>,
     candidate: Option<Recording>,
     reference: Option<Spawn>,
     picking: bool,
@@ -619,6 +620,7 @@ impl Job {
             signup: None,
             tracking_paused: false,
             spawn_mismatch: false,
+            registration_issue: None,
             candidate: None,
             reference: None,
             picking: false,
@@ -641,18 +643,23 @@ impl Job {
         if self.picking {
             return "스폰에서 보이는 바닥을 선택하세요.";
         }
-        if self
+        if let Some(rec) = self
             .recording
             .as_ref()
-            .is_some_and(|rec| rec.paused(crate::now()))
+            .filter(|rec| rec.paused(crate::now()))
         {
-            return "지형을 다시 찾는 중 · 이동을 멈추고 탑뷰 방향과 줌을 맞추세요.";
+            return rec.pause_message();
         }
         if self.desktop_recording() {
             return "스폰 타일 기록 · 보이는 바닥을 클릭하거나 직접 걸어간 뒤 F6을 누르세요.";
         }
         match self.steps.front() {
-            Some(Step::Register) => return "스폰 지형 확인 중 · 탑뷰를 유지하세요.",
+            Some(Step::Register) => {
+                return self.registration_issue.map_or(
+                    "스폰 지형 확인 중 · 탑뷰를 유지하세요.",
+                    TerrainIssue::message,
+                )
+            }
             Some(Step::Follow(f, _)) if f.progress().0 == 0 => return "스폰 타일 대조 중",
             Some(Step::Follow(..)) => return "지형을 확인하며 타일 이동 중",
             _ => {}
@@ -780,8 +787,13 @@ impl Job {
         self.sale_draft.take()
     }
 
+    fn recording_expired(&self, now: f64) -> bool {
+        self.recording_at.is_some_and(|start| now - start >= 300.)
+    }
+
     pub fn frame_due(&self, now: f64) -> bool {
-        self.needs_frame() && now >= self.ready_at && !self.picking
+        self.needs_frame()
+            && (self.recording_expired(now) || (now >= self.ready_at && !self.picking))
     }
 
     pub fn needs_frame(&self) -> bool {
@@ -861,7 +873,7 @@ impl Job {
             return Tick::Failed("화면 크기가 바뀌어 이동 · 판매를 중지했습니다.");
         }
         self.geometry = Some(geometry);
-        if self.recording_at.is_some_and(|start| now - start >= 300.) {
+        if self.recording_expired(now) {
             return Tick::Failed("길 기록 시간이 지나 중지했습니다.");
         }
         if now < self.ready_at {
@@ -876,6 +888,9 @@ impl Job {
         if let Some(rec) = self.recording.as_mut() {
             self.ready_at = now + 0.10;
             if let Err(e) = rec.sample(frame.unwrap(), now, &self.control_areas) {
+                if let Some(reason) = rec.issue {
+                    self.tile_log = Some(format!("지형 확인 실패 · {}", reason.message()));
+                }
                 return Tick::Failed(e);
             }
             if rec.paused(now) != self.tracking_paused {
@@ -886,10 +901,15 @@ impl Job {
                 } else {
                     "지형 추적 재개"
                 };
-                self.tile_log = Some(format!(
+                let mut message = format!(
                     "{event} · {}×{} · 기준 표본 {samples}개 · 가림 영역 {}개 · 마지막 일치 {:.2}초 전",
                     geometry.0, geometry.1, self.control_areas.len(), now - last
-                ));
+                );
+                if let Some(reason) = rec.issue {
+                    message.push_str(" · ");
+                    message.push_str(reason.message());
+                }
+                self.tile_log = Some(message);
             }
             return Tick::Wait;
         }
@@ -943,14 +963,25 @@ impl Job {
             Step::Register => {
                 let frame = frame.unwrap();
                 if now - *self.signup.get_or_insert(now) > 6. {
+                    self.tile_log = Some(format!(
+                        "스폰 등록 실패 · {}×{} · 가림 영역 {}개",
+                        geometry.0,
+                        geometry.1,
+                        self.control_areas.len()
+                    ));
                     return Tick::Failed(if self.spawn_mismatch {
                         "기존 경로와 스폰 지형이 다릅니다. 같은 위치와 탑뷰, 줌으로 다시 시도하세요."
+                    } else if let Some(reason) = self.registration_issue {
+                        reason.message()
                     } else {
                         "스폰 지형을 연속으로 확인하지 못했습니다. 화면을 가리지 말고 탑뷰에서 잠시 멈춰 주세요."
                     });
                 }
                 self.ready_at = now + 0.12;
-                let next = Recording::begin(frame, now, &self.control_areas).filter(|rec| {
+                let observed = Recording::register(frame, now, &self.control_areas);
+                self.registration_issue = observed.as_ref().err().copied();
+                self.spawn_mismatch = false;
+                let next = observed.ok().filter(|rec| {
                     self.spawn_mismatch = self.reference.as_ref().is_some_and(|r| !r.matches(rec));
                     !self.spawn_mismatch
                 });
@@ -1661,6 +1692,31 @@ mod tests {
         }
         assert!(job.desktop_recording());
         job
+    }
+
+    #[test]
+    fn failed_registration_explains_the_last_observation() {
+        let blank = vec![50; 1024 * 768 * 4];
+        let frame = crate::trail::tests::frame(&blank);
+        let mut job = Job::new(Task::RecordPlace, 0., false);
+        job.steps.push_back(Step::Register);
+        job.spawn_mismatch = true;
+        assert!(matches!(job.tick(0., &frame), Tick::Wait));
+        assert_eq!(job.message(), TerrainIssue::NoDetail.message());
+        assert!(
+            matches!(job.tick(6.2, &frame), Tick::Failed(reason) if reason == TerrainIssue::NoDetail.message())
+        );
+    }
+
+    #[test]
+    fn mobile_recording_waits_for_the_deadline_but_not_past_expiry() {
+        let mut state = crate::Runtime::default();
+        state.job = Some(recording_at_spawn());
+        assert_eq!(state.mobile_frame_interval(0.25), 0);
+        assert_eq!(state.mobile_frame_interval(0.33), 30);
+        state.job.as_mut().unwrap().picking_goal(true, 0.34);
+        assert_eq!(state.mobile_frame_interval(2.), 0);
+        assert_eq!(state.mobile_frame_interval(301.), 30);
     }
 
     #[test]

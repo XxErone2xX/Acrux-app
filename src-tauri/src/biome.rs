@@ -205,6 +205,35 @@ pub fn platform_log(message: String) {
 pub fn settings() -> Settings {
     lock().settings.clone()
 }
+
+#[cfg(target_os = "android")]
+pub(crate) fn indicator() -> i32 {
+    let state = lock();
+    if state.settings.enabled {
+        1 + i32::from(state.watching)
+    } else {
+        0
+    }
+}
+
+// The scheduler needs one event, not the UI's full log, settings or history.
+pub(crate) struct Observation {
+    pub latest: Option<(i64, String)>,
+    pub current: Option<String>,
+    pub watching: bool,
+    pub own: bool,
+}
+
+pub(crate) fn observation() -> Observation {
+    let state = lock();
+    Observation {
+        latest: state.history.back().cloned(),
+        current: state.current.clone(),
+        watching: state.watching,
+        own: state.watching && state.owner == "ok",
+    }
+}
+
 pub fn status() -> Status {
     let state = lock();
     let left = state.safe_left();

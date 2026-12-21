@@ -1590,22 +1590,29 @@ pub(crate) fn crafted_name(text: &str) -> Option<String> {
 
 /// Main checks the blue Auto Crafted notification before reading its name;
 /// Auto Added notifications must never start a crafting trip.
-pub(crate) fn craft_notice(config: &Value, frame: &Frame<'_>, words: &[Word]) -> Option<String> {
-    let rect = region(&config["base"], "notice_region")?;
+// Require the same 0.6% blue coverage before copying the region or running OCR.
+pub(crate) fn craft_color(frame: &Frame<'_>, rect: Rect) -> bool {
     let (x0, y0) = frame.position(Point(rect.0, rect.1));
     let (x1, y1) = frame.position(Point(rect.2, rect.3));
+    let total = x1.saturating_sub(x0) * y1.saturating_sub(y0);
+    if total == 0 {
+        return false;
+    }
+    let needed = (total * 3).div_ceil(500);
     let mut blue = 0usize;
-    let mut total = 0usize;
     for y in y0..y1 {
         for x in x0..x1 {
             let [r, g, b] = frame.pixel(x, y).map(i16::from);
             blue += usize::from(b > 200 && b - r > 60 && g > 130);
-            total += 1;
+        }
+        if blue >= needed {
+            return true;
         }
     }
-    if total == 0 || blue as f64 / (total as f64) < 0.006 {
-        return None;
-    }
+    false
+}
+
+pub(crate) fn craft_notice(config: &Value, words: &[Word]) -> Option<String> {
     let text = words_text(words);
     if !norm(&text).contains("crofted") {
         return None;
@@ -1822,14 +1829,16 @@ mod pc_activity_tests {
             json!({"base":{"notice_region":[0.,0.,1.,1.]},"mcraft":{"potion":"Fortune Potion I"}});
         let blue = [80, 180, 240].repeat(100);
         let frame = Frame::new(&blue, 10, 10, 30, 3, false).unwrap();
-        assert!(craft_notice(&config, &frame, &[word("Auto Added", 0.5, 0.5)]).is_none());
+        let rect = region(&config["base"], "notice_region").unwrap();
+        assert!(craft_color(&frame, rect));
+        assert!(craft_notice(&config, &[word("Auto Added", 0.5, 0.5)]).is_none());
         assert_eq!(
-            craft_notice(&config, &frame, &[word("Auto Crafted", 0.5, 0.5)]),
+            craft_notice(&config, &[word("Auto Crafted", 0.5, 0.5)]),
             Some("Fortune Potion I".into())
         );
         let black = [0, 0, 0].repeat(100);
         let frame = Frame::new(&black, 10, 10, 30, 3, false).unwrap();
-        assert!(craft_notice(&config, &frame, &[word("Auto Crafted", 0.5, 0.5)]).is_none());
+        assert!(!craft_color(&frame, rect));
     }
 }
 fn craft_shop_layout(words: &[Word], size: (f64, f64)) -> Option<Value> {

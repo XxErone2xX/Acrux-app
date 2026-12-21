@@ -891,10 +891,30 @@ fn worker() {
     let mut recording_seen = false;
     let mut finish_held = false;
     let mut safe_held = false;
+    let mut last_scan = None;
+    let mut target = None;
     loop {
+        if let Some(done) = crate::background::quit_request() {
+            drop(input);
+            let _ = done.send(());
+            return;
+        }
         let began = Instant::now();
-        let target = desktop.game();
         let safe_down = desktop.pressed(0x4b);
+        let (phase, generation) = {
+            let state = runtime();
+            (state.phase(), state.generation)
+        };
+        // Avoid traversing the compositor and X11 tree on every idle tick.
+        // Never use the previous scan for input or a new shortcut.
+        if phase.active()
+            || !crate::background::resident()
+            || (safe_down && !safe_held)
+            || last_scan.is_none_or(|at: Instant| at.elapsed() >= Duration::from_millis(500))
+        {
+            target = desktop.game();
+            last_scan = Some(began);
+        }
         if safe_down && !safe_held && target.is_some_and(|target| desktop.foreground(target)) {
             crate::biome::skip_safe();
         }
@@ -907,10 +927,6 @@ fn worker() {
                 "Sober 창을 열어 주세요."
             });
         }
-        let (phase, generation) = {
-            let state = runtime();
-            (state.phase(), state.generation)
-        };
         if generation != previous_generation || !phase.active() {
             if let Some(input) = input.as_mut() {
                 input.release();

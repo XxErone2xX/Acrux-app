@@ -23,8 +23,242 @@ const MISSING: &str = "스폰에서 출발하는 타일 경로를 새로 지정�
 type Offset = (i32, i32);
 type Color = [u8; 3];
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TerrainIssue {
+    NoDetail,
+    Ground,
+    Covered,
+    Ambiguous,
+    Changed,
+}
+
+impl TerrainIssue {
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::NoDetail => "지형의 경계가 부족합니다. 주변 바닥과 길이 더 보이게 줌을 줄여 주세요.",
+            Self::Ground => "발밑을 확인할 수 없습니다. 캐릭터 주변이 보이게 해 주세요.",
+            Self::Covered => "조작 창이 지형을 가립니다. 창을 화면 가장자리로 옮겨 주세요.",
+            Self::Ambiguous => "비슷한 지형이 여러 곳에 보입니다. 이동을 멈추고 잠시 기다려 주세요.",
+            Self::Changed => "이전 지형과 일치하지 않습니다. 이동을 멈추고 화면 효과가 사라질 때까지 기다려 주세요.",
+        }
+    }
+}
+
 fn distance(a: Color, b: Color) -> u16 {
     (0..3).map(|i| a[i].abs_diff(b[i]) as u16).sum()
+}
+
+// Camera-space lookup used by both recording and playback. Each candidate
+// translation reads the same lattice. Project once including the one-cell
+// halo needed by the edge detector. The native grid still drives A* and taps.
+const EXTENT: i32 = SAMPLE_RADIUS + SEARCH;
+const SIDE: usize = (2 * EXTENT + 1) as usize;
+const MASKED: u8 = 1;
+const MARGIN: u8 = 2;
+const TERRAIN: u8 = 3;
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+struct Probe {
+    rgb: Color,
+    kind: u8,
+}
+
+#[derive(Default)]
+struct Projection {
+    probes: Vec<Probe>,
+}
+
+impl Projection {
+    fn from_view(view: &View, anchor: Offset) -> Self {
+        let mut result = Self::default();
+        result.project(view.grid, anchor, |x, y| {
+            let i = y * view.columns + x;
+            (view.covered.bits.get(i) != Some(&true)).then(|| view.cells[i])
+        });
+        result
+    }
+
+    fn project(
+        &mut self,
+        grid: Grid,
+        anchor: Offset,
+        mut read: impl FnMut(usize, usize) -> Option<Color>,
+    ) {
+        let unit = grid.height as f64 / 48.;
+        let axis = |a: i32, size: usize, vertical: bool| -> [Option<(usize, bool, bool)>; SIDE] {
+            std::array::from_fn(|i| {
+                let offset = a + i as i32 - EXTENT;
+                let pixel = (size as f64 / 2. + offset as f64 * unit).round() as i32;
+                if !(0..size as i32).contains(&pixel) {
+                    return None;
+                }
+                let p = pixel as usize;
+                let inside = p * 10 >= size
+                    && if vertical {
+                        p * 6 < size * 5
+                    } else {
+                        p * 10 < size * 9
+                    };
+                Some((p / MINOR_PX, inside, offset.abs() <= 3))
+            })
+        };
+        let cols = axis(anchor.0, grid.width, false);
+        let rows = axis(anchor.1, grid.height, true);
+        self.probes.clear();
+        self.probes.resize(SIDE * SIDE, Probe::default());
+        for (line, row) in self.probes.chunks_exact_mut(SIDE).zip(rows) {
+            let Some((y, inside_y, player_y)) = row else {
+                continue;
+            };
+            for (cell, col) in line.iter_mut().zip(&cols) {
+                let Some((x, inside_x, player_x)) = *col else {
+                    continue;
+                };
+                let inside = inside_x && inside_y && !(player_x && player_y);
+                if let Some(rgb) = read(x, y) {
+                    *cell = Probe {
+                        rgb,
+                        kind: if inside { TERRAIN } else { MARGIN },
+                    };
+                } else if inside {
+                    cell.kind = MASKED;
+                }
+            }
+        }
+    }
+
+    // Prefer a supported edge over a single bright particle or thin glyph.
+    // One sample per 4x4 block keeps both sides of wide screens represented.
+    fn features(&self) -> impl Iterator<Item = (u16, Sample)> + '_ {
+        let blocks = (-RADIUS..=RADIUS - 3)
+            .step_by(4)
+            .flat_map(|y| (-RADIUS..=RADIUS).step_by(4).map(move |x| (x, y)));
+        let sides = (-RADIUS..=RADIUS - 3)
+            .step_by(4)
+            .flat_map(|y| [-31, 25, -27, 21].map(|x| (x, y)));
+        blocks.chain(sides).filter_map(|(x, y)| {
+            let mut best = None;
+            for dy in 0..4 {
+                let row = (y + dy + EXTENT) as usize * SIDE;
+                for dx in 0..4 {
+                    let i = row + (x + dx + EXTENT) as usize;
+                    let p = self.probes[i];
+                    if p.kind != TERRAIN {
+                        continue;
+                    }
+                    let mut contrast = 0;
+                    let mut support = 0;
+                    for j in [i - 1, i + 1, i - SIDE, i + SIDE] {
+                        let n = self.probes[j];
+                        if n.kind >= MARGIN {
+                            let d = distance(n.rgb, p.rgb);
+                            contrast = contrast.max(d);
+                            support += u16::from(d < 45);
+                        }
+                    }
+                    // A sample right on a boundary can flip colour with a
+                    // one-pixel camera shift. Prefer the stable side when
+                    // three direct neighbours agree and the edge is strong.
+                    if support >= 3 {
+                        for j in [i - 2, i + 2, i - 2 * SIDE, i + 2 * SIDE] {
+                            let n = self.probes[j];
+                            if n.kind >= MARGIN {
+                                contrast = contrast.max(distance(n.rgb, p.rgb).saturating_sub(40));
+                            }
+                        }
+                    }
+                    if contrast < 20 {
+                        continue;
+                    }
+                    let rank = contrast.min(95) + 20 * support;
+                    if best.as_ref().is_none_or(|(score, _, _)| rank > *score) {
+                        best = Some((
+                            rank,
+                            contrast,
+                            Sample((x + dx) as i8, (y + dy) as i8, p.rgb),
+                        ));
+                    }
+                }
+            }
+            best.map(|(_, contrast, sample)| (contrast, sample))
+        })
+    }
+
+    fn landmark(&self, anchor: Offset) -> Option<Landmark> {
+        let mut samples = Vec::with_capacity(100);
+        let mut dim = Vec::new();
+        for (contrast, sample) in self.features() {
+            if contrast >= 40 {
+                samples.push(sample);
+                if samples.len() == 100 {
+                    break;
+                }
+            } else if samples.len() < MIN_SAMPLES {
+                dim.push(sample);
+            }
+        }
+        if samples.len() < MIN_SAMPLES {
+            samples.extend(dim.into_iter().take(100 - samples.len()));
+        }
+        let mark = Landmark {
+            samples,
+            jump: false,
+            anchor,
+            residual: [0.; 2],
+        };
+        mark.valid().then_some(mark)
+    }
+}
+
+fn tile_color(frame: &Frame<'_>, col: usize, row: usize) -> Color {
+    let x = col * MINOR_PX;
+    let y = row * MINOR_PX;
+    let mut colors = [(4, 4), (12, 4), (8, 8), (4, 12), (12, 12)].map(|(dx, dy)| {
+        frame.pixel(
+            (x + dx).min(frame.width - 1),
+            (y + dy).min(frame.height - 1),
+        )
+    });
+    if colors[0] == colors[1]
+        && colors[0] == colors[2]
+        && colors[0] == colors[3]
+        && colors[0] == colors[4]
+    {
+        return colors[0];
+    }
+    colors.sort_unstable_by_key(|c| c[0] as u16 + c[1] as u16 + c[2] as u16);
+    colors[2]
+}
+
+#[derive(Default)]
+struct Coverage {
+    bits: Vec<bool>,
+}
+impl Coverage {
+    fn set(&mut self, grid: Grid, areas: &[Rect]) {
+        self.bits.clear();
+        if areas.is_empty() {
+            return;
+        }
+        let columns = grid.width.div_ceil(MINOR_PX);
+        self.bits
+            .resize(columns * grid.height.div_ceil(MINOR_PX), false);
+        let span = |a: f64, b: f64, dimension: usize| {
+            let lo = (a.clamp(0., 1.) * dimension as f64).floor() as usize;
+            let hi = (b.clamp(0., 1.) * dimension as f64).ceil() as usize;
+            lo / MINOR_PX..hi.div_ceil(MINOR_PX)
+        };
+        for &Rect(x0, y0, x1, y1) in areas {
+            if !(x0 < x1 && y0 < y1) {
+                continue;
+            }
+            let xs = span(x0, x1, grid.width);
+            for y in span(y0, y1, grid.height) {
+                let row = y * columns;
+                self.bits[row + xs.start..row + xs.end].fill(true);
+            }
+        }
+    }
 }
 
 // Coordinates for matching landmarks use 1/48 of the viewport height. Terrain
@@ -33,7 +267,7 @@ struct View {
     grid: Grid,
     columns: usize,
     cells: Vec<Color>,
-    covered: Vec<bool>,
+    covered: Coverage,
     unit: f64,
 }
 
@@ -46,26 +280,14 @@ impl View {
         let grid = Grid { width, height };
         let columns = width.div_ceil(MINOR_PX);
         let mut cells = Vec::with_capacity(columns * height.div_ceil(MINOR_PX));
-        for y in (0..height).step_by(MINOR_PX) {
-            for x in (0..width).step_by(MINOR_PX) {
-                let mut samples = [[0; 3]; 5];
-                for (c, (dx, dy)) in
-                    samples
-                        .iter_mut()
-                        .zip([(4, 4), (12, 4), (8, 8), (4, 12), (12, 12)])
-                {
-                    *c = frame.pixel((x + dx).min(width - 1), (y + dy).min(height - 1));
-                }
-                // A single thin grid line or glyph should not define a cell.
-                samples.sort_unstable_by_key(|c| c[0] as u16 + c[1] as u16 + c[2] as u16);
-                cells.push(samples[2]);
-            }
+        for y in 0..height.div_ceil(MINOR_PX) {
+            cells.extend((0..columns).map(|x| tile_color(frame, x, y)));
         }
         Some(Self {
             grid,
             columns,
             cells,
-            covered: Vec::new(),
+            covered: Coverage::default(),
             unit: height as f64 / 48.,
         })
     }
@@ -73,25 +295,7 @@ impl View {
     // The projection can include our own controls. Ignore every intersected
     // minor tile, including partially covered cells at the viewport edges.
     fn mask(&mut self, areas: &[Rect]) {
-        if areas.is_empty() {
-            return;
-        }
-        self.covered.resize(self.cells.len(), false);
-        let span = |a: f64, b: f64, dimension: usize| {
-            let lo = (a.clamp(0., 1.) * dimension as f64).floor() as usize;
-            let hi = (b.clamp(0., 1.) * dimension as f64).ceil() as usize;
-            lo / MINOR_PX..hi.div_ceil(MINOR_PX)
-        };
-        for &Rect(x0, y0, x1, y1) in areas {
-            if !(x0 < x1 && y0 < y1) {
-                continue;
-            }
-            let xs = span(x0, x1, self.grid.width);
-            for y in span(y0, y1, self.grid.height) {
-                let row = y * self.columns;
-                self.covered[row + xs.start..row + xs.end].fill(true);
-            }
-        }
+        self.covered.set(self.grid, areas)
     }
 
     // Match terrain in camera-relative units. Keep the fractional part so the
@@ -129,7 +333,7 @@ impl View {
     }
     fn sample(&self, offset: Offset) -> Option<Color> {
         let i = self.index(offset)?;
-        if self.covered.get(i) == Some(&true) {
+        if self.covered.bits.get(i) == Some(&true) {
             return None;
         }
         Some(self.cells[i])
@@ -144,66 +348,9 @@ impl View {
         (xs.start + xs.len() / 2, ys.start + ys.len() / 2)
     }
 
-    // Store sparse, distinctive terrain samples on both sides of edges.
-    // Ignore the player's sprite, the HUD margins and the lower controls.
+    #[cfg(test)]
     fn landmark(&self, anchor: Offset) -> Option<Landmark> {
-        let mut samples = Vec::with_capacity(100);
-        let mut dim = Vec::new();
-        // Keep the dense centre. On wide screens the two outer strips
-        // contain terrain that remains visible when the pads appear.
-        let blocks = (-RADIUS..=RADIUS - 3)
-            .step_by(4)
-            .flat_map(|y| (-RADIUS..=RADIUS).step_by(4).map(move |x| (x, y)));
-        let sides = (-RADIUS..=RADIUS - 3)
-            .step_by(4)
-            .flat_map(|y| [-31, 25, -27, 21].map(|x| (x, y)));
-        for (x, y) in blocks.chain(sides) {
-            let mut best = None;
-            for dy in 0..4 {
-                for dx in 0..4 {
-                    let (a, b) = (x + dx + anchor.0, y + dy + anchor.1);
-                    if a.abs().max(b.abs()) <= 3 || !self.interior((a, b)) {
-                        continue;
-                    }
-                    let Some(c) = self.sample((a, b)) else {
-                        continue;
-                    };
-                    let contrast = [(a - 1, b), (a + 1, b), (a, b - 1), (a, b + 1)]
-                        .into_iter()
-                        .filter_map(|p| self.sample(p))
-                        .map(|d| distance(d, c))
-                        .max()
-                        .unwrap_or(0);
-                    if contrast >= 20 && best.as_ref().is_none_or(|(score, _)| contrast > *score) {
-                        best = Some((
-                            contrast,
-                            Sample((a - anchor.0) as i8, (b - anchor.1) as i8, c),
-                        ));
-                    }
-                }
-            }
-            if let Some((contrast, sample)) = best {
-                if contrast >= 40 {
-                    samples.push(sample);
-                    if samples.len() == 100 {
-                        break;
-                    }
-                } else if samples.len() < MIN_SAMPLES {
-                    dim.push(sample);
-                }
-            }
-        }
-        // For dim scenes retain the same ground and unique translation checks.
-        if samples.len() < MIN_SAMPLES {
-            samples.extend(dim.into_iter().take(100 - samples.len()));
-        }
-        let mark = Landmark {
-            samples,
-            jump: false,
-            anchor,
-            residual: [0.; 2],
-        };
-        mark.valid().then_some(mark)
+        Projection::from_view(self, anchor).landmark(anchor)
     }
     fn interior(&self, (x, y): Offset) -> bool {
         self.pixel((x, y)).is_some_and(|(px, py)| {
@@ -278,7 +425,7 @@ impl View {
                     && y >= 1
                     && (x + 1) < columns as i32
                     && (y + 1) < self.grid.height.div_ceil(MINOR_PX) as i32
-                    && self.covered.get(i) != Some(&true)
+                    && self.covered.bits.get(i) != Some(&true)
                     && !water
                     && (avatar || distance(ground, color) < 115));
             if !open[i] {
@@ -396,90 +543,116 @@ impl Landmark {
 
     // Fit a translation of the recorded camera-relative landmark. If a
     // rotation, occlusion or repeated pattern makes the fit ambiguous, wait.
-    fn locate(&self, view: &View, (cx, cy): Offset) -> Option<Offset> {
-        // A sample coordinate is shared by hundreds of candidates. Resolve
-        // rounding and the HUD margins once per axis, not per candidate pixel.
-        const R: i32 = SAMPLE_RADIUS + SEARCH;
-        let axis =
-            |center: i32, size: usize, horizontal: bool| -> [Option<usize>; (2 * R + 1) as usize] {
-                std::array::from_fn(|i| {
-                    let p = (size as f64 / 2. + (center + i as i32 - R) as f64 * view.unit).round()
-                        as i32;
-                    let p = usize::try_from(p).ok()?;
-                    (p * 10 >= size
-                        && if horizontal {
-                            p * 10 < size * 9
-                        } else {
-                            p * 6 < size * 5
-                        })
-                    .then_some(p / MINOR_PX)
-                })
-            };
-        let columns = axis(cx, view.grid.width, true);
-        let rows = axis(cy, view.grid.height, false);
-        let mut candidates = Vec::with_capacity(((SEARCH * 2 + 1).pow(2)) as usize);
-        let mut deltas = Vec::with_capacity(self.samples.len());
-        for y in cy - SEARCH..=cy + SEARCH {
-            for x in cx - SEARCH..=cx + SEARCH {
-                deltas.clear();
-                let mut total = 0;
-                let mut masked = 0;
-                for &Sample(a, b, c) in &self.samples {
-                    let (px, py) = (a as i32 + x, b as i32 + y);
-                    if px.abs().max(py.abs()) <= 3 {
-                        continue;
-                    }
-                    let (Some(col), Some(row)) = (
-                        columns[(px - cx + R) as usize],
-                        rows[(py - cy + R) as usize],
-                    ) else {
-                        continue;
-                    };
-                    let i = row * view.columns + col;
-                    if view.covered.get(i) == Some(&true) {
-                        masked += 1;
-                        continue;
-                    }
-                    let current = view.cells[i];
-                    let delta: [i32; 3] = std::array::from_fn(|i| current[i] as i32 - c[i] as i32);
-                    total += delta.iter().sum::<i32>().clamp(-96, 96);
-                    deltas.push(delta);
-                }
-                // A pad can appear between registration and the first step.
-                // Discount only known UI occlusion. A partial match still needs
-                // independent evidence and must beat all competing positions.
-                let count = self.samples.len();
-                let visible = deltas.len();
-                if visible * 2 < count
-                    && (visible < MIN_SAMPLES
-                        || visible * 4 < count
-                        || visible * 2 < count - masked)
-                {
-                    continue;
-                }
-                let visible = visible as i32;
-                // Compensate only a common change in light, never a separate
-                // offset per pixel or channel. Preserve colour and contrast.
-                let light = total / (3 * visible);
-                let error: i32 = deltas
-                    .iter()
-                    .map(|d| d.iter().map(|v| (v - light).abs()).sum::<i32>().min(140))
-                    .sum();
-                let score = error / visible
-                    + light.abs() / 3
-                    + (self.samples.len() as i32 - visible) * 12 / self.samples.len() as i32;
-                candidates.push((score, (x, y)));
-            }
+    fn locate(&self, view: &View, anchor: Offset) -> Option<Offset> {
+        self.match_grid(&Projection::from_view(view, anchor), anchor)
+            .ok()
+    }
+
+    fn match_grid(&self, grid: &Projection, (cx, cy): Offset) -> Result<Offset, TerrainIssue> {
+        // Reuse the same offsets across all translations. Route validation
+        // bounds both sample axes by SAMPLE_RADIUS and the count by 100.
+        const WIDTH: usize = (2 * SEARCH + 1) as usize;
+        let count = self.samples.len();
+        let mut points = [(0usize, [0; 3]); 100];
+        let points = &mut points[..count];
+        for (p, &Sample(x, y, rgb)) in points.iter_mut().zip(&self.samples) {
+            *p = (
+                ((SAMPLE_RADIUS + i32::from(y)) as usize) * SIDE
+                    + (SAMPLE_RADIUS + i32::from(x)) as usize,
+                rgb,
+            );
         }
-        let &(score, p) = candidates.iter().min()?;
-        if score > 51
-            || candidates.iter().any(|&(other, q)| {
-                other <= score + 5 && (p.0 - q.0).abs().max((p.1 - q.1).abs()) > 2
-            })
+        let mut scores = [u8::MAX; WIDTH * WIDTH];
+        let mut best = (u8::MAX, (0, 0));
+        // Score the predicted position first. For all other candidates a
+        // score above best + 5 cannot win or make the best ambiguous.
+        let middle = scores.len() / 2;
+        for k in std::iter::once(middle).chain((0..scores.len()).filter(|&i| i != middle)) {
+            let (x, y) = (k % WIDTH, k / WIDTH);
+            let limit = best.0.min(51) + 5;
+            let Some(score) = Self::score(points, &grid.probes[y * SIDE + x..], limit) else {
+                continue;
+            };
+            scores[k] = score;
+            let offset = (x as i32 - SEARCH, y as i32 - SEARCH);
+            best = best.min((score, offset));
+        }
+        let (score, (x, y)) = best;
+        if score > 51 {
+            let center = &grid.probes[SEARCH as usize * (SIDE + 1)..];
+            let masked = points
+                .iter()
+                .filter(|(i, _)| center[*i].kind == MASKED)
+                .count();
+            return Err(
+                if masked > 0 && (count - masked < MIN_SAMPLES || (count - masked) * 4 < count) {
+                    TerrainIssue::Covered
+                } else {
+                    TerrainIssue::Changed
+                },
+            );
+        }
+        if scores.iter().enumerate().any(|(i, &other)| {
+            other <= score + 5
+                && ((i % WIDTH) as i32 - SEARCH - x)
+                    .abs()
+                    .max(((i / WIDTH) as i32 - SEARCH - y).abs())
+                    > 2
+        }) {
+            return Err(TerrainIssue::Ambiguous);
+        }
+        Ok((x + cx, y + cy))
+    }
+
+    fn score(points: &[(usize, Color)], window: &[Probe], limit: u8) -> Option<u8> {
+        let count = points.len();
+        let mut deltas = [[0i32; 3]; 100];
+        let mut visible = 0;
+        let mut masked = 0;
+        let mut total = 0;
+        let mut lower = 0;
+        let mut prev = 0;
+        let ceiling = (i32::from(limit) + 1) * count as i32;
+        for &(i, c) in points {
+            let p = window[i];
+            if p.kind != TERRAIN {
+                masked += usize::from(p.kind == MASKED);
+                continue;
+            }
+            let d: [i32; 3] = std::array::from_fn(|i| i32::from(p.rgb[i]) - i32::from(c[i]));
+            let sum = d[0] + d[1] + d[2];
+            // A common lighting adjustment cancels in a pair. Even if one
+            // error saturates at 140, this is a lower bound on the pair.
+            if visible % 2 == 1 {
+                lower += (sum - prev).abs().min(140);
+                if lower >= ceiling {
+                    return None;
+                }
+            }
+            prev = sum;
+            total += sum.clamp(-96, 96);
+            deltas[visible] = d;
+            visible += 1;
+        }
+        if visible * 2 < count
+            && (visible < MIN_SAMPLES || visible * 4 < count || visible * 2 < count - masked)
         {
             return None;
         }
-        Some(p)
+        let light = total / (3 * visible as i32);
+        let penalty = light.abs() / 3 + ((count - visible) * 12 / count) as i32;
+        let budget = (i32::from(limit) - penalty + 1) * visible as i32;
+        if lower >= budget {
+            return None;
+        }
+        let mut error = 0;
+        for d in &deltas[..visible] {
+            error += ((d[0] - light).abs() + (d[1] - light).abs() + (d[2] - light).abs()).min(140);
+            if error >= budget {
+                return None;
+            }
+        }
+        Some((error / visible as i32 + penalty) as u8)
     }
 }
 
@@ -530,29 +703,50 @@ impl TileRoute {
 
 pub struct Recording {
     origin: View,
+    previous: Projection,
+    scratch: Projection,
+    coverage: Coverage,
     marks: Vec<(f64, Landmark)>,
     current: Option<(f64, Landmark)>,
     last_seen: f64,
     missing_since: Option<f64>,
+    pub issue: Option<TerrainIssue>,
     pub target: Option<Point>,
     pub jumps: Vec<f64>,
 }
 
 impl Recording {
+    #[cfg(test)]
     pub fn begin(frame: &Frame<'_>, now: f64, controls: &[Rect]) -> Option<Self> {
-        let mut view = View::read(frame)?;
+        Self::register(frame, now, controls).ok()
+    }
+
+    pub fn register(frame: &Frame<'_>, now: f64, controls: &[Rect]) -> Result<Self, TerrainIssue> {
+        let mut view = View::read(frame).ok_or(TerrainIssue::NoDetail)?;
         view.mask(controls);
-        let mark = view.landmark((0, 0))?;
-        view.ground()?;
-        if mark.locate(&view, (0, 0))? != (0, 0) {
-            return None;
+        let grid = Projection::from_view(&view, (0, 0));
+        let mark = grid.landmark((0, 0)).ok_or_else(|| {
+            let masked = grid.probes.iter().filter(|p| p.kind == MASKED).count();
+            if masked > grid.probes.iter().filter(|p| p.kind == TERRAIN).count() {
+                TerrainIssue::Covered
+            } else {
+                TerrainIssue::NoDetail
+            }
+        })?;
+        view.ground().ok_or(TerrainIssue::Ground)?;
+        if mark.match_grid(&grid, (0, 0))? != (0, 0) {
+            return Err(TerrainIssue::Ambiguous);
         }
-        Some(Self {
+        Ok(Self {
             origin: view,
+            previous: grid,
+            scratch: Projection::default(),
+            coverage: Coverage::default(),
             marks: vec![(now, mark)],
             current: None,
             last_seen: now,
             missing_since: None,
+            issue: None,
             target: None,
             jumps: vec![],
         })
@@ -563,6 +757,12 @@ impl Recording {
 
     pub fn paused(&self, now: f64) -> bool {
         now - self.last_seen > PAUSE_AFTER
+    }
+    pub fn pause_message(&self) -> &'static str {
+        self.issue.map_or(
+            "새 화면을 기다립니다. 게임 화면이 보이는지 확인해 주세요.",
+            TerrainIssue::message,
+        )
     }
     pub fn observation(&self) -> (usize, f64) {
         (
@@ -584,7 +784,7 @@ impl Recording {
     #[cfg(any(test, target_os = "android"))]
     pub fn select_spawn_tile(&mut self, p: Point) -> Result<(), &'static str> {
         if self.missing_since.is_some() {
-            return Err(LOST);
+            return Err(self.pause_message());
         }
         if !self.at_spawn() {
             return Err("이미 이동했습니다. 목적지까지 걸어간 뒤 [도착]을 누르세요.");
@@ -607,10 +807,11 @@ impl Recording {
         if self.origin.next(at, residual, &[], false).is_none() {
             return Err("화면 안에서 걸어서 닿을 수 있는 바닥 타일을 선택하세요.");
         }
-        let mut goal = self.origin.landmark(at).ok_or(LOST)?;
+        let grid = Projection::from_view(&self.origin, at);
+        let mut goal = grid.landmark(at).ok_or(TerrainIssue::NoDetail.message())?;
         goal.residual = residual;
-        if goal.locate(&self.origin, at) != Some(at) {
-            return Err(LOST);
+        if goal.match_grid(&grid, at).map_err(TerrainIssue::message)? != at {
+            return Err(TerrainIssue::Ambiguous.message());
         }
         Ok(goal)
     }
@@ -627,40 +828,75 @@ impl Recording {
         now: f64,
         controls: &[Rect],
     ) -> Result<(), &'static str> {
-        // Always try this frame first. A slow capture or a short obstruction
-        // must not reject the very frame that re-establishes the same track.
-        let observation = View::read(frame).and_then(|mut view| {
-            view.mask(controls);
-            let offset = self.marks.last()?.1.locate(&view, (0, 0))?;
-            Some((offset, view.landmark((0, 0))?))
+        // Sample only the native tiles used by the search lattice. A new
+        // frame must still be inspected even when the last frame matched.
+        let grid = frame.grid();
+        if grid.width != self.origin.grid.width || grid.height != self.origin.grid.height {
+            return Err("화면 크기가 바뀌어 이동 · 판매를 중지했습니다.");
+        }
+        self.coverage.set(grid, controls);
+        let covered = &self.coverage.bits;
+        let columns = self.origin.columns;
+        self.scratch.project(grid, (0, 0), |x, y| {
+            (covered.get(y * columns + x) != Some(&true)).then(|| tile_color(frame, x, y))
         });
-        let Some(((x, y), mark)) = observation else {
-            if now - *self.missing_since.get_or_insert(now) >= RECOVER_FOR {
-                return Err("12초 동안 지형을 찾지 못해 기록을 중단했습니다. 스폰에서 탑뷰와 줌을 다시 맞추세요.");
+        let observation = self.observe_current();
+        let (dist, mark) = match observation {
+            Ok(hit) => hit,
+            Err(reason) => {
+                self.issue = Some(reason);
+                if now - *self.missing_since.get_or_insert(now) >= RECOVER_FOR {
+                    return Err("12초 동안 지형을 찾지 못해 기록을 중단했습니다. 로그에서 마지막 원인을 확인해 주세요.");
+                }
+                return Ok(());
             }
-            return Ok(());
         };
+        self.issue = None;
         self.missing_since = None;
         self.last_seen = now;
-        let dist = x.abs().max(y.abs());
-        if dist >= 2 {
-            self.target = None;
-        }
         self.current = None;
+        let Some(mark) = mark else { return Ok(()) };
+        self.target = None;
         if dist >= 5 {
             if self.marks.len() >= MAX_MARKS - 1 {
                 return Err("경로가 너무 깁니다. 가까운 목적지를 지정하세요.");
             }
+            self.previous.probes.clear();
             self.marks.push((now, mark));
-        } else if dist >= 2 {
+        } else {
             self.current = Some((now, mark));
         }
         Ok(())
     }
 
+    fn observe_current(&mut self) -> Result<(i32, Option<Landmark>), TerrainIssue> {
+        if self.scratch.probes == self.previous.probes {
+            return Ok((0, None));
+        }
+        let reference = &self.marks.last().ok_or(TerrainIssue::NoDetail)?.1;
+        let (x, y) = reference.match_grid(&self.scratch, (0, 0))?;
+        let dist = x.abs().max(y.abs());
+        if dist < 2 {
+            // Keep the minimum detail check even on a near-zero translation.
+            // No new waypoint is needed, so stop after ten distinct blocks.
+            if self.scratch.features().nth(MIN_SAMPLES - 1).is_none() {
+                return Err(TerrainIssue::NoDetail);
+            }
+            // Reuse only an exact copy of a confirmed stationary projection.
+            // The reference itself never drifts with consecutive frames.
+            std::mem::swap(&mut self.scratch, &mut self.previous);
+            return Ok((dist, None));
+        }
+        let mark = self
+            .scratch
+            .landmark((0, 0))
+            .ok_or(TerrainIssue::NoDetail)?;
+        Ok((dist, Some(mark)))
+    }
+
     pub fn finish(&self, now: f64) -> Result<TileRoute, &'static str> {
         if !self.has_recent_view(now) {
-            return Err(LOST);
+            return Err(self.pause_message());
         }
         let mut marks = self.marks.clone();
         if let Some(p) = self.target.filter(|_| self.at_spawn()) {
@@ -832,10 +1068,13 @@ pub(crate) mod tests {
     const W: usize = 1024;
     const H: usize = 768;
     pub(crate) fn terrain(shift: usize) -> Vec<u8> {
+        terrain_at(W, H, shift)
+    }
+    pub(crate) fn terrain_at(width: usize, height: usize, shift: usize) -> Vec<u8> {
         // A moving viewport on a fixed non-periodic, two-toned surface.
-        let mut bytes = vec![0; W * H * 4];
-        for y in 0..H / MINOR_PX {
-            for x in 0..W / MINOR_PX {
+        let mut bytes = vec![0; width * height * 4];
+        for y in 0..height / MINOR_PX {
+            for x in 0..width / MINOR_PX {
                 let seed = ((x + shift + 137 * y) as u32).wrapping_mul(0x27d4eb2d);
                 let bit = (seed ^ (seed >> 15)).wrapping_mul(0x85ebca6b) >> 31;
                 let color = if bit == 0 {
@@ -844,7 +1083,7 @@ pub(crate) mod tests {
                     [76, 160, 84, 255]
                 };
                 for dy in 0..MINOR_PX {
-                    let start = ((y * MINOR_PX + dy) * W + x * MINOR_PX) * 4;
+                    let start = ((y * MINOR_PX + dy) * width + x * MINOR_PX) * 4;
                     for c in bytes[start..start + MINOR_PX * 4].chunks_exact_mut(4) {
                         c.copy_from_slice(&color);
                     }
@@ -860,6 +1099,82 @@ pub(crate) mod tests {
         let mut rec = Recording::begin(start, 0., &[]).unwrap();
         rec.target = Some(Point(0.5 + 96. / W as f64, 0.5));
         rec.finish(0.5).unwrap()
+    }
+
+    #[test]
+    fn early_exit_keeps_every_competitive_score() {
+        // The full score (limit 255) always fits, including light and masks.
+        let mut seed = 17u32;
+        let mut byte = || {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            (seed >> 24) as u8
+        };
+        for n in MIN_SAMPLES..=100 {
+            for noise in [0, 3, 17, 33, 255] {
+                let mut points = vec![];
+                let mut probes = vec![];
+                for i in 0..n {
+                    let rgb = [byte(), byte(), byte()];
+                    points.push((i, rgb));
+                    let kind = match byte() % 10 {
+                        0 | 1 => MASKED,
+                        2 => MARGIN,
+                        _ => TERRAIN,
+                    };
+                    let rgb = rgb.map(|c| c.saturating_add_signed((byte() & noise) as i8));
+                    probes.push(Probe { rgb, kind });
+                }
+                let exact = Landmark::score(&points, &probes, u8::MAX);
+                for limit in [5, 17, 51, 56] {
+                    assert_eq!(
+                        Landmark::score(&points, &probes, limit),
+                        exact.filter(|&s| s <= limit)
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn stationary_cache_respects_controls_and_new_waypoints() {
+        let bytes = terrain(0);
+        let start = frame(&bytes);
+        let cover = [Rect(0., 0., 1., 1.)];
+        let mut rec = Recording::register(&start, 0., &[]).unwrap();
+        rec.sample(&start, 0.1, &[]).unwrap();
+        rec.sample(&start, 1., &cover).unwrap();
+        assert_eq!(rec.issue, Some(TerrainIssue::Covered));
+        assert!(rec.paused(1.));
+        assert_eq!(rec.finish(1.).err(), Some(TerrainIssue::Covered.message()));
+        rec.sample(&start, 1.2, &[]).unwrap();
+        assert!(rec.issue.is_none() && rec.has_recent_view(1.2));
+        rec.sample(&frame(&terrain(6)), 1.4, &[]).unwrap();
+        rec.sample(&start, 1.6, &[]).unwrap();
+        assert_eq!(rec.finish(1.6).unwrap().marks.len(), 3);
+    }
+
+    #[test]
+    fn registration_distinguishes_hidden_flat_and_repeating_ground() {
+        let bytes = terrain(0);
+        let cover = [Rect(0., 0., 1., 1.)];
+        assert!(matches!(
+            Recording::register(&frame(&bytes), 0., &cover),
+            Err(TerrainIssue::Covered)
+        ));
+        let mut flat = vec![80; W * H * 4];
+        assert!(matches!(
+            Recording::register(&frame(&flat), 0., &[]),
+            Err(TerrainIssue::NoDetail)
+        ));
+        for row in flat.chunks_exact_mut(W * 4) {
+            for pair in row.chunks_exact_mut(2 * MINOR_PX * 4) {
+                pair[..MINOR_PX * 4].fill(120);
+            }
+        }
+        assert!(matches!(
+            Recording::register(&frame(&flat), 0., &[]),
+            Err(TerrainIssue::Ambiguous)
+        ));
     }
 
     #[test]

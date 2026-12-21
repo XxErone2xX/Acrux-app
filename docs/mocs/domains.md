@@ -19,8 +19,8 @@ related: [current-now]
 
 | 관련 기능 | 분야 | 정식 | 알파 |
 | --- | --- | --- | --- |
-| APP-01, APP-02, APP-03, APP-04 | 시작·입력·설정 | [app.py](../../src/app.py) · [core.py](../../src/core.py) | [lib.rs](../../src-tauri/src/lib.rs) · [coordinator.rs](../../src-tauri/src/coordinator.rs) · [desktop.ts](../../frontend/desktop.ts) · [main.ts](../../frontend/main.ts) |
-| APP-05 | Android 조작 창 | [CaptureService.java](../../android/app/src/main/java/com/acrux/mobile/CaptureService.java) | [Overlay.kt](../../src-tauri/gen/android/app/src/main/java/com/acrux/next/Overlay.kt) |
+| APP-01, APP-02, APP-03, APP-04 | 시작·입력·설정 | [app.py](../../src/app.py) · [core.py](../../src/core.py) | [lib.rs](../../src-tauri/src/lib.rs) · [background.rs](../../src-tauri/src/background.rs) · [coordinator.rs](../../src-tauri/src/coordinator.rs) · [desktop.ts](../../frontend/desktop.ts) · [main.ts](../../frontend/main.ts) |
+| APP-05 | Android 조작 창 | [CaptureService.java](../../android/app/src/main/java/com/acrux/mobile/CaptureService.java) | [Overlay.kt](../../src-tauri/gen/android/app/src/main/java/com/acrux/next/Overlay.kt) · [CaptureService.kt](../../src-tauri/gen/android/app/src/main/java/com/acrux/next/CaptureService.kt) · [CaptureMode.kt](../../src-tauri/gen/android/app/src/main/java/com/acrux/next/CaptureMode.kt) · [TapService.kt](../../src-tauri/gen/android/app/src/main/java/com/acrux/next/TapService.kt) |
 | APP-06 | 설치·업데이트 | [launcher.py](../../launcher/launcher.py) · [Updater.java](../../android/app/src/main/java/com/acrux/mobile/Updater.java) | [install.rs](../../src-tauri/src/updates/install.rs) · [updates.rs](../../src-tauri/src/updates.rs) · [AlphaUpdates.kt](../../src-tauri/gen/android/app/src/main/java/com/acrux/next/AlphaUpdates.kt) |
 | APP-07, APP-08 | 타일·입력 | [core.py](../../src/core.py) | [tiles.rs](../../src-tauri/src/tiles.rs) · [vision.rs](../../src-tauri/src/vision.rs) · [macro_step.rs](../../src-tauri/src/macro_step.rs) |
 | APP-09 | iOS 설계 | - | [apple.yml](../../.github/workflows/apple.yml) |

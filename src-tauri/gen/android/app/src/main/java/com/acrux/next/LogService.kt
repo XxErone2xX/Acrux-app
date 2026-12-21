@@ -9,7 +9,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.IBinder
 import android.provider.Settings
-import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Android-only log transport. Biome state and outgoing alerts are owned by Rust. */
@@ -20,7 +19,7 @@ class LogService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val enabled = JSONObject(Native.biomeStatus()).getJSONObject("settings").optBoolean("enabled")
+        val enabled = Native.biomeIndicator() != Native.BIOME_OFF
         val test = intent?.action == TEST
         if (!enabled && !test) { stopSelf(); return START_NOT_STICKY }
         if (worker?.isAlive == true && (!test || testing)) return START_NOT_STICKY
@@ -121,7 +120,7 @@ class LogService : Service() {
                 testing = false
                 Adb.notifyDone(this, "바이옴 로그 테스트 완료 — 앱에서 결과를 확인하세요.")
                 worker = null
-                if (JSONObject(Native.biomeStatus()).getJSONObject("settings").optBoolean("enabled")) refresh(this)
+                if (Native.biomeIndicator() != Native.BIOME_OFF) refresh(this)
                 else stopSelf()
             }
         }
@@ -157,7 +156,7 @@ class LogService : Service() {
         private val connecting = AtomicBoolean(false)
 
         @JvmStatic fun refresh(context: Context) {
-            val enabled = JSONObject(Native.biomeStatus()).getJSONObject("settings").optBoolean("enabled")
+            val enabled = Native.biomeIndicator() != Native.BIOME_OFF
             if (enabled) context.startForegroundService(Intent(context, LogService::class.java))
             else if (testUntil == 0L) context.stopService(Intent(context, LogService::class.java))
         }

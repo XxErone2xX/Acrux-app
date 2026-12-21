@@ -28,11 +28,17 @@ class TapService : AccessibilityService() {
         }
         val request = android.os.SystemClock.uptimeMillis() + 350
         if (!stickRequest.compareAndSet(0, request)) return "조이스틱 찾는 중"
+        CaptureService.refresh()
         main.postDelayed({
-            if (stickRequest.compareAndSet(request, 0)) showStickResult("게임 화면을 받지 못했습니다. 다시 시도하세요.")
+            if (stickRequest.compareAndSet(request, 0)) {
+                CaptureService.refresh()
+                showStickResult("게임 화면을 받지 못했습니다. 다시 시도하세요.")
+            }
         }, 12000)
         return null
     }
+
+    fun waitingForStick(): Boolean = stickRequest.get() > 0
 
     fun stickRequested(): Boolean {
         val request = stickRequest.get()
@@ -66,8 +72,9 @@ class TapService : AccessibilityService() {
         val width = image.width
         val height = image.height
         main.post {
-            if (!stickRequest.compareAndSet(-request, 0) || current !== this || !gameVisible
-                || !Native.captureReady() || Native.active()) return@post
+            if (!stickRequest.compareAndSet(-request, 0)) return@post
+            CaptureService.refresh()
+            if (current !== this || !gameVisible || !Native.captureReady() || Native.active()) return@post
             val size = screen()
             if (size[0] != width || size[1] != height) {
                 showStickResult("화면 크기가 바뀌었습니다. 다시 시도하세요.")
@@ -94,11 +101,22 @@ class TapService : AccessibilityService() {
     @Volatile private var generation = 0
     private val update = object : Runnable {
         override fun run() {
-            if (!Native.active()) { routes.stop(); Quiet.off(this@TapService) }
-            else if (!Quiet.granted(this@TapService)) { Native.control(0); Native.platformLog(Quiet.NEED, 'y') }
-            else Quiet.on(this@TapService)
+            // A detached display no longer supplies ticks for missing-target timeouts.
+            var active = Native.active()
+            if (active && !gameVisible) {
+                Native.noTarget()
+                active = Native.active()
+            }
+            if (active && !Quiet.granted(this@TapService)) {
+                Native.control(0)
+                Native.platformLog(Quiet.NEED, 'y')
+                active = false
+            }
+            if (active) Quiet.on(this@TapService)
+            else { routes.stop(); Quiet.off(this@TapService) }
+            CaptureService.refresh(active)
             overlay.refresh()
-            main.postDelayed(this, 500)
+            main.postDelayed(this, if (active || gameVisible || foregroundPackage == packageName) 500L else 1500L)
         }
     }
 
@@ -131,6 +149,7 @@ class TapService : AccessibilityService() {
         gameVisible = foreground == GAME_PACKAGE
         Native.gameVisible(gameVisible)
         if (!gameVisible) { stickRequest.set(0); Native.noTarget() }
+        CaptureService.refresh()
         overlay.update(gameVisible, foreground == packageName, reset)
         if (gameVisible && serverMenuUntil > android.os.SystemClock.elapsedRealtime()) {
             serverMenuUntil = 0L
@@ -383,6 +402,7 @@ class TapService : AccessibilityService() {
         main.removeCallbacksAndMessages(null)
         Native.gameVisible(false)
         Native.accessibility(false)
+        CaptureService.refresh()
         Quiet.off(this)
         gesturePending = false
         gameVisible = false

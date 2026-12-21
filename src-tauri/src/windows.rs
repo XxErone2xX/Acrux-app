@@ -52,16 +52,27 @@ pub fn notify_update(app: &tauri::AppHandle, text: &str) {
         },
         WindowsAndMessaging::{LoadIconW, IDI_INFORMATION},
     };
+    // The settings WebView may have been destroyed. Use the tray's native
+    // message window with a distinct ID for this short-lived notification.
     let Some(hwnd) = app
-        .get_webview_window("main")
-        .and_then(|window| window.hwnd().ok())
+        .tray_by_id(crate::background::TRAY)
+        .and_then(|tray| {
+            tray.with_inner_tray_icon(|t| t.window_handle() as usize)
+                .ok()
+        })
+        .or_else(|| {
+            app.get_webview_window("main")?
+                .hwnd()
+                .ok()
+                .map(|w| w.0 as usize)
+        })
     else {
         return;
     };
     let mut icon = NOTIFYICONDATAW {
         cbSize: size_of::<NOTIFYICONDATAW>() as u32,
-        hWnd: hwnd.0 as HWND,
-        uID: 1,
+        hWnd: hwnd as HWND,
+        uID: 0xAC12,
         uFlags: NIF_ICON,
         hIcon: unsafe { LoadIconW(null_mut(), IDI_INFORMATION) },
         dwInfoFlags: NIIF_INFO | NIIF_RESPECT_QUIET_TIME,
@@ -109,10 +120,18 @@ fn worker() {
     let mut safe_held = false;
     let mut surface = None;
     loop {
+        if let Some(done) = crate::background::quit_request() {
+            let _ = done.send(());
+            return;
+        }
         let tick = Instant::now();
         let active = runtime().phase();
-        let hwnd = unsafe { GetForegroundWindow() };
         let safe_down = pressed(0x4b);
+        let hwnd = if active.active() || (safe_down && !safe_held) {
+            unsafe { GetForegroundWindow() }
+        } else {
+            null_mut()
+        };
         if safe_down && !safe_held && !hwnd.is_null() {
             let mut pid = 0;
             unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };

@@ -28,6 +28,10 @@ class CaptureService : Service() {
     private var display: VirtualDisplay? = null
     private var reader: ImageReader? = null
     private var closing = false
+    private var width = 0
+    private var height = 0
+    private var mode = CaptureMode.READY
+    @Volatile private var requested = CaptureMode.READY
     private var previousFrame = 0L
 
     private val resizeListener = object : DisplayManager.DisplayListener {
@@ -36,7 +40,7 @@ class CaptureService : Service() {
         override fun onDisplayChanged(id: Int) {
             if (id != Display.DEFAULT_DISPLAY) return
             val metrics = metrics()
-            resize(metrics.widthPixels, metrics.heightPixels)
+            updateDisplay(metrics.widthPixels, metrics.heightPixels)
         }
     }
 
@@ -46,7 +50,7 @@ class CaptureService : Service() {
         }
 
         override fun onCapturedContentResize(width: Int, height: Int) {
-            resize(width, height)
+            updateDisplay(width, height)
         }
     }
 
@@ -55,6 +59,18 @@ class CaptureService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOP) {
             stopSelf()
+            return START_NOT_STICKY
+        }
+        if (intent?.action == STOP_MACRO) {
+            if (projection == null) {
+                stopSelf()
+            } else {
+                Native.control(0)
+                TapService.current?.routes?.stop()
+                Quiet.off(this)
+                refresh()
+                TapService.refresh()
+            }
             return START_NOT_STICKY
         }
         if (projection != null) return START_NOT_STICKY
@@ -72,16 +88,7 @@ class CaptureService : Service() {
         try {
             val nm = getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "Acrux 화면 캡처", NotificationManager.IMPORTANCE_LOW))
-            val stop = PendingIntent.getService(
-                this, 0, Intent(this, CaptureService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE,
-            )
-            val notification = Notification.Builder(this, CHANNEL)
-                .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle("Acrux")
-                .setContentText("Roblox 화면 캡처 중")
-                .addAction(Notification.Action.Builder(null, "캡처 종료", stop).build())
-                .setOngoing(true)
-                .build()
+            val notification = notification(CaptureMode.READY)
             if (Build.VERSION.SDK_INT >= 29) {
                 startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
             } else {
@@ -96,13 +103,16 @@ class CaptureService : Service() {
                 projection = active
                 active.registerCallback(projectionCallback, handler)
                 val metrics = metrics()
-                val output = output(metrics.widthPixels, metrics.heightPixels)
-                reader = output
+                width = metrics.widthPixels
+                height = metrics.heightPixels
+                // Reuse this one projection and display across idle periods and rotations.
                 display = checkNotNull(active.createVirtualDisplay(
-                    "Acrux", output.width, output.height, metrics.densityDpi,
-                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, output.surface, null, handler,
+                    "Acrux", width, height, metrics.densityDpi,
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, handler,
                 ))
                 Native.capture(true)
+                instance = this
+                refresh()
                 TapService.refresh()
             }
             if (Build.VERSION.SDK_INT < 34) {
@@ -113,6 +123,26 @@ class CaptureService : Service() {
             stopSelf()
         }
         return START_NOT_STICKY
+    }
+
+    private fun notification(mode: CaptureMode): Notification {
+        fun action(label: String, value: String): Notification.Action {
+            val pending = PendingIntent.getService(
+                this, 0, Intent(this, CaptureService::class.java).setAction(value), PendingIntent.FLAG_IMMUTABLE,
+            )
+            return Notification.Action.Builder(null, LogService.tr(this, label), pending).build()
+        }
+        val open = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val builder = Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Acrux")
+            .setContentText(LogService.tr(this, mode.message))
+            .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE))
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+        if (mode.running) builder.addAction(action("매크로 정지", STOP_MACRO))
+        return builder.addAction(action("캡처 종료", STOP)).build()
     }
 
     @Suppress("DEPRECATION")
@@ -129,23 +159,35 @@ class CaptureService : Service() {
             }, handler)
         }
 
-    private fun resize(width: Int, height: Int) = synchronized(lock) {
+    // Runs on the capture handler. Drop the RGBA buffers as soon as they are
+    // unnecessary, without invalidating the user's MediaProjection consent.
+    private fun updateDisplay(width: Int = this.width, height: Int = this.height) = synchronized(lock) {
         val virtualDisplay = display ?: return@synchronized
-        if (closing || width < 1 || height < 1 || (reader?.width == width && reader?.height == height)) {
-            return@synchronized
-        }
-        val previous = reader
+        if (closing || width < 1 || height < 1) return@synchronized
+        val next = requested
+        val resized = width != this.width || height != this.height
         try {
-            val next = output(width, height)
-            reader = next
-            try {
+            if (resized) {
                 virtualDisplay.resize(width, height, metrics().densityDpi)
-                virtualDisplay.surface = next.surface
-            } finally {
-                previous?.close()
+                this.width = width
+                this.height = height
+            }
+            if (next.frames != (reader != null) || (resized && next.frames)) {
+                val previous = reader
+                reader = if (next.frames) output(width, height) else null
+                try {
+                    virtualDisplay.surface = reader?.surface
+                    previousFrame = 0L
+                } finally {
+                    previous?.close()
+                }
+            }
+            if (mode != next) {
+                mode = next
+                getSystemService(NotificationManager::class.java).notify(1, notification(next))
             }
         } catch (error: RuntimeException) {
-            Log.e("Acrux", "Could not resize capture", error)
+            Log.e("Acrux", "Could not update capture", error)
             stopSelf()
         }
     }
@@ -174,6 +216,7 @@ class CaptureService : Service() {
     }
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         synchronized(lock) {
             closing = true
             Native.capture(false)
@@ -193,9 +236,20 @@ class CaptureService : Service() {
         super.onDestroy()
     }
 
-    private companion object {
-        const val RESULT_OK = -1
-        const val CHANNEL = "acrux-capture"
-        const val STOP = "com.acrux.next.STOP_CAPTURE"
+    companion object {
+        private const val RESULT_OK = -1
+        private const val CHANNEL = "acrux-capture"
+        private const val STOP = "com.acrux.next.STOP_CAPTURE"
+        private const val STOP_MACRO = "com.acrux.next.STOP_MACRO"
+        @Volatile private var instance: CaptureService? = null
+
+        fun refresh(running: Boolean? = null) {
+            val service = instance ?: return
+            val tapper = TapService.current
+            val next = CaptureMode.select(tapper?.gameVisible == true, running ?: Native.active(), tapper?.waitingForStick() == true)
+            if (service.requested == next) return
+            service.requested = next
+            service.handler.post { service.updateDisplay() }
+        }
     }
 }

@@ -26,7 +26,7 @@
       "id": "current-now",
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "79e82c06ededaa582ac16ee641791e5d720a3516d9d2969b508604f295d0118b",
+      "sha256": "7cd9d1e5fee3e7fcd419256595766164d5085e76bdfb1ec8437e8639b6f0b0d8",
       "status": "active",
       "requirement_refs": []
     },
@@ -65,7 +65,7 @@
       "id": "D-004",
       "path": "docs/decisions/spawn-tiles.md",
       "title": "D-004 스폰에서 시작하는 타일 이동",
-      "sha256": "a79757ac9e843235dbf20f211c44c965dc8ef92412953661c160d97c4bbf830a",
+      "sha256": "de0aa582fc7f8ff92a3aabe7f04e67c1792a6da1379f502dbd73e130dde4220a",
       "status": "active",
       "requirement_refs": [
         "MOVE-01",
@@ -96,7 +96,7 @@
       "id": "domains",
       "path": "docs/mocs/domains.md",
       "title": "기능별 소스 위치",
-      "sha256": "e6df55b45d0c75923d91afee2397b1e800c7bc4a405911b1e7b16b45b36e8b97",
+      "sha256": "ecace2a2a4c47c2897bed4040d75d98a947fb71662ed3e1a473bc4a44dbb1c2a",
       "status": "active",
       "requirement_refs": [
         "API-01",
@@ -145,7 +145,7 @@
       "id": "alpha-guide",
       "path": "docs/next.md",
       "title": "Acrux 알파 (Tauri)",
-      "sha256": "2333068454a38af59eb47c324e857f378d583f8a9a4012f5a85e2d3e9ae2327b",
+      "sha256": "19934530ef5aaa4af73d3eee6edce2f4d32a592b7250adca6f34733e45bcffc7",
       "status": "active",
       "requirement_refs": []
     },
@@ -161,7 +161,7 @@
       "id": "spec-acceptance",
       "path": "docs/spec/acceptance.md",
       "title": "인수 기준과 결정 사항",
-      "sha256": "a19b5ae8f8f2ce2127f42e807aae2661e935f3ebb7a72638df900c1ca3c71bb9",
+      "sha256": "22734312efab34214f0b1482408c1f7aa1b5c30d01936ea96608872098f68090",
       "status": "active",
       "requirement_refs": [
         "API-01",
@@ -215,7 +215,7 @@
       "id": "spec-app",
       "path": "docs/spec/app.md",
       "title": "앱과 공통 동작",
-      "sha256": "b4813eabcd2a6fab06ad58e300cff48534f9c5a7832a9520b0bdbf3936c5add4",
+      "sha256": "c1794d4a02c8328b9e5afac12f7c79d36a7f004f98850517f7eb7e2e16fc25f3",
       "status": "active",
       "requirement_refs": [
         "APP-01",
@@ -264,7 +264,7 @@
       "id": "spec-fishing",
       "path": "docs/spec/fishing.md",
       "title": "낚시·이동·판매",
-      "sha256": "5a5ff720c698824392a0bfed0b6ed7a63186cedf8d6bb3d1f1bc62c68354526b",
+      "sha256": "41820d80cd9c2aecc8098424f2f76ff9bee8d42fa88255186c552f3d7ca28904",
       "status": "active",
       "requirement_refs": [
         "APP-07",
@@ -281,7 +281,7 @@
       "id": "tasks",
       "path": "docs/tasks/README.md",
       "title": "후속 검증 작업",
-      "sha256": "48f3f22f20e8ed223674dfdc8d769fa9951b22d9e3d2b70d9ebe7dbbd7be4f19",
+      "sha256": "a0a6a8191230e177400b39bca52ac48398217dc797e2355e0a1d72e756310065",
       "status": "active",
       "requirement_refs": [
         "API-01",
@@ -403,6 +403,20 @@
       ]
     },
     {
+      "id": "verify-background",
+      "path": "docs/verification/background.md",
+      "title": "백그라운드 실행과 창 복귀",
+      "sha256": "422765bbc4f72324a208782c94c4849d367b8393b9e56faec689c4464525803e",
+      "status": "historical",
+      "requirement_refs": [
+        "APP-01",
+        "APP-02",
+        "APP-04",
+        "APP-05",
+        "APP-06"
+      ]
+    },
+    {
       "id": "verify-biome-sessions",
       "path": "docs/verification/biome-sessions.md",
       "title": "바이옴 알림과 서버 전환 검증",
@@ -459,6 +473,22 @@
         "PS-02",
         "SELL-01"
       ]
+    },
+    {
+      "id": "verify-tablet-tracking",
+      "path": "docs/verification/tablet-tracking.md",
+      "title": "갤럭시탭 길 기록과 화면 처리 비용",
+      "sha256": "537d63e1e9aa080b11cc60031bed7abdc9618a76b8340f1bde883244b2582cdc",
+      "status": "historical",
+      "requirement_refs": [
+        "APP-04",
+        "APP-05",
+        "CRAFT-01",
+        "FISH-02",
+        "ITEM-02",
+        "MERCH-01",
+        "MOVE-01"
+      ]
     }
   ],
   "decisions": [
@@ -497,7 +527,7 @@
       "id": "D-004",
       "path": "docs/decisions/spawn-tiles.md",
       "title": "D-004 스폰에서 시작하는 타일 이동",
-      "sha256": "a79757ac9e843235dbf20f211c44c965dc8ef92412953661c160d97c4bbf830a",
+      "sha256": "de0aa582fc7f8ff92a3aabe7f04e67c1792a6da1379f502dbd73e130dde4220a",
       "status": "active",
       "requirement_refs": [
         "MOVE-01",
@@ -572,6 +602,7 @@
         ],
         "alpha": [
           "src-tauri/src/lib.rs",
+          "src-tauri/src/background.rs",
           "src-tauri/src/coordinator.rs",
           "frontend/desktop.ts",
           "frontend/main.ts"
@@ -582,7 +613,7 @@
       "id": "APP-02",
       "title": "화면 입력과 기능 충돌",
       "path": "docs/spec/app.md",
-      "line": 25,
+      "line": 30,
       "anchor": "app-02-화면-입력과-기능-충돌",
       "note": "spec-app",
       "domain": "시작·입력·설정",
@@ -593,6 +624,7 @@
         ],
         "alpha": [
           "src-tauri/src/lib.rs",
+          "src-tauri/src/background.rs",
           "src-tauri/src/coordinator.rs",
           "frontend/desktop.ts",
           "frontend/main.ts"
@@ -603,7 +635,7 @@
       "id": "APP-03",
       "title": "위치·보정·설정",
       "path": "docs/spec/app.md",
-      "line": 33,
+      "line": 38,
       "anchor": "app-03-위치보정설정",
       "note": "spec-app",
       "domain": "시작·입력·설정",
@@ -614,6 +646,7 @@
         ],
         "alpha": [
           "src-tauri/src/lib.rs",
+          "src-tauri/src/background.rs",
           "src-tauri/src/coordinator.rs",
           "frontend/desktop.ts",
           "frontend/main.ts"
@@ -624,7 +657,7 @@
       "id": "APP-04",
       "title": "상태·기록·통계",
       "path": "docs/spec/app.md",
-      "line": 40,
+      "line": 45,
       "anchor": "app-04-상태기록통계",
       "note": "spec-app",
       "domain": "시작·입력·설정",
@@ -635,6 +668,7 @@
         ],
         "alpha": [
           "src-tauri/src/lib.rs",
+          "src-tauri/src/background.rs",
           "src-tauri/src/coordinator.rs",
           "frontend/desktop.ts",
           "frontend/main.ts"
@@ -645,7 +679,7 @@
       "id": "APP-05",
       "title": "Android 조작 창과 방해 금지",
       "path": "docs/spec/app.md",
-      "line": 48,
+      "line": 53,
       "anchor": "app-05-android-조작-창과-방해-금지",
       "note": "spec-app",
       "domain": "Android 조작 창",
@@ -654,7 +688,10 @@
           "android/app/src/main/java/com/acrux/mobile/CaptureService.java"
         ],
         "alpha": [
-          "src-tauri/gen/android/app/src/main/java/com/acrux/next/Overlay.kt"
+          "src-tauri/gen/android/app/src/main/java/com/acrux/next/Overlay.kt",
+          "src-tauri/gen/android/app/src/main/java/com/acrux/next/CaptureService.kt",
+          "src-tauri/gen/android/app/src/main/java/com/acrux/next/CaptureMode.kt",
+          "src-tauri/gen/android/app/src/main/java/com/acrux/next/TapService.kt"
         ]
       }
     },
@@ -662,7 +699,7 @@
       "id": "APP-06",
       "title": "설치·업데이트와 PC 확장 기능",
       "path": "docs/spec/app.md",
-      "line": 53,
+      "line": 63,
       "anchor": "app-06-설치업데이트와-pc-확장-기능",
       "note": "spec-app",
       "domain": "설치·업데이트",
@@ -682,7 +719,7 @@
       "id": "APP-07",
       "title": "타일 캐치와 세그멘테이션 (dev 재구현 요구사항)",
       "path": "docs/spec/app.md",
-      "line": 58,
+      "line": 68,
       "anchor": "app-07-타일-캐치와-세그멘테이션-dev-재구현-요구사항",
       "note": "spec-app",
       "domain": "타일·입력",
@@ -701,7 +738,7 @@
       "id": "APP-08",
       "title": "DUA 실행과 개인 환경 보정 (dev 재구현 요구사항)",
       "path": "docs/spec/app.md",
-      "line": 92,
+      "line": 102,
       "anchor": "app-08-dua-실행과-개인-환경-보정-dev-재구현-요구사항",
       "note": "spec-app",
       "domain": "타일·입력",
@@ -720,7 +757,7 @@
       "id": "APP-09",
       "title": "iOS 지원 (dev 설계안)",
       "path": "docs/spec/app.md",
-      "line": 102,
+      "line": 112,
       "anchor": "app-09-ios-지원-dev-설계안",
       "note": "spec-app",
       "domain": "iOS 설계",
@@ -735,7 +772,7 @@
       "id": "APP-10",
       "title": "Linux 지원 (dev 재구현 요구사항)",
       "path": "docs/spec/app.md",
-      "line": 114,
+      "line": 124,
       "anchor": "app-10-linux-지원-dev-재구현-요구사항",
       "note": "spec-app",
       "domain": "Linux",
@@ -1038,7 +1075,7 @@
       "id": "MOVE-02",
       "title": "3D 지형의 통과 가능성 (dev 설계안)",
       "path": "docs/spec/fishing.md",
-      "line": 71,
+      "line": 72,
       "anchor": "move-02-3d-지형의-통과-가능성-dev-설계안",
       "note": "spec-fishing",
       "domain": "경로·이동 설계",
@@ -1059,7 +1096,7 @@
       "id": "SELL-01",
       "title": "자동 판매",
       "path": "docs/spec/fishing.md",
-      "line": 105,
+      "line": 106,
       "anchor": "sell-01-자동-판매",
       "note": "spec-fishing",
       "domain": "판매",
@@ -1077,7 +1114,7 @@
       "id": "SELL-02",
       "title": "판매 위치 자동 보정",
       "path": "docs/spec/fishing.md",
-      "line": 113,
+      "line": 114,
       "anchor": "sell-02-판매-위치-자동-보정",
       "note": "spec-fishing",
       "domain": "판매",
@@ -1095,7 +1132,7 @@
       "id": "FISH-03",
       "title": "한 판 테스트와 디버깅",
       "path": "docs/spec/fishing.md",
-      "line": 118,
+      "line": 119,
       "anchor": "fish-03-한-판-테스트와-디버깅",
       "note": "spec-fishing",
       "domain": "낚시·보정",
@@ -1119,13 +1156,23 @@
       "requirements": [
         "APP-01"
       ],
+      "label": "APP-01 PC 백그라운드 (dev)",
+      "scenario": "설정을 고친 직후 ×, 홈 버튼, 트레이 복귀, 앱 재실행, 정지와 완전 종료",
+      "expected": "저장 성공 후 창만 닫힌다. 오류가 나면 창을 유지한다. 기존 세션에 설정 창 한 개만 복귀하고 정지는 작업을 멈춘다. 완전 종료 후 트레이와 프로세스가 사라진다."
+    },
+    {
+      "path": "docs/spec/acceptance.md",
+      "line": 31,
+      "requirements": [
+        "APP-01"
+      ],
       "label": "APP-01 시작·정지",
       "scenario": "Windows에서 재설정 연속 실패, 재시도 대기 중 F7",
       "expected": "다섯 번째 실패 이후 재설정 없이 시작한다. 대기 중 F7을 누른 실행은 중지하고 이후 예약 입력을 보내지 않는다."
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 31,
+      "line": 32,
       "requirements": [
         "APP-02"
       ],
@@ -1135,7 +1182,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 32,
+      "line": 33,
       "requirements": [
         "APP-03"
       ],
@@ -1145,7 +1192,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 33,
+      "line": 34,
       "requirements": [
         "APP-04"
       ],
@@ -1155,7 +1202,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 34,
+      "line": 35,
       "requirements": [
         "APP-04",
         "APP-07"
@@ -1166,7 +1213,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 35,
+      "line": 36,
       "requirements": [
         "APP-07"
       ],
@@ -1176,7 +1223,17 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 36,
+      "line": 37,
+      "requirements": [
+        "APP-05"
+      ],
+      "label": "APP-05 Android 캡처 대기 (dev)",
+      "scenario": "캡처 승인 후 대기, 조이스틱 탐색, 앱 전환, 화면 회전, 알림 복귀와 정지",
+      "expected": "Roblox가 가려지거나 작업이 없으면 프레임을 받지 않는다. 대기 후 재개 시 같은 캡처 세션을 쓴다. 캡처 종료 후에는 다시 승인받는다."
+    },
+    {
+      "path": "docs/spec/acceptance.md",
+      "line": 38,
       "requirements": [
         "APP-05"
       ],
@@ -1186,7 +1243,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 37,
+      "line": 39,
       "requirements": [
         "APP-06"
       ],
@@ -1196,7 +1253,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 38,
+      "line": 40,
       "requirements": [
         "APP-09"
       ],
@@ -1206,7 +1263,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 39,
+      "line": 41,
       "requirements": [
         "APP-09"
       ],
@@ -1216,7 +1273,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 40,
+      "line": 42,
       "requirements": [
         "APP-10"
       ],
@@ -1226,7 +1283,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 41,
+      "line": 43,
       "requirements": [
         "API-01"
       ],
@@ -1236,7 +1293,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 42,
+      "line": 44,
       "requirements": [
         "API-02"
       ],
@@ -1246,7 +1303,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 43,
+      "line": 45,
       "requirements": [
         "API-03"
       ],
@@ -1256,7 +1313,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 44,
+      "line": 46,
       "requirements": [
         "APP-08"
       ],
@@ -1266,7 +1323,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 45,
+      "line": 47,
       "requirements": [
         "APP-08"
       ],
@@ -1276,7 +1333,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 46,
+      "line": 48,
       "requirements": [
         "FISH-01"
       ],
@@ -1286,7 +1343,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 47,
+      "line": 49,
       "requirements": [
         "FISH-01"
       ],
@@ -1296,7 +1353,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 48,
+      "line": 50,
       "requirements": [
         "FISH-01"
       ],
@@ -1306,7 +1363,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 49,
+      "line": 51,
       "requirements": [
         "FISH-02"
       ],
@@ -1316,7 +1373,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 50,
+      "line": 52,
       "requirements": [
         "FISH-03"
       ],
@@ -1326,7 +1383,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 51,
+      "line": 53,
       "requirements": [
         "MOVE-01"
       ],
@@ -1336,7 +1393,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 52,
+      "line": 54,
       "requirements": [
         "MOVE-01"
       ],
@@ -1346,7 +1403,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 53,
+      "line": 55,
       "requirements": [
         "MOVE-01"
       ],
@@ -1356,7 +1413,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 54,
+      "line": 56,
       "requirements": [
         "MOVE-01"
       ],
@@ -1366,7 +1423,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 55,
+      "line": 57,
       "requirements": [
         "MOVE-01"
       ],
@@ -1376,7 +1433,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 56,
+      "line": 58,
       "requirements": [
         "MOVE-02"
       ],
@@ -1386,7 +1443,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 57,
+      "line": 59,
       "requirements": [
         "MOVE-02"
       ],
@@ -1396,7 +1453,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 58,
+      "line": 60,
       "requirements": [
         "MOVE-02"
       ],
@@ -1406,7 +1463,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 59,
+      "line": 61,
       "requirements": [
         "MOVE-02"
       ],
@@ -1416,7 +1473,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 60,
+      "line": 62,
       "requirements": [
         "MOVE-02"
       ],
@@ -1426,7 +1483,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 61,
+      "line": 63,
       "requirements": [
         "MOVE-02"
       ],
@@ -1436,7 +1493,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 62,
+      "line": 64,
       "requirements": [
         "SELL-01"
       ],
@@ -1446,7 +1503,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 63,
+      "line": 65,
       "requirements": [
         "SELL-02"
       ],
@@ -1456,7 +1513,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 64,
+      "line": 66,
       "requirements": [
         "ITEM-01",
         "ITEM-02"
@@ -1467,7 +1524,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 65,
+      "line": 67,
       "requirements": [
         "POP-01",
         "BLOOD-01"
@@ -1478,7 +1535,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 66,
+      "line": 68,
       "requirements": [
         "MERCH-01",
         "CRAFT-01"
@@ -1489,7 +1546,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 67,
+      "line": 69,
       "requirements": [
         "MATCH-01"
       ],
@@ -1499,7 +1556,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 68,
+      "line": 70,
       "requirements": [
         "BIO-01",
         "BIO-02"
@@ -1510,7 +1567,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 69,
+      "line": 71,
       "requirements": [
         "DC-01"
       ],
@@ -1520,7 +1577,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 70,
+      "line": 72,
       "requirements": [
         "PS-01",
         "PS-02"
@@ -1533,7 +1590,7 @@
   "comparison": [
     {
       "path": "docs/spec/acceptance.md",
-      "line": 76,
+      "line": 78,
       "requirements": [
         "APP-05"
       ],
@@ -1542,7 +1599,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 77,
+      "line": 79,
       "requirements": [
         "APP-06"
       ],
@@ -1551,7 +1608,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 78,
+      "line": 80,
       "requirements": [
         "APP-03",
         "MOVE-01"
@@ -1561,7 +1618,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 79,
+      "line": 81,
       "requirements": [
         "FISH-01",
         "FISH-02"
@@ -1571,7 +1628,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 80,
+      "line": 82,
       "requirements": [
         "FISH-03"
       ],
@@ -1580,7 +1637,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 81,
+      "line": 83,
       "requirements": [
         "ITEM-02"
       ],
@@ -1589,7 +1646,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 82,
+      "line": 84,
       "requirements": [
         "BIO-02"
       ],
@@ -1598,7 +1655,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 83,
+      "line": 85,
       "requirements": [
         "DC-01",
         "PS-01",
@@ -1609,7 +1666,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 84,
+      "line": 86,
       "requirements": [
         "MERCH-01",
         "CRAFT-01",
@@ -1992,6 +2049,32 @@
       "evidence": "[판매 보정](../../src-tauri/src/activities.rs) · [판매 경로](../../src-tauri/src/navigation.rs)"
     },
     {
+      "path": "docs/verification/background.md",
+      "line": 35,
+      "requirements": [
+        "APP-01",
+        "APP-02",
+        "APP-04",
+        "APP-06"
+      ],
+      "build": "로컬 알파 · PC",
+      "verified": "WP-018. Linux 창 해제와 복귀, 트레이 메뉴와 명령행 제어, 설정 저장 대기 및 업데이트 알림 처리",
+      "pending": "Windows와 macOS 트레이, 게임 중 단축키와 입력 해제, 설치된 버전의 자동 업데이트",
+      "evidence": "[PC 검증](#pc-검증)"
+    },
+    {
+      "path": "docs/verification/background.md",
+      "line": 36,
+      "requirements": [
+        "APP-02",
+        "APP-05"
+      ],
+      "build": "로컬 알파 · Android",
+      "verified": "WP-014. 캡처 필요 조건과 숨긴 설정 화면의 조회 중지",
+      "pending": "실기기에서 서비스 유지, 프레임 재개, 알림 복귀·정지와 캡처 종료",
+      "evidence": "[Android 검증](#설정-화면과-android-검증)"
+    },
+    {
       "path": "docs/verification/biome-sessions.md",
       "line": 28,
       "requirements": [
@@ -2189,12 +2272,60 @@
       "verified": "WP-016·012. 두 번째 장소 저장과 재시도, 판매 장소에서만 시야 조정 후 상호작용을 보내는 순서를 검사했다. Mac 카메라 드래그를 최대 20픽셀 단위로 나누고 상대 이동량을 전달하도록 변경했다.",
       "pending": "Mac 실기기에서 F6 저장, 첫 이동과 대화창 표시, 판매 후 복귀",
       "evidence": "[이동 검사](../../src-tauri/src/navigation.rs) · [Mac 입력](../../src-tauri/src/macos.rs)"
+    },
+    {
+      "path": "docs/verification/tablet-tracking.md",
+      "line": 60,
+      "requirements": [
+        "MOVE-01",
+        "APP-05"
+      ],
+      "build": "로컬 알파 · Android",
+      "verified": "WP-008·009. [등록과 추적](../../src-tauri/src/navigation.rs)에서 가림, 단색, 반복 무늬와 다른 스폰을 구분했다. 가림이 풀리면 재관측하고 새 경유 지점 뒤에는 이전 정지 판정을 쓰지 않는다. 단독 길 기록은 다음 관측 시각 전까지 Android 픽셀 버퍼를 열지 않는다.",
+      "pending": "갤럭시탭 7에서 패드 표시 시점, 마지막 실패 사유, 실제 캡처 크기와 가림 영역, 목적지 저장과 첫 출발",
+      "evidence": "[재생 결과](#태블릿-영상-재생)"
+    },
+    {
+      "path": "docs/verification/tablet-tracking.md",
+      "line": 61,
+      "requirements": [
+        "FISH-02"
+      ],
+      "build": "로컬 알파 · 공통",
+      "verified": "WP-017. [창 탐색](../../src-tauri/src/vision.rs)에서 행 여백, 마지막 알파 바이트 누락, RGB와 BGR 순서, 1~4픽셀 묶음과 두 밝기 경계의 결과를 한 픽셀씩 검사한 값과 대조했다.",
+      "pending": "기기별 게임 화면에서의 검색 비용과 판매 후 닫기",
+      "evidence": "[처리 시간](#처리-시간)"
+    },
+    {
+      "path": "docs/verification/tablet-tracking.md",
+      "line": 62,
+      "requirements": [
+        "MERCH-01",
+        "CRAFT-01"
+      ],
+      "build": "로컬 알파 · PC",
+      "verified": "[영역 복사](../../src-tauri/src/ocr.rs)에서 100×60 화면의 50×30 영역을 RGB 4,500바이트만 복사해 확대·여백 처리 전후의 픽셀과 원본 좌표를 대조했다. 제작 알림 영역의 파란 픽셀 비율이 0.6% 미만이면 문자 인식을 생략한다.",
+      "pending": "OS별 실제 문자 인식과 제작 알림",
+      "evidence": "[색상 검사](../../src-tauri/src/activities.rs)"
+    },
+    {
+      "path": "docs/verification/tablet-tracking.md",
+      "line": 63,
+      "requirements": [
+        "APP-04",
+        "APP-05",
+        "ITEM-02"
+      ],
+      "build": "로컬 알파 · 공통",
+      "verified": "[설정 반영](../../src-tauri/src/coordinator.rs) 뒤 아이템 목록 갱신을 검사했다. 정기 확인에서 경로와 바이옴 전체 로그 복사를 없애고 Android 표시에는 상태값 하나만 전달한다.",
+      "pending": "장시간 게임 실행 시 CPU 사용률과 전력",
+      "evidence": "[상태 읽기](../../src-tauri/src/biome.rs)"
     }
   ],
   "work_packages": [
     {
       "path": "docs/tasks/README.md",
-      "line": 42,
+      "line": 43,
       "requirements": [
         "APP-06"
       ],
@@ -2207,7 +2338,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 44,
+      "line": 45,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -2225,7 +2356,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 45,
+      "line": 46,
       "requirements": [
         "APP-06"
       ],
@@ -2238,7 +2369,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 46,
+      "line": 47,
       "requirements": [
         "BIO-01",
         "BIO-02"
@@ -2252,7 +2383,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 47,
+      "line": 48,
       "requirements": [
         "APP-02",
         "FISH-01",
@@ -2267,7 +2398,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 48,
+      "line": 49,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -2282,7 +2413,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 49,
+      "line": 50,
       "requirements": [
         "MOVE-01",
         "APP-02"
@@ -2296,7 +2427,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 50,
+      "line": 51,
       "requirements": [
         "MOVE-01",
         "APP-05"
@@ -2310,7 +2441,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 51,
+      "line": 52,
       "requirements": [
         "FISH-02",
         "FISH-03"
@@ -2324,7 +2455,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 52,
+      "line": 53,
       "requirements": [
         "APP-04",
         "DC-01",
@@ -2339,7 +2470,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 53,
+      "line": 54,
       "requirements": [
         "SELL-01",
         "SELL-02"
@@ -2353,7 +2484,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 54,
+      "line": 55,
       "requirements": [
         "APP-03",
         "APP-05",
@@ -2369,7 +2500,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 55,
+      "line": 56,
       "requirements": [
         "APP-02",
         "APP-05"
@@ -2377,13 +2508,13 @@
       "id": "WP-014",
       "status": "active",
       "depends_on": [],
-      "entry": "Android 매크로 시작·정지와 캡처 세션의 연동 요청 검토",
-      "deliverable": "P2 · 캡처 제어 설계안",
-      "exit": "사용자 승인, 수동 종료, 재시작, 보정·테스트 등 캡처가 필요한 다른 작업의 처리 규칙과 화면 안내를 정한다."
+      "entry": "Android 기기에서 캡처 승인 후 앱 전환·회전·조이스틱 탐색·알림 조작",
+      "deliverable": "P2 · [캡처 상태와 알림](../verification/background.md)",
+      "exit": "대기 중 버퍼를 해제하고 같은 승인으로 재개한다. 화면이 가려지면 입력을 보내지 않는다. 알림에서 앱 복귀·정지·캡처 종료가 구분되고 종료 후 다시 승인받는다."
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 56,
+      "line": 57,
       "requirements": [
         "APP-06",
         "API-01"
@@ -2397,7 +2528,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 57,
+      "line": 58,
       "requirements": [
         "MOVE-01",
         "APP-02"
@@ -2411,7 +2542,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 58,
+      "line": 59,
       "requirements": [
         "FISH-02",
         "FISH-03",
@@ -2426,7 +2557,23 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 43,
+      "line": 60,
+      "requirements": [
+        "APP-01",
+        "APP-02",
+        "APP-04",
+        "APP-06"
+      ],
+      "id": "WP-018",
+      "status": "active",
+      "depends_on": [],
+      "entry": "Windows와 macOS에서 작업 중 설정을 바꾸고 창을 닫아 트레이로 복귀",
+      "deliverable": "P1 · [PC 백그라운드 전환 검사](../verification/background.md)",
+      "exit": "설정과 세션이 이어지고 복귀할 때 창이 하나만 보인다. 정지는 입력을 해제한다. 완전 종료 뒤 재실행할 때 업데이트를 확인한다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 44,
       "requirements": [
         "APP-06"
       ],

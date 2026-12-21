@@ -27,6 +27,8 @@ class MainActivity : TauriActivity() {
             override fun handleOnBackPressed() {
                 webView.evaluateJavascript("window.acruxMobileBack?.() === true") { handled ->
                     if (handled != "true" && !isFinishing) {
+                        val ongoing = Native.captureReady() || Native.active() || Native.biomeIndicator() != Native.BIOME_OFF
+                        if (ongoing && moveTaskToBack(true)) return@evaluateJavascript
                         isEnabled = false
                         onBackPressedDispatcher.onBackPressed()
                         isEnabled = true

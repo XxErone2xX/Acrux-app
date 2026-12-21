@@ -232,7 +232,7 @@ extern "system" fn Java_com_acrux_next_Native_active(_: JNIEnv, _: JClass) -> jb
 
 #[no_mangle]
 extern "system" fn Java_com_acrux_next_Native_frameIntervalMs(_: JNIEnv, _: JClass) -> jint {
-    runtime().phase().capture_interval_ms() as jint
+    runtime().mobile_frame_interval(crate::now()) as jint
 }
 
 #[no_mangle]
@@ -288,7 +288,7 @@ extern "system" fn Java_com_acrux_next_Native_control(
 #[no_mangle]
 extern "system" fn Java_com_acrux_next_Native_message(env: JNIEnv, _: JClass) -> jstring {
     let message = runtime().message();
-    env.new_string(message)
+    env.new_string(message.as_ref())
         .map_or(std::ptr::null_mut(), |s| s.into_raw())
 }
 
@@ -615,18 +615,16 @@ extern "system" fn Java_com_acrux_next_Native_frame(
         .map_err(|_| "Android 화면 글자를 읽지 못했습니다.".to_owned())
     };
     let input = if let Some(request) = check {
-        let words = read_words(request.region);
+        let words = if request.needs_ocr(&frame) {
+            read_words(request.region)
+        } else {
+            Ok(Vec::new())
+        };
         let mut state = runtime();
         if state.generation != generation {
             return std::ptr::null_mut();
         }
-        let config = state.macro_config();
-        let step = state
-            .coordinator
-            .observed(request.token, &config, crate::now(), &frame, words);
-        let input = step.and_then(|step| state.macro_step(step));
-        state.macro_updates();
-        input
+        state.complete_observation(request, Some(&frame), words)
     } else if let Some(region) = sale_region {
         let words = read_words(region).unwrap_or_default();
         let mut state = runtime();
@@ -711,9 +709,8 @@ extern "system" fn Java_com_acrux_next_Native_frame(
 }
 
 #[no_mangle]
-extern "system" fn Java_com_acrux_next_Native_biomeStatus(env: JNIEnv, _: JClass) -> jstring {
-    env.new_string(serde_json::to_string(&crate::biome::status()).unwrap_or_default())
-        .map_or(std::ptr::null_mut(), |s| s.into_raw())
+extern "system" fn Java_com_acrux_next_Native_biomeIndicator(_: JNIEnv, _: JClass) -> jint {
+    crate::biome::indicator()
 }
 #[no_mangle]
 extern "system" fn Java_com_acrux_next_Native_biomeToggle(env: JNIEnv, _: JClass) -> jstring {

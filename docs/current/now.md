@@ -4,7 +4,7 @@ type: current
 status: active
 authority: derived
 summary: 알파 배포 기준과 아직 확인해야 할 환경을 구분한다.
-owners: [docs/next.md, docs/verification/alpha-104.md, docs/verification/alpha-107.md, docs/tasks/README.md, docs/verification/alpha-feedback-2026-12-19.md, docs/verification/alpha-107-feedback.md, docs/verification/biome-sessions.md, docs/verification/device-input.md, docs/verification/alpha-109-feedback.md, docs/verification/route-arrival.md, docs/verification/alpha-110-feedback.md, docs/verification/runtime-cost.md]
+owners: [docs/next.md, docs/verification/alpha-104.md, docs/verification/alpha-107.md, docs/tasks/README.md, docs/verification/alpha-feedback-2026-12-19.md, docs/verification/alpha-107-feedback.md, docs/verification/biome-sessions.md, docs/verification/device-input.md, docs/verification/alpha-109-feedback.md, docs/verification/route-arrival.md, docs/verification/alpha-110-feedback.md, docs/verification/runtime-cost.md, docs/verification/tablet-tracking.md, docs/verification/background.md]
 tags: [dev, alpha]
 related: [verify-biome-sessions, verify-device-input]
 ---
@@ -14,6 +14,10 @@ related: [verify-biome-sessions, verify-device-input]
 저자: Shebern_Park / Maintainer
 
 현재 배포본은 2026-12-20의 `dev`, 알파 [#111 · c253633](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-c253633fa85eb8528b70f42963c58f100420bccb)다. [배포 확인](../verification/runtime-cost.md#배포-확인)에서 플랫폼별 검증 범위를 볼 수 있다.
+
+**12월 21일 로컬 변경 · 미배포**  갤럭시탭 7의 #111 제보를 받아 [지형 추적과 연산 비용](../verification/tablet-tracking.md)을 다시 검사했다. 이전 영상에서 재현한 12초 초과 중단은 사라졌지만 일시 정지는 남았다. 제보 기기에서 스폰 등록부터 목적지 저장까지는 아직 확인하지 못했다.
+
+**PC 트레이와 Android 캡처 대기 · 로컬 미배포**  [백그라운드 전환](../next.md#백그라운드-전환)을 추가했다. PC는 창을 닫아도 실행 상태가 유지된다. Android는 캡처 권한을 유지하고 대기 중에는 화면 버퍼를 해제한다. [로컬 검사와 실기기 확인 범위](../verification/background.md)를 구분한다.
 
 **스폰 타일 이동**  [알파 #107](../verification/alpha-107.md)에서 출발점을 스폰으로 통일했다. 구버전의 길은 [새 절차](../next.md#스폰에서-길-지정)로 다시 지정한다. [구현 및 검증 범위](../decisions/spawn-tiles.md)를 기준으로 WP-008·009를 실기기에서 확인한다.
 

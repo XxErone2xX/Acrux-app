@@ -37,7 +37,7 @@ impl MobileItem {
     }
 }
 pub(crate) fn mobile_items(config: &Value) -> Option<Vec<MobileItem>> {
-    serde_json::from_value(config["mitem"]["mobileItems"].clone()).ok()
+    serde::Deserialize::deserialize(&config["mitem"]["mobileItems"]).ok()
 }
 
 pub(crate) const BLOOD_BIOMES: &[&str] = &["PUMPKINMOON", "GRAVEYARD"];

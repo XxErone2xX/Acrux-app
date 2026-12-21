@@ -457,15 +457,18 @@ async function refresh() {
   const ticket = ++request;
   try {
     const next = await status();
-    if (document.getElementById("discord-status")) discord = await discordState();
+    if (ticket !== request || document.hidden) return;
+    const nextDiscord = document.getElementById("discord-status") ? await discordState() : undefined;
     const nextBiome = await biomeStatus();
     const nextTransport = await invoke<typeof transport>("biome_transport");
-    online = await invoke<typeof online>("online_status");
+    const nextOnline = await invoke<typeof online>("online_status");
     const nextReports = next.platform === "android" && (page === "settings" || page === "log") ? await reportAction("get") : undefined;
     const nextItems = page === "items" && !itemSettings ? await invoke<ItemSettings>("mobile_item_settings") : undefined;
     const nextNavigation = page === "fish" || page === "move" || page === "bot" || page === "items" || guide?.id === "move" || guide?.id === "sell"
       ? await invoke<NavigationState>("navigation_status") : undefined;
-    if (ticket !== request) return;
+    if (ticket !== request || document.hidden) return;
+    if (nextDiscord) discord = nextDiscord;
+    online = nextOnline;
     biome = nextBiome;
     transport = nextTransport;
     const initial = !current;
@@ -870,7 +873,24 @@ element("pages").addEventListener("touchend", event => {
   if (tabs[at]) select(tabs[at][0]);
 }, { passive: true });
 
+// The Android services own the session. A hidden settings page needs no
+// polling, and a slow native response must not start overlapping poll loops.
+let pollTimer: number | undefined;
+let visibilityEpoch = 0;
+function syncVisibility() {
+  window.clearTimeout(pollTimer);
+  const epoch = ++visibilityEpoch;
+  if (document.hidden) {
+    ++request;
+    return;
+  }
+  async function poll() {
+    await refresh();
+    if (!document.hidden && epoch === visibilityEpoch) pollTimer = window.setTimeout(poll, 500);
+  }
+  void poll();
+}
+
 render();
-void refresh();
-document.addEventListener("visibilitychange", () => void refresh());
-window.setInterval(() => void refresh(), 500);
+document.addEventListener("visibilitychange", syncVisibility);
+syncVisibility();

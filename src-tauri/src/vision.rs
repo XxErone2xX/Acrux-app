@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 pub struct Point(pub f64, pub f64);
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
 pub struct Rect(pub f64, pub f64, pub f64, pub f64);
 
 impl Rect {
@@ -664,6 +664,84 @@ pub struct WindowFinder {
 }
 
 impl WindowFinder {
+    fn brightness_mask(&mut self, frame: &Frame<'_>, step: usize, w: usize, h: usize) {
+        self.mask.clear();
+        self.mask.resize(w * h, 0);
+        // RGB min/max are invariant under R/B exchange. Packed RGBA and
+        // BGRA rows can be reduced in contiguous blocks without a per-pixel
+        // divide or row-stride calculation. The last alpha byte is optional.
+        let packed = frame.pixel_stride == 4;
+        #[cfg(target_os = "android")]
+        let packed = packed && !frame.debug_mask;
+        if packed {
+            for (y, bytes) in frame
+                .bytes
+                .chunks(frame.stride)
+                .take(frame.height)
+                .enumerate()
+            {
+                let row = &mut self.mask[(y / step) * w..][..w];
+                let pixels = &bytes[..bytes.len().min(frame.width * 4)];
+                match step {
+                    1 => Self::reduce_row::<4>(pixels, row),
+                    2 => Self::reduce_row::<8>(pixels, row),
+                    3 => Self::reduce_row::<12>(pixels, row),
+                    _ => {
+                        for (cell, group) in row.iter_mut().zip(pixels.chunks(4 * step)) {
+                            for p in group.chunks(4) {
+                                *cell = (*cell).max(Self::neutral(p));
+                            }
+                        }
+                    }
+                }
+            }
+            return;
+        }
+        for y in 0..frame.height {
+            let row = &mut self.mask[(y / step) * w..][..w];
+            for x in 0..frame.width {
+                let p = frame.pixel(x, y);
+                if p[0] > 215 {
+                    row[x / step] = row[x / step].max(Self::neutral(&p));
+                }
+            }
+        }
+    }
+
+    #[inline]
+    fn neutral(p: &[u8]) -> u8 {
+        let rgb = [p[0], p[1], p[2]];
+        let lo = min(rgb);
+        if max(rgb) - lo < 35 {
+            lo
+        } else {
+            0
+        }
+    }
+
+    fn reduce_row<const BYTES: usize>(bytes: &[u8], row: &mut [u8]) {
+        let (blocks, tail) = bytes.as_chunks::<BYTES>();
+        for (cell, block) in row.iter_mut().zip(blocks) {
+            if BYTES == 8 {
+                // A value above 215 needs both high bits set. Skip the pair
+                // only if neither pixel can pass this test in all RGB bytes.
+                let word = u64::from_le_bytes(block[..8].try_into().unwrap());
+                let common = word & (word >> 8) & (word >> 16);
+                if ((common >> 1) & common & 0x0000_0040_0000_0040) == 0 {
+                    continue;
+                }
+            }
+            for p in block.chunks_exact(4) {
+                *cell = (*cell).max(Self::neutral(p));
+            }
+        }
+        if let Some(cell) = row.last_mut() {
+            for p in tail.chunks(4) {
+                *cell = (*cell).max(Self::neutral(p));
+            }
+        }
+    }
+
     pub fn find(&mut self, frame: &Frame<'_>, accepts: impl Fn(Rect, f64) -> bool) -> Option<Rect> {
         let step = frame.width.max(frame.height).div_ceil(1280);
         let (w, h) = (frame.width.div_ceil(step), frame.height.div_ceil(step));
@@ -673,22 +751,7 @@ impl WindowFinder {
         let arm = (w / 250).max(4);
         // Both brightness cutoffs use the same pixels. A block keeps the
         // brightest neutral pixel, including the partial last row/column.
-        self.mask.clear();
-        self.mask.resize(w * h, 0);
-        for y in 0..frame.height {
-            let row = &mut self.mask[(y / step) * w..][..w];
-            for x in 0..frame.width {
-                let color = frame.pixel(x, y);
-                if color[0] <= 215 {
-                    continue;
-                }
-                let lo = min(color);
-                if lo > 215 && max(color) - lo < 35 {
-                    let cell = &mut row[x / step];
-                    *cell = (*cell).max(lo);
-                }
-            }
-        }
+        self.brightness_mask(frame, step, w, h);
 
         for threshold in [215, 238] {
             let white = |x: usize, y: usize| self.mask[y * w + x] > threshold;
@@ -757,5 +820,57 @@ impl WindowFinder {
             }
         }
         None
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn packed_brightness_matches_scalar_thresholds_with_padding_and_missing_alpha() {
+    for (width, height) in [(67usize, 43usize), (68, 44)] {
+        for pixel in [3, 4, 5] {
+            let stride = width * pixel + 7;
+            let len = (height - 1) * stride + (width - 1) * pixel + 3;
+            let mut data = vec![255; len];
+            let mut seed = 139u32;
+            for y in 0..height {
+                for x in 0..width {
+                    seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                    let rgb = match seed >> 28 {
+                        0 => [215; 3],
+                        1 => [216; 3],
+                        2 => [238; 3],
+                        3 => [239; 3],
+                        4 => [219, 253, 220],
+                        5 => [219, 254, 220],
+                        _ => [seed as u8, (seed >> 8) as u8, (seed >> 16) as u8],
+                    };
+                    let pos = y * stride + x * pixel;
+                    data[pos..pos + 3].copy_from_slice(&rgb);
+                }
+            }
+            data[len - 3..].fill(255);
+            for bgra in [false, true] {
+                let frame = Frame::new(&data, width, height, stride, pixel, bgra).unwrap();
+                let mut finder = WindowFinder::default();
+                for step in 1..=4 {
+                    let (w, h) = (width.div_ceil(step), height.div_ceil(step));
+                    finder.brightness_mask(&frame, step, w, h);
+                    for cutoff in [215, 238] {
+                        let mut expected = vec![false; w * h];
+                        for y in 0..height {
+                            for x in 0..width {
+                                let rgb = frame.pixel(x, y);
+                                expected[y / step * w + x / step] |=
+                                    min(rgb) > cutoff && max(rgb) - min(rgb) < 35;
+                            }
+                        }
+                        assert!(
+                            finder.mask.iter().map(|&v| v > cutoff).eq(expected),
+                            "pixel {pixel} step {step} cutoff {cutoff}"
+                        );
+                    }
+                }
+            }
+        }
     }
 }

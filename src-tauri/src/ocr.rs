@@ -18,6 +18,9 @@ pub(crate) struct Word {
 struct Crop {
     left: usize,
     top: usize,
+    // Pixel reads use the local buffer. Word boxes always use the original
+    // frame coordinates, even after a background crop is detached.
+    pixel_origin: (usize, usize),
     width: usize,
     height: usize,
     content_width: usize,
@@ -83,6 +86,7 @@ impl Crop {
         Ok(Self {
             left,
             top,
+            pixel_origin: (left, top),
             width,
             height,
             content_width,
@@ -110,8 +114,8 @@ impl Crop {
                     return [30, 30, 30];
                 }
                 frame.pixel(
-                    self.left + (x - self.padding) * self.width / self.content_width,
-                    self.top + (y - self.padding) * self.height / self.content_height,
+                    self.pixel_origin.0 + (x - self.padding) * self.width / self.content_width,
+                    self.pixel_origin.1 + (y - self.padding) * self.height / self.content_height,
                 )
             })
         })
@@ -153,6 +157,34 @@ impl Crop {
                 (self.top as f64 + y1 * scale_y) / self.frame_height as f64,
             ),
         })
+    }
+}
+
+#[cfg(desktop)]
+pub(crate) struct BackgroundCrop {
+    crop: Crop,
+    rgb: Vec<u8>,
+}
+
+#[cfg(desktop)]
+impl BackgroundCrop {
+    pub fn capture(frame: &Frame<'_>, region: Rect, scale: u32, pad: u32) -> Result<Self, String> {
+        let mut crop = Crop::with_options(frame, region, Some(scale), pad)?;
+        let mut rgb = Vec::with_capacity(crop.width * crop.height * 3);
+        for y in crop.top..crop.top + crop.height {
+            for x in crop.left..crop.left + crop.width {
+                rgb.extend_from_slice(&frame.pixel(x, y));
+            }
+        }
+        crop.pixel_origin = (0, 0);
+        Ok(Self { crop, rgb })
+    }
+
+    pub fn read(self) -> Result<Vec<Word>, String> {
+        let Self { crop, rgb } = self;
+        let frame = Frame::new(&rgb, crop.width, crop.height, crop.width * 3, 3, false)
+            .ok_or("OCR 화면을 읽지 못했습니다.")?;
+        read_crop(&frame, crop)
     }
 }
 
@@ -549,6 +581,25 @@ mod windows_ocr {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(desktop)]
+    #[test]
+    fn background_crop_preserves_pixels_and_word_coordinates() {
+        let bytes: Vec<_> = (0..408 * 60).map(|n| (n * 67) as u8).collect();
+        let frame = Frame::new(&bytes, 100, 60, 408, 4, true).unwrap();
+        let region = Rect(0.253, 0.51, 0.749, 0.997);
+        for (scale, pad) in [(1, 0), (2, 4)] {
+            let full = Crop::with_options(&frame, region, Some(scale), pad).unwrap();
+            let task = BackgroundCrop::capture(&frame, region, scale, pad).unwrap();
+            assert_eq!(task.rgb.len(), 50 * 30 * 3);
+            let small = Frame::new(&task.rgb, 50, 30, 150, 3, false).unwrap();
+            assert!(full.pixels(&frame).eq(task.crop.pixels(&small)));
+            let bounds = [8., 10., 12., 10.];
+            let Rect(a, b, c, d) = full.word("test", bounds).unwrap().rect;
+            let Rect(e, f, g, h) = task.crop.word("test", bounds).unwrap().rect;
+            assert_eq!([a, b, c, d], [e, f, g, h]);
+        }
+    }
 
     #[test]
     fn crop_reads_the_requested_pixels_in_bgra_rows_and_returns_full_frame_coordinates() {

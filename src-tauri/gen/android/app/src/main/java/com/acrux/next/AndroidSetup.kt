@@ -305,7 +305,10 @@ object Native {
         System.loadLibrary("acrux_lib")
     }
 
-    @JvmStatic external fun biomeStatus(): String
+    // No log, history or webhook data crosses JNI to paint the indicator.
+    const val BIOME_OFF = 0
+    const val BIOME_WATCHING = 2
+    @JvmStatic external fun biomeIndicator(): Int
     @JvmStatic external fun biomeToggle(): String?
     @JvmStatic external fun biomeLine(line: String, source: Int, snapshot: Boolean)
     @JvmStatic external fun biomeConnection(ready: Boolean, message: String)

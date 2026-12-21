@@ -32,8 +32,15 @@ Finder에서 앱 보기	Show app in Finder	Finder でアプリを表示
 현재 실행 중인 Acrux에 화면 기록 권한이 필요합니다.	The running copy of Acrux needs Screen Recording access.	起動中の Acrux に画面収録の権限が必要です。
 현재 실행 중인 Acrux에 손쉬운 사용 권한이 필요합니다.	The running copy of Acrux needs Accessibility access.	起動中の Acrux にアクセシビリティの権限が必要です。
 현재 실행 중인 Acrux에 화면 기록과 손쉬운 사용 권한이 필요합니다.	The running copy of Acrux needs Screen Recording and Accessibility access.	起動中の Acrux に画面収録とアクセシビリティの権限が必要です。
-지형을 다시 찾는 중 · 이동을 멈추고 탑뷰 방향과 줌을 맞추세요.	Looking for terrain. Stop moving and restore the top-down direction and zoom.	地形を再検出中。移動を止め、真上からの向きとズームを戻してください。
-12초 동안 지형을 찾지 못해 기록을 중단했습니다. 스폰에서 탑뷰와 줌을 다시 맞추세요.	Terrain lost for 12 seconds. Recording stopped. Restore the top-down view and zoom at spawn.	12秒間地形を検出できず、記録を中断しました。スポーン地点で真上からの視点とズームを戻してください。
+지형의 경계가 부족합니다. 주변 바닥과 길이 더 보이게 줌을 줄여 주세요.	Too few terrain features. Zoom out to show more ground and paths.	地形の特徴が足りません。周囲の地面や道がもっと見えるようにズームアウトしてください。
+발밑을 확인할 수 없습니다. 캐릭터 주변이 보이게 해 주세요.	Cannot see the ground under your character. Keep the surrounding area visible.	足元を確認できません。キャラクターの周囲が見えるようにしてください。
+조작 창이 지형을 가립니다. 창을 화면 가장자리로 옮겨 주세요.	The controls are covering the terrain. Move them to the edge of the screen.	操作パネルが地形を隠しています。画面の端に移動してください。
+비슷한 지형이 여러 곳에 보입니다. 이동을 멈추고 잠시 기다려 주세요.	Several areas look alike. Stop moving and wait a moment.	似た地形が複数あります。移動を止めて少しお待ちください。
+이전 지형과 일치하지 않습니다. 이동을 멈추고 화면 효과가 사라질 때까지 기다려 주세요.	Terrain no longer matches. Stop moving and wait for visual effects to clear.	前の地形と一致しません。移動を止めて画面のエフェクトが消えるまでお待ちください。
+새 화면을 기다립니다. 게임 화면이 보이는지 확인해 주세요.	Waiting for a new frame. Make sure the game is visible.	新しいフレームを待っています。ゲーム画面が見えるか確認してください。
+기존 경로와 스폰 지형이 다릅니다. 같은 위치와 탑뷰, 줌으로 다시 시도하세요.	The spawn terrain differs from the saved route. Restore the original position, top-down view and zoom, then try again.	保存した経路とスポーン地点の地形が異なります。同じ位置、真上からの視点、ズームで再試行してください。
+스폰 지형을 연속으로 확인하지 못했습니다. 화면을 가리지 말고 탑뷰에서 잠시 멈춰 주세요.	Could not confirm spawn terrain in consecutive frames. Keep the screen clear and stay still in top-down view.	スポーン地点の地形を連続して確認できませんでした。画面を遮らず、真上からの視点でしばらく静止してください。
+12초 동안 지형을 찾지 못해 기록을 중단했습니다. 로그에서 마지막 원인을 확인해 주세요.	Recording stopped after 12 seconds without a terrain match. Check the log for the last cause.	12秒間地形を検出できず、記録を中断しました。最後の原因をログで確認してください。
 스폰	Spawn	スポーン
 스폰과 카메라	Spawn and camera	スポーンとカメラ
 스폰에서 출발	Start at spawn	スポーンから出発
@@ -139,7 +146,11 @@ Fish / Exit 버튼 가운데 (같은 자리)	Center of the Fish / Exit button (s
 알 수 없는 화면 비율	Unknown screen ratio	不明な画面比率
 업데이트 로그	Update log	アップデートログ
 새 버전이 있습니다	An update is available	新しいバージョンがあります
-매크로는 계속 실행됩니다. 앱을 닫고 다시 열면 자동으로 업데이트합니다.	The macro will keep running. Close and reopen the app to update automatically.	マクロは実行を続けます。アプリを閉じて再度開くと自動で更新されます。
+매크로는 계속 실행됩니다. 완전 종료 후 다시 열면 자동으로 업데이트합니다.	The macro will keep running. Quit Acrux and reopen it to update automatically.	マクロは実行を続けます。Acrux を終了して再度開くと自動で更新されます。
+백그라운드 전환	Run in background	バックグラウンドで実行
+완전 종료	Quit Acrux	Acrux を終了
+창을 닫아도 매크로는 계속 실행됩니다. 트레이 아이콘을 눌러 돌아오세요.	The macro keeps running when you close the window. Use the tray icon to return.	ウィンドウを閉じてもマクロは動き続けます。トレイアイコンから戻れます。
+매크로를 멈추고 Acrux를 종료합니다.	Stop the macro and quit Acrux.	マクロを停止して Acrux を終了します。
 릴리스 보기	View release	リリースを見る
 지금까지 바뀐 점	What has changed so far	これまでの変更点
 지금까지 올라온 업데이트에서 바뀐 점	What changed in each update so far	これまでのアップデートの変更点

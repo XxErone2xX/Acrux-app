@@ -4,7 +4,7 @@
   "tasks": [
     {
       "path": "docs/tasks/README.md",
-      "line": 42,
+      "line": 43,
       "requirements": [
         "APP-06"
       ],
@@ -17,7 +17,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 44,
+      "line": 45,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -35,7 +35,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 45,
+      "line": 46,
       "requirements": [
         "APP-06"
       ],
@@ -48,7 +48,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 46,
+      "line": 47,
       "requirements": [
         "BIO-01",
         "BIO-02"
@@ -62,7 +62,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 47,
+      "line": 48,
       "requirements": [
         "APP-02",
         "FISH-01",
@@ -77,7 +77,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 48,
+      "line": 49,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -92,7 +92,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 49,
+      "line": 50,
       "requirements": [
         "MOVE-01",
         "APP-02"
@@ -106,7 +106,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 50,
+      "line": 51,
       "requirements": [
         "MOVE-01",
         "APP-05"
@@ -120,7 +120,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 51,
+      "line": 52,
       "requirements": [
         "FISH-02",
         "FISH-03"
@@ -134,7 +134,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 52,
+      "line": 53,
       "requirements": [
         "APP-04",
         "DC-01",
@@ -149,7 +149,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 53,
+      "line": 54,
       "requirements": [
         "SELL-01",
         "SELL-02"
@@ -163,7 +163,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 54,
+      "line": 55,
       "requirements": [
         "APP-03",
         "APP-05",
@@ -179,7 +179,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 55,
+      "line": 56,
       "requirements": [
         "APP-02",
         "APP-05"
@@ -187,13 +187,13 @@
       "id": "WP-014",
       "status": "active",
       "depends_on": [],
-      "entry": "Android 매크로 시작·정지와 캡처 세션의 연동 요청 검토",
-      "deliverable": "P2 · 캡처 제어 설계안",
-      "exit": "사용자 승인, 수동 종료, 재시작, 보정·테스트 등 캡처가 필요한 다른 작업의 처리 규칙과 화면 안내를 정한다."
+      "entry": "Android 기기에서 캡처 승인 후 앱 전환·회전·조이스틱 탐색·알림 조작",
+      "deliverable": "P2 · [캡처 상태와 알림](../verification/background.md)",
+      "exit": "대기 중 버퍼를 해제하고 같은 승인으로 재개한다. 화면이 가려지면 입력을 보내지 않는다. 알림에서 앱 복귀·정지·캡처 종료가 구분되고 종료 후 다시 승인받는다."
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 56,
+      "line": 57,
       "requirements": [
         "APP-06",
         "API-01"
@@ -207,7 +207,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 57,
+      "line": 58,
       "requirements": [
         "MOVE-01",
         "APP-02"
@@ -221,7 +221,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 58,
+      "line": 59,
       "requirements": [
         "FISH-02",
         "FISH-03",
@@ -236,7 +236,23 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 43,
+      "line": 60,
+      "requirements": [
+        "APP-01",
+        "APP-02",
+        "APP-04",
+        "APP-06"
+      ],
+      "id": "WP-018",
+      "status": "active",
+      "depends_on": [],
+      "entry": "Windows와 macOS에서 작업 중 설정을 바꾸고 창을 닫아 트레이로 복귀",
+      "deliverable": "P1 · [PC 백그라운드 전환 검사](../verification/background.md)",
+      "exit": "설정과 세션이 이어지고 복귀할 때 창이 하나만 보인다. 정지는 입력을 해제한다. 완전 종료 뒤 재실행할 때 업데이트를 확인한다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 44,
       "requirements": [
         "APP-06"
       ],

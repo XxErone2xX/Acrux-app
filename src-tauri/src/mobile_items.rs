@@ -55,6 +55,7 @@ pub(crate) fn save_mobile_items(settings: Settings) -> Result<(), String> {
         state.macro_settings = old;
         return Err(error);
     }
+    state.settings_applied();
     Ok(())
 }
 
@@ -74,7 +75,7 @@ pub(crate) async fn mobile_item_action(action: String) -> Result<(), String> {
             if state.phase().active() || state.coordinator.running {
                 return Err("실행 중인 작업을 먼저 중지하세요.".into());
             }
-            let cfg = state.macro_config();
+            let mut cfg = state.macro_config();
             crate::items::mobile_items(&cfg)
                 .filter(|items| items.iter().any(|it| it.on && !it.name.trim().is_empty()))
                 .ok_or("사용할 아이템을 추가하세요.")?;
@@ -87,7 +88,8 @@ pub(crate) async fn mobile_item_action(action: String) -> Result<(), String> {
                     return Err("아이템 사용을 켜 주세요.".into());
                 }
                 state.mobile_fishing = false;
-                state.coordinator.start(&cfg, crate::now())?;
+                cfg["mfish"]["enabled"] = false.into();
+                state.start_schedule(cfg)?;
             }
             state.generation = state.generation.wrapping_add(1);
             foreground.stay_in_game();

@@ -6,7 +6,7 @@ authority: source
 summary: 후속 검증의 선행 조건과 산출물, 완료 기준을 관리한다.
 owners: [docs/spec/acceptance.md]
 tags: [tasks, verification]
-related: [verify-alpha-104, feedback-alpha-2026-12-19, feedback-alpha-107, verify-biome-sessions, verify-device-input, feedback-alpha-109, feedback-alpha-110, verify-runtime-cost]
+related: [verify-alpha-104, feedback-alpha-2026-12-19, feedback-alpha-107, verify-biome-sessions, verify-device-input, feedback-alpha-109, feedback-alpha-110, verify-runtime-cost, verify-tablet-tracking]
 ---
 
 # 후속 검증 작업
@@ -17,17 +17,18 @@ related: [verify-alpha-104, feedback-alpha-2026-12-19, feedback-alpha-107, verif
 
 ## 이번 피드백의 우선순위
 
-[12월 19일 첫 조사](../verification/alpha-feedback-2026-12-19.md), [#107](../verification/alpha-107-feedback.md), [#109](../verification/alpha-109-feedback.md)에 이어 [#110 공지 이후 조사](../verification/alpha-110-feedback.md)를 반영했다. 예상하지 않은 입력과 사용을 막는 문제부터 확인한다. Windows와 Android에서는 제보 기기의 실제 빌드를 먼저 기록한다.
+[12월 19일 첫 조사](../verification/alpha-feedback-2026-12-19.md), [#107](../verification/alpha-107-feedback.md), [#109](../verification/alpha-109-feedback.md)에 이어 [#110 공지 이후 조사](../verification/alpha-110-feedback.md)를 반영했다. 예상하지 않은 입력과 사용을 막는 문제부터 확인한다. 이전 제보의 Windows와 Android 빌드는 미확인이다. 새 [갤럭시탭 7 제보](../verification/tablet-tracking.md)는 Android #111이다.
 
 | 순서 | 대상 | 먼저 확인할 이유 |
 | --- | --- | --- |
 | P0 · WP-003 | Windows 입력과 실행 | 채팅에 `/`가 반복되고 리스폰이 연속 두 번 발생했다는 제보다. F3 무반응과 낚시 미실행도 시작과 복구 단계별로 구분한다. |
-| P0 · WP-008·009 | Android 길 기록과 스폰 출발 | 태블릿에서 패드가 뜨기 전의 스폰 확인 실패와 패드가 뜬 뒤 12초간 지형을 찾지 못한 경우가 모두 확인됐다. |
+| P0 · WP-008·009 | Android 길 기록과 스폰 출발 | 갤럭시탭 7 #111에서 지형 안내가 반복됐다. 패드 표시 전의 스폰 등록 실패와 표시 후의 추적 중단을 구분하고 마지막 원인, 저장 결과와 첫 출발을 확인한다. |
 | P0 · WP-016 | PC 경로 등록과 저장 | 낚시와 판매 중 한 경로만 빠져도 판매 테스트가 막힌다. Mac #110에서 두 번째 경로 저장과 줌 조절 후 첫 이동을 다시 확인한다. |
 | P1 · WP-017·003 | Windows 낚시 창 닫기와 비공개 서버 재접속 | 제목 쪽 오클릭을 판매 전후로 비교한다. 재접속은 기존 창 종료와 입장 확인을 따로 검사한다. |
 | P1 · WP-012·013 | 판매 진입과 목적지 선택 | 경로가 준비됐을 때 카메라 각도에 따른 상호작용 표시와 대화 진입을 확인한다. 선택 가능한 바닥과 직접 걸어가야 할 경우를 표시한다. |
 | P1 · WP-006·007·010·011 | Mac 권한과 Android 보정·낚시·화면 | Mac 한 대에서 #110의 권한 요청 버튼 동작이 확인됐다. 설정 복귀 후 재검사와 기존 기기별 항목은 계속 확인한다. |
-| P2 · WP-014 | 캡처 연동 | 사용자 승인과 수동 종료 동작을 정하는 제안 단계다. |
+| P1 · WP-018 | PC 트레이 | Windows와 macOS에서 닫기·복귀와 입력 해제를 실제 작업 중에 확인한다. |
+| P2 · WP-014 | 캡처 연동 | [캡처 대기](../verification/background.md)를 구현했다. Android 실기기에서 버퍼 재연결과 종료를 검증한다. |
 
 [12월 20일 패치와 처리 시간](../verification/runtime-cost.md)에서 WP-003·008·009·016·017의 로컬 검사 범위를 확인한다. 재시험 시 빌드와 기기, 같은 장면에서 1분간의 프로세스 CPU 사용률을 남긴다. 경로는 등록·추적·도착을 구분하고 로그의 해상도와 가림 영역 수를 함께 확인한다.
 
@@ -52,9 +53,10 @@ WP-002와 WP-004는 새 빌드가 나올 때 확인한다.
 | WP-011 | active | APP-04, DC-01, BIO-01 | - | Android 로그·봇 명령어·바이옴 탭에서 화면 회전, 복귀, 글꼴 배율 변경 | P1 · 탭 본문 압축 재현과 수정 | 각 탭의 본문과 버튼이 읽고 누를 수 있는 크기를 유지하며 마지막 항목까지 스크롤된다. |
 | WP-012 | active | SELL-01, SELL-02 | - | 상점 열기부터 Sell All까지 PC OCR별 결과와 Android 설정 비교 | P1 · [판매 진입 조건](../verification/alpha-109-feedback.md#출발과-판매)과 판매 보정 | 두 경로와 좌표가 준비된 상태에서 도착 후 카메라 각도별 상호작용 표시와 대화 진입을 확인한다. 상점·탭·판매 버튼을 구별한다. 불명확하면 구매나 판매를 실행하지 않고 기존 좌표를 유지한다. |
 | WP-013 | active | APP-03, APP-05, FISH-01, MOVE-01 | - | 작은 macOS 창과 Android 조작 창에서 설정을 처음부터 진행 | P1 · [목적지 선택](../verification/alpha-109-feedback.md#목적지-선택)과 설정 안내 | 강조 영역이 실제 버튼에 맞고, 누를 수 있는 항목·저장 여부·한 판 테스트 결과를 구별할 수 있다. 도감 없이 탑뷰와 줌을 맞추는 법을 안내한다. 선택 가능한 바닥, 캐릭터 근처와 가장자리의 제한, 직접 걸어가야 하는 경우를 구분한다. 거절 시 이유와 다음 동작을 안내한다. |
-| WP-014 | active | APP-02, APP-05 | - | Android 매크로 시작·정지와 캡처 세션의 연동 요청 검토 | P2 · 캡처 제어 설계안 | 사용자 승인, 수동 종료, 재시작, 보정·테스트 등 캡처가 필요한 다른 작업의 처리 규칙과 화면 안내를 정한다. |
+| WP-014 | active | APP-02, APP-05 | - | Android 기기에서 캡처 승인 후 앱 전환·회전·조이스틱 탐색·알림 조작 | P2 · [캡처 상태와 알림](../verification/background.md) | 대기 중 버퍼를 해제하고 같은 승인으로 재개한다. 화면이 가려지면 입력을 보내지 않는다. 알림에서 앱 복귀·정지·캡처 종료가 구분되고 종료 후 다시 승인받는다. |
 | WP-015 | complete | APP-06, API-01 | - | 설치 파일 선택과 빌드 번호 확인 과정 점검 | [알파 설치와 버전 확인](../next.md#알파-설치-후-확인) · [빌드 검증](../verification/device-input.md) | 플랫폼별 파일, 정식 앱과 별도 설치, 기존 모드 호환 범위, macOS 권한, PC #103 이하의 수동 갱신과 빌드 확인 방법을 한 곳에서 찾을 수 있다. #107에서는 일반 설정 유지와 이전 경로 재지정을 구분한다. |
 | WP-016 | active | MOVE-01, APP-02 | - | Windows와 macOS에서 첫 경로와 두 번째 경로의 순서를 바꿔 등록하고 게임 포커스를 유지하거나 바꾼 뒤 F6과 도착 버튼으로 각각 확정 | P0 · [제보와 재현](../verification/alpha-109-feedback.md#도착과-저장) · [저장과 재시도 검사](../verification/route-arrival.md) | 스폰 불일치, 기록 도중 지형 유실, 파일 저장 실패를 구분한다. 정상 기록은 두 입력 모두 선택한 장소에만 저장되고 재실행 후에도 남는다. 지형이 불명확할 때 기존 경로를 보존하고 실패 사유와 재시도 방법을 표시한다. |
 | WP-017 | active | FISH-02, FISH-03, SELL-01 | - | Windows에서 판매 전과 복귀 후에 낚시 창의 닫기 버튼이 선명하거나 흐리거나 사라진 화면 확보 | P1 · [닫기 위치](../verification/alpha-110-feedback.md#닫기-위치)의 후보와 최종 클릭 좌표 | 제목과 주변 UI에 대한 오클릭이 없다. 버튼이 보이면 정상적으로 닫고 불명확하면 입력을 보류한다. 닫힘을 확인한 뒤에만 다음 투척을 진행한다. |
+| WP-018 | active | APP-01, APP-02, APP-04, APP-06 | - | Windows와 macOS에서 작업 중 설정을 바꾸고 창을 닫아 트레이로 복귀 | P1 · [PC 백그라운드 전환 검사](../verification/background.md) | 설정과 세션이 이어지고 복귀할 때 창이 하나만 보인다. 정지는 입력을 해제한다. 완전 종료 뒤 재실행할 때 업데이트를 확인한다. |
 
 [필수 인수 기준](../spec/acceptance.md#필수-인수-기준)과 [현재 개발 상태](../current/now.md)에서 범위를 확인한다.

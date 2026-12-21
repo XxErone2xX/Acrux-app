@@ -59,10 +59,13 @@ const tuningKeys = {
 
 let announcedBuild = "";
 let updateNotice: HTMLElement | undefined;
-function showUpdate(build: string) {
+function showUpdate(build: string, started?: number) {
   if (build === announcedBuild || !/^[a-f0-9]{40}$/i.test(build)) return;
   announcedBuild = build;
   updateNotice?.remove();
+  const dismissed = "acrux.alpha.dismissedUpdate";
+  const notice = started ? `${started}/${build}` : "";
+  if (notice && localStorage.getItem(dismissed) === notice) return;
   const card = document.createElement("aside");
   card.className = "card alpha-update";
   card.setAttribute("role", "status");
@@ -73,14 +76,17 @@ function showUpdate(build: string) {
   title.append(revision);
   const hint = document.createElement("p");
   hint.className = "hint";
-  hint.textContent = "매크로는 계속 실행됩니다. 앱을 닫고 다시 열면 자동으로 업데이트합니다.";
+  hint.textContent = "매크로는 계속 실행됩니다. 완전 종료 후 다시 열면 자동으로 업데이트합니다.";
   const actions = document.createElement("div");
   actions.className = "confirm-btns";
   const close = document.createElement("button");
   close.type = "button";
   close.className = "btn ghost";
   close.textContent = "닫기";
-  close.addEventListener("click", () => card.remove());
+  close.addEventListener("click", () => {
+    card.remove();
+    if (notice) localStorage.setItem(dismissed, notice);
+  });
   const open = document.createElement("button");
   open.type = "button";
   open.className = "btn";
@@ -96,7 +102,7 @@ function showUpdate(build: string) {
 }
 
 function applyStatus(s: Status) {
-  if (s.updateAvailable) showUpdate(s.updateAvailable);
+  if (s.updateAvailable) showUpdate(s.updateAvailable, s.featureStats?.started);
   config.macro_on = s.macroRunning === true;
   routeVersion = s.routesVersion ?? routeVersion;
   const positions = s.positions;
@@ -568,7 +574,7 @@ async function request(name: string, payload: Bag) {
         ret: { running: s.returning && !s.playOnly, msg: s.message },
         ...s.featureStatuses,
         mfish: { ...s.featureStatuses?.mfish, stats: s.stats },
-        stats: { session: { ...s.featureStats?.session, ...stats(s.stats) }, all: { ...s.featureStats?.all, ...stats(s.totals) }, since: s.featureStats?.since, started: openedAt },
+        stats: { session: { ...s.featureStats?.session, ...stats(s.stats) }, all: { ...s.featureStats?.all, ...stats(s.totals) }, since: s.featureStats?.since, started: s.featureStats?.started ?? openedAt },
       };
     }
     case "discord_state": return discordState();
@@ -742,12 +748,63 @@ async function request(name: string, payload: Bag) {
   }
 }
 
+type ShellWindow = Window & {
+  acruxRequestClose?: (quit: boolean) => Promise<void>;
+  acruxFlushSettings?: () => Promise<boolean>;
+};
+
+let closing = false;
+async function requestClose(quit: boolean) {
+  if (closing) return;
+  closing = true;
+  try {
+    // Finish the active input's change handler before draining queued writes.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    document.body.inert = true;
+    if (await (window as ShellWindow).acruxFlushSettings?.() === false) return;
+    await configSaves;
+    await invoke("desktop_window", { action: quit ? "quit" : "background" });
+  } catch (error) {
+    reportError(String(error));
+  } finally {
+    document.body.inert = false;
+    closing = false;
+  }
+}
+
+function addSessionActions() {
+  const home = document.getElementById("main");
+  if (!home) return;
+  const actions = document.createElement("div");
+  actions.className = "desktop-session";
+  for (const [label, title, quit] of [
+    ["백그라운드 전환", "창을 닫아도 매크로는 계속 실행됩니다. 트레이 아이콘을 눌러 돌아오세요.", false],
+    ["완전 종료", "매크로를 멈추고 Acrux를 종료합니다.", true],
+  ] as const) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn ghost";
+    button.textContent = label;
+    button.title = title;
+    button.addEventListener("click", () => void requestClose(quit));
+    actions.append(button);
+  }
+  home.append(actions);
+}
+
 function openDesktop() {
   const desktopWindow = window as Window & { acruxDesktopApi?: typeof desktopApi };
   desktopWindow.acruxDesktopApi = desktopApi;
   const script = document.createElement("script");
   script.src = new URL("app.js", location.href).href;
-  script.addEventListener("load", addConnectionRow);
+  script.addEventListener("load", () => {
+    addConnectionRow();
+    if ("__TAURI_INTERNALS__" in window) {
+      (window as ShellWindow).acruxRequestClose = requestClose;
+      addSessionActions();
+      void invoke("desktop_window", { action: "ready" }).catch(error => reportError(String(error)));
+    }
+  });
   document.body.append(script);
 }
 

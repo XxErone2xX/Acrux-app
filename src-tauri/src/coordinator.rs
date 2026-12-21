@@ -18,12 +18,23 @@ pub(crate) const FEATURES: &[&str] = &[
 #[derive(Clone, Copy)]
 pub(crate) struct Observation {
     pub region: Rect,
-    pub ocr: bool,
+    ocr: bool,
     pub scale: u32,
     pub pad: u32,
     pub token: u64,
-    pub background: bool,
+    purpose: Purpose,
 }
+impl Observation {
+    pub fn background(self) -> bool {
+        !matches!(self.purpose, Purpose::Job)
+    }
+    pub fn needs_ocr(self, frame: &Frame<'_>) -> bool {
+        self.ocr
+            && (!matches!(self.purpose, Purpose::Craft)
+                || activities::craft_color(frame, self.region))
+    }
+}
+#[derive(Clone, Copy)]
 enum Purpose {
     Job,
     Merchant(bool),
@@ -93,7 +104,7 @@ struct Urgent {
 pub(crate) struct Coordinator {
     pub running: bool,
     active: Option<Active>,
-    request: Option<(Observation, Purpose)>,
+    request: Option<Observation>,
     next_token: u64,
     awaiting_input: bool,
     awaiting_cleanup: bool,
@@ -107,6 +118,7 @@ pub(crate) struct Coordinator {
     craft_at: f64,
     memory_at: f64,
     item_retry: f64,
+    mobile_items: Option<Vec<items::MobileItem>>,
     mobile_pending: std::collections::BTreeSet<String>,
     item_last: BTreeMap<String, f64>,
     item_used: BTreeMap<String, u64>,
@@ -138,6 +150,7 @@ impl Default for Coordinator {
             craft_at: f64::NEG_INFINITY,
             memory_at: 0.,
             item_retry: 0.,
+            mobile_items: None,
             mobile_pending: Default::default(),
             item_last: BTreeMap::new(),
             item_used: BTreeMap::new(),
@@ -169,7 +182,7 @@ impl Coordinator {
         self.awaiting_input
     }
     pub fn observation(&self) -> Option<Observation> {
-        self.request.as_ref().map(|(r, _)| *r)
+        self.request
     }
     pub fn hold(&self) -> Option<Hold> {
         self.active.as_ref().map(|a| a.hold)
@@ -205,6 +218,9 @@ impl Coordinator {
             self.logs.pop_front();
         }
     }
+    pub fn update_items(&mut self, config: &Value) {
+        self.mobile_items = items::mobile_items(config);
+    }
     pub fn start(&mut self, config: &Value, at: f64) -> Result<(), String> {
         if self.active.is_some() {
             return Err("실행 중인 작업을 먼저 중지하세요.".into());
@@ -214,15 +230,16 @@ impl Coordinator {
         }
         self.running = true;
         self.mobile_pending.clear();
-        if let Some(list) = items::mobile_items(config) {
+        self.update_items(config);
+        if let Some(list) = &self.mobile_items {
             self.item_retry = 0.;
             self.mobile_pending.extend(
-                list.into_iter()
+                list.iter()
                     .filter(|it| it.trigger == "start")
-                    .map(|it| it.id),
+                    .map(|it| it.id.clone()),
             );
         }
-        self.last_biome = biome::status().history.last().cloned();
+        self.last_biome = biome::observation().latest;
         self.merchant_at = at - 15.;
         self.craft_at = at - 2.;
         self.log("매크로 켜짐");
@@ -483,20 +500,16 @@ impl Coordinator {
     }
     fn observe(&mut self, region: Rect, ocr: bool, scale: u32, pad: u32, purpose: Purpose) {
         self.next_token = self.next_token.wrapping_add(1);
-        let background = !matches!(&purpose, Purpose::Job);
-        self.request = Some((
-            Observation {
-                region,
-                ocr,
-                scale,
-                pad,
-                token: self.next_token,
-                background,
-            },
+        self.request = Some(Observation {
+            region,
+            ocr,
+            scale,
+            pad,
+            token: self.next_token,
             purpose,
-        ));
+        });
     }
-    pub fn poll(&mut self, config: &Value, biome: &biome::Status, at: f64) {
+    pub fn poll(&mut self, config: &Value, at: f64) {
         if self
             .merchant_pending
             .as_ref()
@@ -521,23 +534,24 @@ impl Coordinator {
         if !self.running || self.screen_job() {
             return;
         }
-        let occurrence = biome.history.last().cloned();
-        let own = biome.watching && biome.owner == "ok";
+        let biome = biome::observation();
+        let occurrence = biome.latest;
+        let own = biome.own;
         if occurrence != self.last_biome {
-            if let Some(list) = items::mobile_items(config) {
+            if let Some(list) = &self.mobile_items {
                 let name = biome.current.as_deref().unwrap_or("");
                 for it in list {
                     if it.trigger == "biome" {
                         self.mobile_pending.remove(&it.id);
                         if biome.watching && it.biomes.iter().any(|n| n.eq_ignore_ascii_case(name))
                         {
-                            self.mobile_pending.insert(it.id);
+                            self.mobile_pending.insert(it.id.clone());
                         }
                     } else if it.trigger == "biomeChange"
                         && self.last_biome.is_some()
                         && biome.watching
                     {
-                        self.mobile_pending.insert(it.id);
+                        self.mobile_pending.insert(it.id.clone());
                     }
                 }
             }
@@ -647,8 +661,8 @@ impl Coordinator {
             return;
         }
         if enabled(config, "mitem") && at >= self.item_retry {
-            let keys = if let Some(list) = items::mobile_items(config) {
-                list.into_iter()
+            let keys = if let Some(list) = &self.mobile_items {
+                list.iter()
                     .filter(|it| {
                         it.allowed(biome.current.as_deref())
                             && if it.trigger == "every" {
@@ -659,7 +673,7 @@ impl Coordinator {
                                 self.mobile_pending.contains(&it.id)
                             }
                     })
-                    .map(|it| it.id)
+                    .map(|it| it.id.clone())
                     .collect()
             } else {
                 items::TIMED_ITEMS
@@ -788,13 +802,14 @@ impl Coordinator {
         token: u64,
         config: &Value,
         at: f64,
-        frame: &Frame<'_>,
+        frame: Option<&Frame<'_>>,
         words: Result<Vec<Word>, String>,
     ) -> Option<Step> {
-        if self.request.as_ref().is_none_or(|(r, _)| r.token != token) {
+        if self.request.is_none_or(|r| r.token != token) {
             return None;
         }
-        let (_, purpose) = self.request.take().unwrap();
+        let request = self.request.take().unwrap();
+        let purpose = request.purpose;
         let words = match words {
             Ok(words) => words,
             Err(error) => {
@@ -817,7 +832,7 @@ impl Coordinator {
         match purpose {
             Purpose::Job => {
                 let active = self.active.as_mut()?;
-                let step = active.runner.tick(at, Some(frame), &words);
+                let step = active.runner.tick(at, frame, &words);
                 self.process(step, at)
             }
             Purpose::Merchant(manual) => {
@@ -859,7 +874,10 @@ impl Coordinator {
                 None
             }
             Purpose::Craft => {
-                if let Some(name) = activities::craft_notice(config, frame, &words) {
+                if read_region(&config["base"]["notice_region"]) != Some(request.region) {
+                    return None;
+                }
+                if let Some(name) = activities::craft_notice(config, &words) {
                     if self
                         .craft_seen
                         .get(&name)
@@ -1025,7 +1043,7 @@ impl Coordinator {
             result[active.feature] = state;
         }
         if matches!(
-            self.request.as_ref().map(|(_, p)| p),
+            self.request.map(|r| r.purpose),
             Some(Purpose::Merchant(true))
         ) {
             result["mmerch"]["running"] = true.into();
@@ -1085,4 +1103,53 @@ fn read_region(value: &Value) -> Option<Rect> {
         && r.0 < r.2
         && r.1 < r.3)
         .then_some(r)
+}
+
+#[cfg(test)]
+#[test]
+fn only_craft_ocr_requires_blue_in_the_notice_region() {
+    let mut state = Coordinator::default();
+    let rect = Rect(0., 0., 0.5, 0.5);
+    let mut bytes = vec![0; 100 * 20 * 3];
+    state.observe(rect, true, 1, 0, Purpose::Craft);
+    let request = state.observation().unwrap();
+    assert!(request.background());
+    // 50 x 10 pixels. Exactly 3 blue pixels are required in this region.
+    for x in [0, 1, 51, 2] {
+        bytes[x * 3..x * 3 + 3].copy_from_slice(&[80, 180, 240]);
+        let frame = Frame::new(&bytes, 100, 20, 300, 3, false).unwrap();
+        assert_eq!(request.needs_ocr(&frame), x == 2);
+    }
+    let blank = vec![0; bytes.len()];
+    let frame = Frame::new(&blank, 100, 20, 300, 3, false).unwrap();
+    state.observe(rect, true, 1, 0, Purpose::Merchant(false));
+    let merchant = state.observation().unwrap();
+    assert!(merchant.background() && merchant.needs_ocr(&frame));
+    state.observe(rect, false, 1, 0, Purpose::Job);
+    let job = state.observation().unwrap();
+    assert!(!job.background() && !job.needs_ocr(&frame));
+}
+
+#[cfg(test)]
+#[test]
+fn applied_settings_replace_scheduled_mobile_items() {
+    let mut state = crate::Runtime::default();
+    let mut config = state.macro_config();
+    config["mitem"] = json!({"enabled":true, "mobileItems":[{
+        "id":"one","name":"A","on":true,"amount":1,"trigger":"start","min":2.,
+        "biomes":[],"only":[],"not":[]
+    }]});
+    state.start_schedule(config).unwrap();
+    assert!(state.coordinator.mobile_pending.contains("one"));
+    state.next_poll = 10.;
+    state.macro_settings["mitem"]["mobileItems"][0]["amount"] = 3.into();
+    state.settings_applied();
+    assert_eq!(state.next_poll, 0.);
+    assert_eq!(
+        state.coordinator.mobile_items.as_ref().unwrap()[0].amount,
+        3
+    );
+    state.macro_settings["mitem"]["mobileItems"] = Value::Null;
+    state.settings_applied();
+    assert!(state.coordinator.mobile_items.is_none());
 }

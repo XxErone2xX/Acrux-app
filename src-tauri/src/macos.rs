@@ -400,11 +400,23 @@ pub fn start() -> io::Result<()> {
             let mut skip = false;
             let mut last_access = Instant::now();
             loop {
+                if let Some(done) = crate::background::quit_request() {
+                    if let Some(mut last) = stateful.take() {
+                        last.release();
+                    }
+                    let _ = done.send(());
+                    return;
+                }
                 let (phase, generation) = {
                     let s = runtime();
                     (s.phase(), s.generation)
                 };
-                let w = window(true);
+                let safe_down = unsafe { acrux_pressed(40) };
+                let w = if phase.active() || safe_down || !crate::background::resident() {
+                    window(true)
+                } else {
+                    None
+                };
                 if stateful.as_ref().is_some_and(|s| {
                     s.generation != generation
                         || !phase.active()
@@ -414,7 +426,7 @@ pub fn start() -> io::Result<()> {
                         last.release();
                     }
                 }
-                let k = unsafe { acrux_pressed(40) } && w.is_some();
+                let k = safe_down && w.is_some();
                 if k && !skip {
                     crate::biome::skip_safe();
                 }

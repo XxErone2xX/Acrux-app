@@ -34,6 +34,7 @@ function desktop(options = {}) {
   const invoke = async (name, payload) => {
     calls.push([name, structuredClone(payload)]);
     if (name === 'desktop_update_status') return options.startup(payload);
+    if (name === 'desktop_window') return;
     if (name === 'mods_list') return { mods: [] };
     if (name === 'macro_settings') { if (options.configError) throw new Error(options.configError); return structuredClone(config); }
     if (name === 'save_macro_settings') {
@@ -84,19 +85,61 @@ function desktop(options = {}) {
     removeEventListener: (key, fn) => { if (key === 'focus') focus.delete(fn); },
   };
   if (options.startup) window.__TAURI_INTERNALS__ = {};
-  const storage = new Map();
+  const storage = options.storage ?? new Map();
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText, {
     exports: {}, require: name => { assert.ok(name in modules, name); return modules[name]; },
-    window, navigator: { language: 'ko-KR' }, document: { createElement: tag => new Element(tag), body: new Element('body') },
+    window, HTMLElement: Element, navigator: { language: 'ko-KR' },
+    document: { createElement: tag => new Element(tag), body: new Element('body'),
+      getElementById: id => id === 'main' ? new Element('main') : null, querySelector: () => null },
     location: { href: 'http://localhost/desktop/index.html' }, URL, structuredClone, ArrayBuffer, DataView, Uint8ClampedArray,
     localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
     CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
     ImageData: class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } }, setTimeout: options.timer ?? setTimeout,
   });
-  return { get api() { return window.acruxDesktopApi; }, calls, current, errors, elements, focus, stored: () => structuredClone(config) };
+  return { get api() { return window.acruxDesktopApi; }, window, calls, current, errors, elements, focus, stored: () => structuredClone(config) };
 }
 
 const flush = async () => { for (let i=0;i<24;i++) await Promise.resolve(); };
+
+async function nativeWindow(options = {}) {
+  const app = desktop({ ...options, startup: () => ({ phase: 'ready' }) });
+  await flush();
+  app.elements.find(el => el.tag === 'script').emit('load');
+  await app.api('state', {});
+  return app;
+}
+
+test('closing once drains in-flight settings before releasing the webview without stopping the session', async () => {
+  let resume;
+  const app = await nativeWindow({ saveWait: new Promise(resolve => { resume = resolve; }) });
+  const pending = app.api('set_config', { patch: { mfish: { ...defaults.mfish, enabled: true } } });
+  await flush();
+  let flushed = 0;
+  app.window.acruxFlushSettings = async () => { ++flushed; return true; };
+  const closing = app.window.acruxRequestClose(false);
+  await app.window.acruxRequestClose(false);
+  const actions = () => app.calls.filter(([name]) => name === 'desktop_window').map(([,p]) => p.action);
+  assert.deepEqual(actions(), ['ready']);
+  assert.equal(flushed, 1);
+  resume();
+  await Promise.all([pending, closing]);
+  assert.deepEqual(actions(), ['ready', 'background']);
+  assert.equal(app.stored().mfish.enabled, true);
+  assert.equal(app.calls.some(([name]) => name === 'macro_action'), false);
+});
+
+test('failed flush leaves the window interactive and quit remains distinct from background', async () => {
+  const app = await nativeWindow();
+  const buttons = app.elements.find(el => el.className === 'desktop-session').children;
+  app.window.acruxFlushSettings = async () => false;
+  buttons[0].emit('click');
+  await flush();
+  assert.equal(app.elements.find(el => el.tag === 'body').inert, false);
+  app.window.acruxFlushSettings = async () => true;
+  buttons[1].emit('click');
+  await flush();
+  assert.deepEqual(app.calls.filter(([name]) => name === 'desktop_window').map(([,p]) => p.action), ['ready', 'quit']);
+});
 
 test('startup waits for native readiness and can skip a slow update before starting the app', async () => {
   const timers = [];
@@ -125,6 +168,20 @@ test('startup opens the installed UI once if the update status reply fails', asy
   assert.equal(typeof app.api, 'function');
   assert.equal(app.elements.filter(el => el.tag === 'script').length, 1);
   assert.equal(app.calls.at(-1)[1].skip, true);
+});
+
+test('update dismissal survives a new settings window only within the same native session', async () => {
+  const storage = new Map();
+  async function open(started) {
+    const app = desktop({ storage });
+    Object.assign(app.current, { featureStats: { started }, updateAvailable: 'f'.repeat(40) });
+    await app.api('state', {});
+    return app.elements.find(e => e.tag === 'aside');
+  }
+  const notice = await open(82);
+  notice.children.at(-1).children[0].emit('click');
+  assert.equal(await open(82), undefined);
+  assert.ok(await open(83));
 });
 
 test('live updates leave the macro running and open releases only on demand', async () => {
@@ -253,8 +310,10 @@ test('native save rejection restores failed form values while preserving a newer
     toast() {}, renderSummary() {}, renderMpos() {}, rerenderMove() {}, setTimeout() {}, clearTimeout() {},
   };
   for (const name of ['fillPlay','fillBiome','fillMpop','fillRet','renderMfish','renderMitem','renderMmerch','renderMcraft','renderMmatch','renderMblood']) context[name] = () => renders.push(name);
-  vm.runInNewContext(fragment + '\nglobalThis.run=sendSave;', context);
-  await context.run();
+  vm.runInNewContext(fragment, context);
+  context.saveTimer = 1;
+  assert.equal(await context.window.acruxFlushSettings(), false);
+  assert.equal(await context.window.acruxFlushSettings(), true);
   assert.equal(context.config.mfish.bite_max,60);
   assert.equal(context.config.mitem.enabled,true);
   assert.ok(renders.includes('renderMfish'));
