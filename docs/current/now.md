@@ -13,11 +13,11 @@ related: [verify-biome-sessions, verify-device-input]
 
 저자: Shebern_Park / Maintainer
 
-현재 배포본은 2026-12-20의 `dev`, 알파 [#111 · c253633](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-c253633fa85eb8528b70f42963c58f100420bccb)다. [배포 확인](../verification/runtime-cost.md#배포-확인)에서 플랫폼별 검증 범위를 볼 수 있다.
+현재 배포본은 2026-12-21의 `dev`, 알파 [#112 · 53c3af5](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-53c3af56c0947efde0e7b099aec126f936f2fb3f)다. [배포 확인](../verification/background.md#배포-확인)에서 플랫폼별 검증 범위를 볼 수 있다.
 
-**12월 21일 로컬 변경 · 미배포**  갤럭시탭 7의 #111 제보를 받아 [지형 추적과 연산 비용](../verification/tablet-tracking.md)을 다시 검사했다. 이전 영상에서 재현한 12초 초과 중단은 사라졌지만 일시 정지는 남았다. 제보 기기에서 스폰 등록부터 목적지 저장까지는 아직 확인하지 못했다.
+**알파 #112 지형 추적**  갤럭시탭 7의 #111 제보를 받아 [지형 추적과 연산 비용](../verification/tablet-tracking.md)을 다시 검사했다. 이전 영상에서 재현한 12초 초과 중단은 사라졌지만 일시 정지는 남았다. 제보 기기에서 스폰 등록부터 목적지 저장까지는 아직 확인하지 못했다.
 
-**PC 트레이와 Android 캡처 대기 · 로컬 미배포**  [백그라운드 전환](../next.md#백그라운드-전환)을 추가했다. PC는 창을 닫아도 실행 상태가 유지된다. Android는 캡처 권한을 유지하고 대기 중에는 화면 버퍼를 해제한다. [로컬 검사와 실기기 확인 범위](../verification/background.md)를 구분한다.
+**알파 #112 PC 트레이와 Android 캡처 대기**  [백그라운드 전환](../next.md#백그라운드-전환)을 추가했다. PC는 창을 닫아도 실행 상태가 유지된다. Android는 캡처 권한을 유지하고 대기 중에는 화면 버퍼를 해제한다. [배포 검사와 실기기 확인 범위](../verification/background.md)를 구분한다.
 
 **스폰 타일 이동**  [알파 #107](../verification/alpha-107.md)에서 출발점을 스폰으로 통일했다. 구버전의 길은 [새 절차](../next.md#스폰에서-길-지정)로 다시 지정한다. [구현 및 검증 범위](../decisions/spawn-tiles.md)를 기준으로 WP-008·009를 실기기에서 확인한다.
 
@@ -31,6 +31,6 @@ related: [verify-biome-sessions, verify-device-input]
 
 - **PC**  #104부터 실행 시 새 알파를 검사한다. #103까지의 PC 알파 사용자는 자동 업데이트가 포함된 빌드를 한 번 직접 받아야 한다. 실행 중에는 작업을 이어 가며 새 버전을 알린다. [설치 안내](../next.md#pc-알파-자동-업데이트)와 [동작 결정](../decisions/updates.md)을 참고한다.
 - **Android**  실행 중인 게임 위에서 알파 업데이트 소식을 확인할 수 있다. 기기별 알림 권한, 오버레이와 설치 승인 흐름은 실기기 확인 대상이다.
-- **검증 범위**  Arch Linux에서 [#109 → #110](../verification/route-arrival.md#배포와-자동-업데이트)과 [#110 → #111](../verification/runtime-cost.md#배포-확인) 업데이트와 오프라인 재실행 후 설정과 경로 보존을 확인했다. Windows와 macOS 전환, #103의 게임 내 복구 동작은 [남은 작업](../tasks/README.md)에 있다. [#102~104 검증 기록](../verification/alpha-104.md)을 확인한다.
+- **검증 범위**  Arch Linux에서 [#109 → #110](../verification/route-arrival.md#배포와-자동-업데이트), [#110 → #111](../verification/runtime-cost.md#배포-확인), [#111 → #112](../verification/background.md#배포-확인) 업데이트와 오프라인 재실행 후 설정과 경로 보존을 확인했다. Windows와 macOS 전환, #103의 게임 내 복구 동작은 [남은 작업](../tasks/README.md)에 있다. [#102~104 검증 기록](../verification/alpha-104.md)을 확인한다.
 
 [기능 명세](../spec/README.md)의 정식·알파 비교표는 알파 `8ea92cb` 당시의 관찰을 보존한다. 현재 코드를 찾을 때는 [기능별 소스 위치](../mocs/domains.md)에서 해당 플랫폼을 선택한다.

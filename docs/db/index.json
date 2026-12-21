@@ -26,7 +26,7 @@
       "id": "current-now",
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "7cd9d1e5fee3e7fcd419256595766164d5085e76bdfb1ec8437e8639b6f0b0d8",
+      "sha256": "f6c66bdc3cfd8a400cbbc05d5ad28980bbbaf55842f9a7e61f7c7612963ee173",
       "status": "active",
       "requirement_refs": []
     },
@@ -65,7 +65,7 @@
       "id": "D-004",
       "path": "docs/decisions/spawn-tiles.md",
       "title": "D-004 스폰에서 시작하는 타일 이동",
-      "sha256": "de0aa582fc7f8ff92a3aabe7f04e67c1792a6da1379f502dbd73e130dde4220a",
+      "sha256": "2cdb3613933743e42f8ea7cc0e5daa389dc340fdfd763966d38be939a7e90208",
       "status": "active",
       "requirement_refs": [
         "MOVE-01",
@@ -145,7 +145,7 @@
       "id": "alpha-guide",
       "path": "docs/next.md",
       "title": "Acrux 알파 (Tauri)",
-      "sha256": "19934530ef5aaa4af73d3eee6edce2f4d32a592b7250adca6f34733e45bcffc7",
+      "sha256": "ede2b3b5141dbf34a3809d279c846d122cd5cbd9ac81ffc4a78687fe68d5d308",
       "status": "active",
       "requirement_refs": []
     },
@@ -215,7 +215,7 @@
       "id": "spec-app",
       "path": "docs/spec/app.md",
       "title": "앱과 공통 동작",
-      "sha256": "c1794d4a02c8328b9e5afac12f7c79d36a7f004f98850517f7eb7e2e16fc25f3",
+      "sha256": "057bd34cf0f83522c219113d8dbb26145cea2926cc7b9140ee1a8a09e5ad8ca8",
       "status": "active",
       "requirement_refs": [
         "APP-01",
@@ -264,7 +264,7 @@
       "id": "spec-fishing",
       "path": "docs/spec/fishing.md",
       "title": "낚시·이동·판매",
-      "sha256": "41820d80cd9c2aecc8098424f2f76ff9bee8d42fa88255186c552f3d7ca28904",
+      "sha256": "de471532b453058e939ea54d7a23997459c4d6b316db190422d8f6da7fd4127c",
       "status": "active",
       "requirement_refs": [
         "APP-07",
@@ -406,11 +406,12 @@
       "id": "verify-background",
       "path": "docs/verification/background.md",
       "title": "백그라운드 실행과 창 복귀",
-      "sha256": "422765bbc4f72324a208782c94c4849d367b8393b9e56faec689c4464525803e",
+      "sha256": "7b82e2021ed3991f22d2bc9baa712069ba363e6063884500a61a28404a8a13f0",
       "status": "historical",
       "requirement_refs": [
         "APP-01",
         "APP-02",
+        "APP-03",
         "APP-04",
         "APP-05",
         "APP-06"
@@ -478,7 +479,7 @@
       "id": "verify-tablet-tracking",
       "path": "docs/verification/tablet-tracking.md",
       "title": "갤럭시탭 길 기록과 화면 처리 비용",
-      "sha256": "537d63e1e9aa080b11cc60031bed7abdc9618a76b8340f1bde883244b2582cdc",
+      "sha256": "d5215d104a545e773a6e78c2e1d84c676c5bbd327c185ffe6983aedfbc073a5c",
       "status": "historical",
       "requirement_refs": [
         "APP-04",
@@ -527,7 +528,7 @@
       "id": "D-004",
       "path": "docs/decisions/spawn-tiles.md",
       "title": "D-004 스폰에서 시작하는 타일 이동",
-      "sha256": "de0aa582fc7f8ff92a3aabe7f04e67c1792a6da1379f502dbd73e130dde4220a",
+      "sha256": "2cdb3613933743e42f8ea7cc0e5daa389dc340fdfd763966d38be939a7e90208",
       "status": "active",
       "requirement_refs": [
         "MOVE-01",
@@ -2050,7 +2051,20 @@
     },
     {
       "path": "docs/verification/background.md",
-      "line": 35,
+      "line": 46,
+      "requirements": [
+        "APP-01",
+        "APP-03",
+        "APP-06"
+      ],
+      "build": "알파 #112 · 배포",
+      "verified": "플랫폼별 파일, 서명과 버전 정보를 대조하고 Linux에서 업데이트 후 창 복귀와 설정 보존을 확인했다.",
+      "pending": "Windows·macOS의 실제 업데이트와 트레이 조작, Android 기기 설치",
+      "evidence": "[배포 확인](#배포-확인)"
+    },
+    {
+      "path": "docs/verification/background.md",
+      "line": 47,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -2064,7 +2078,7 @@
     },
     {
       "path": "docs/verification/background.md",
-      "line": 36,
+      "line": 48,
       "requirements": [
         "APP-02",
         "APP-05"
