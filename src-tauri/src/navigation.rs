@@ -2,10 +2,10 @@ use crate::ocr::Word;
 use crate::vision::{Frame, Point, Rect};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::Arc;
 
-use crate::trail::{Decision, Follower, Recording, Spawn, TerrainIssue, TileRoute};
+use crate::trail::{Input, Recording, Segment, TileRoute, RECORD_LIMIT};
 
-const ARRIVAL_TIMEOUT: &str = "도착 확인 시간이 지났습니다. 게임에서 멈춘 뒤 F6을 다시 누르세요.";
 const RESET: [&str; 3] = ["menu_btn", "reset_btn", "reset_confirm"];
 pub const SELL: [&str; 6] = [
     "dialog_pos",
@@ -29,6 +29,8 @@ pub struct Options {
     pub use_move: bool,
     pub use_sell: bool,
     pub(crate) reset_wait: f64,
+    walk_percent: f64,
+    // Kept for profiles that also run an older alpha.
     tilt: u32,
     zoom: u32,
     margin: f64,
@@ -42,6 +44,7 @@ impl Default for Options {
             use_move: cfg!(target_os = "android"),
             use_sell: cfg!(target_os = "android"),
             reset_wait: 3.5,
+            walk_percent: 100.,
             tilt: 3,
             zoom: 4,
             margin: 0.3,
@@ -54,8 +57,7 @@ impl Default for Options {
 impl Options {
     pub fn validate(self) -> Result<Self, &'static str> {
         if !(0.5..=30.0).contains(&self.reset_wait)
-            || self.tilt > 10
-            || self.zoom > 10
+            || !(50.0..=150.0).contains(&self.walk_percent)
             || !(0.0..=5.0).contains(&self.margin)
             || !(1..=500).contains(&self.sell_max)
             || !(0.0..=5.0).contains(&self.sell_delay)
@@ -186,35 +188,20 @@ impl Navigation {
         })
     }
 
-    // The reset puts the character at spawn. Camera controls do not move
-    // the character; no directional input is issued before visual lock.
+    // Reset + a configurable loading delay define the logical origin. No
+    // camera gestures or checks of spawn pixels are part of this contract.
     fn spawn(&self, steps: &mut VecDeque<Step>) -> Result<(), &'static str> {
         if let Some(desktop) = &self.desktop {
             steps.push_back(Step::Wait(0.2));
             key(steps, &[0x1b], 40, 0.5);
             key(steps, &[0x52], 40, 0.5);
             key(steps, &[0x0d], 40, desktop.reset_wait.max(0.5));
-            if desktop.tilt_px > 0 || desktop.o_time > 0. {
-                steps.push_back(Step::Input(
-                    Motion::Tilt {
-                        pixels: desktop.tilt_px,
-                        ms: millis(desktop.o_time),
-                    },
-                    0.4,
-                ));
-            }
         } else {
             let reset = self
                 .points(&RESET)
                 .ok_or("스폰 재설정용 메뉴 · 재설정 · 확인 위치를 지정하세요.")?;
             for (point, wait) in reset.into_iter().zip([0.8, 0.8, self.options.reset_wait]) {
                 tap(steps, point, wait);
-            }
-            for _ in 0..self.options.zoom {
-                steps.push_back(Step::Input(Motion::Pinch, 0.6));
-            }
-            for _ in 0..self.options.tilt {
-                steps.push_back(Step::Input(Motion::Swipe, 0.4));
             }
         }
         Ok(())
@@ -226,21 +213,25 @@ impl Navigation {
         steps: &mut VecDeque<Step>,
     ) -> Result<(), &'static str> {
         let path = route.ok_or("스폰에서 출발하는 타일 경로를 먼저 지정하세요.")?;
-        let input = if self.desktop.is_some() {
-            Controls::Desktop
+        let percent = self
+            .desktop
+            .as_ref()
+            .map_or(self.options.walk_percent, |d| d.walk_percent);
+        let plan = path.plan(percent)?;
+        let stick = if self.desktop.is_some() {
+            None
         } else {
-            let Motion::Stick { center, edge, .. } = self.stick(0, -1, 1, false)? else {
+            let jumping = plan.iter().any(|s| s.input.jump);
+            let Motion::Stick {
+                center, edge, jump, ..
+            } = self.stick(0, -1, 1, jumping)?
+            else {
                 unreachable!()
             };
-            let jump = self.positions.get("jump_btn").copied();
-            if path.requires_jump() && jump.is_none() {
-                return Err("점프 버튼을 먼저 지정하세요.");
-            }
-            Controls::Mobile { center, edge, jump }
+            Some(Stick { center, edge, jump })
         };
-        let follower = Follower::new(path.clone())?;
         self.spawn(steps)?;
-        steps.push_back(Step::Follow(Box::new(follower), input));
+        steps.push_back(Step::Follow(plan, stick));
         steps.push_back(Step::Wait(
             self.desktop
                 .as_ref()
@@ -269,25 +260,7 @@ impl Navigation {
                 Place::Sell => "물고기 판매 장소의 길을 먼저 기록하세요.",
             });
         }
-        self.follow(route, steps)?;
-        if matches!(place, Place::Sell) {
-            self.seller_view(steps);
-        }
-        Ok(())
-    }
-
-    // Leave top-down only after confirmed arrival. The return route
-    // re-establishes the recording angle at spawn.
-    fn seller_view(&self, steps: &mut VecDeque<Step>) {
-        if let Some(desktop) = self.desktop.as_ref().filter(|d| d.tilt_px > 0) {
-            steps.push_back(Step::Input(
-                Motion::Tilt {
-                    pixels: -desktop.tilt_px.min(160),
-                    ms: 0,
-                },
-                0.35,
-            ));
-        }
+        self.follow(route, steps)
     }
 
     pub fn desktop_move_place(&self, index: usize, now: f64) -> Result<Job, &'static str> {
@@ -298,9 +271,6 @@ impl Navigation {
             .ok_or("이동할 장소를 찾을 수 없습니다.")?;
         let mut job = Job::new(Task::Navigate, now, false);
         self.follow(place.route.as_ref(), &mut job.steps)?;
-        if place.key == "sell_spot" {
-            self.seller_view(&mut job.steps);
-        }
         Ok(job)
     }
 
@@ -314,11 +284,6 @@ impl Navigation {
             .get(index)
             .ok_or("길을 기록할 장소를 찾을 수 없습니다.")?;
         let mut job = Job::new(Task::RecordPlace, now, false);
-        job.reference = places
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| *i != index)
-            .find_map(|(_, p)| p.route.as_ref()?.spawn_reference());
         self.spawn(&mut job.steps)?;
         job.steps.push_back(Step::Register);
         job.desktop_record = Some(index);
@@ -342,12 +307,6 @@ impl Navigation {
             }
             Task::RecordFish | Task::RecordSell => {
                 self.stick(0, -1, 1, false)?;
-                let other = if action == Task::RecordFish {
-                    Place::Sell
-                } else {
-                    Place::Fish
-                };
-                job.reference = self.path(other).and_then(TileRoute::spawn_reference);
                 self.spawn(&mut steps)?;
                 steps.push_back(Step::Register);
             }
@@ -423,8 +382,12 @@ pub enum Task {
     CalibrateSale,
 }
 
-#[cfg(target_os = "android")]
 impl Task {
+    pub fn needs_capture(self) -> bool {
+        matches!(self, Self::Sell | Self::CalibrateSale)
+    }
+
+    #[cfg(target_os = "android")]
     pub fn record(self) -> Option<Place> {
         match self {
             Self::RecordFish => Some(Place::Fish),
@@ -437,13 +400,8 @@ impl Task {
 #[derive(Clone)]
 pub enum Motion {
     Tap(Point, u32),
-    Swipe,
-    Pinch,
     Keys(&'static [u16], u32),
-    Tilt {
-        pixels: i32,
-        ms: u32,
-    },
+    Walk(Arc<[Segment]>, Option<Stick>),
     Stick {
         center: Point,
         edge: Point,
@@ -458,64 +416,18 @@ impl Motion {
     fn seconds(&self) -> f64 {
         f64::from(match self {
             Self::Tap(_, ms) | Self::Stick { ms, .. } => *ms,
-            Self::Keys(_, ms) | Self::Tilt { ms, .. } => *ms,
-            Self::Swipe => 250,
-            Self::Pinch => 300,
+            Self::Keys(_, ms) => *ms,
+            // A walk is acknowledged by the driver, not a guessed duration.
+            Self::Walk(..) => 0,
         }) / 1000.0
     }
 }
 
-enum Controls {
-    Desktop,
-    Mobile {
-        center: Point,
-        edge: Point,
-        jump: Option<Point>,
-    },
-}
-impl Controls {
-    fn pulse(&self, step: &crate::trail::Step) -> Motion {
-        let (x, y) = step.direction;
-        let ms = if step.jump {
-            260
-        } else if x != 0 && y != 0 {
-            105
-        } else {
-            125
-        };
-        match self {
-            Controls::Desktop => {
-                let keys: &'static [u16] = match (x, y, step.jump) {
-                    (0, -1, false) => &[0x57],
-                    (0, 1, false) => &[0x53],
-                    (-1, 0, false) => &[0x41],
-                    (1, 0, false) => &[0x44],
-                    (-1, -1, false) => &[0x57, 0x41],
-                    (1, -1, false) => &[0x57, 0x44],
-                    (-1, 1, false) => &[0x53, 0x41],
-                    (1, 1, false) => &[0x53, 0x44],
-                    (0, -1, true) => &[0x57, 0x20],
-                    (0, 1, true) => &[0x53, 0x20],
-                    (-1, 0, true) => &[0x41, 0x20],
-                    (1, 0, true) => &[0x44, 0x20],
-                    (-1, -1, true) => &[0x57, 0x41, 0x20],
-                    (1, -1, true) => &[0x57, 0x44, 0x20],
-                    (-1, 1, true) => &[0x53, 0x41, 0x20],
-                    (1, 1, true) => &[0x53, 0x44, 0x20],
-                    _ => unreachable!(),
-                };
-                Motion::Keys(keys, ms)
-            }
-            Controls::Mobile { center, edge, jump } => Motion::Stick {
-                center: *center,
-                edge: *edge,
-                x: x as i8,
-                y: y as i8,
-                jump: if step.jump { *jump } else { None },
-                ms,
-            },
-        }
-    }
+#[derive(Clone, Copy)]
+pub(crate) struct Stick {
+    pub center: Point,
+    pub edge: Point,
+    pub jump: Option<Point>,
 }
 
 enum Step {
@@ -523,7 +435,7 @@ enum Step {
     Wait(f64),
     Check(Check),
     Register,
-    Follow(Box<Follower>, Controls),
+    Follow(Vec<Segment>, Option<Stick>),
 }
 #[derive(Clone, Copy)]
 enum Check {
@@ -581,20 +493,10 @@ pub struct Job {
     sale_draft: Option<BTreeMap<String, Point>>,
     resume: bool,
     desktop_record: Option<usize>,
-    arrival_until: Option<f64>,
     record_error: Option<&'static str>,
     recording: Option<Recording>,
-    pub control_areas: Vec<Rect>,
     test_step: Option<&'static str>,
-    signup: Option<f64>,
-    tracking_paused: bool,
-    spawn_mismatch: bool,
-    registration_issue: Option<TerrainIssue>,
-    candidate: Option<Recording>,
-    reference: Option<Spawn>,
-    picking: bool,
-    left: bool,
-    space: bool,
+    walking: Option<Arc<[Segment]>>,
     pub tile_log: Option<String>,
 }
 
@@ -612,20 +514,10 @@ impl Job {
             sale_draft: None,
             resume,
             desktop_record: None,
-            arrival_until: None,
             record_error: None,
             recording: None,
-            control_areas: vec![],
             test_step: None,
-            signup: None,
-            tracking_paused: false,
-            spawn_mismatch: false,
-            registration_issue: None,
-            candidate: None,
-            reference: None,
-            picking: false,
-            left: false,
-            space: false,
+            walking: None,
             tile_log: None,
         }
     }
@@ -634,38 +526,24 @@ impl Job {
         if let Some(step) = self.test_step {
             return step;
         }
-        if self.arrival_pending() {
-            return "도착 확인 중 · 움직이지 말고 게임 화면을 유지하세요.";
-        }
         if let Some(error) = self.record_error {
             return error;
         }
-        if self.picking {
-            return "스폰에서 보이는 바닥을 선택하세요.";
-        }
-        if let Some(rec) = self
-            .recording
-            .as_ref()
-            .filter(|rec| rec.paused(crate::now()))
-        {
-            return rec.pause_message();
-        }
         if self.desktop_recording() {
-            return "스폰 타일 기록 · 보이는 바닥을 클릭하거나 직접 걸어간 뒤 F6을 누르세요.";
+            return "스폰 타일 기록 중 · WASD와 Space로 이동하고 멈춘 뒤 F6을 누르세요.";
         }
-        match self.steps.front() {
-            Some(Step::Register) => {
-                return self.registration_issue.map_or(
-                    "스폰 지형 확인 중 · 탑뷰를 유지하세요.",
-                    TerrainIssue::message,
-                )
+        if self.walk_pending() || matches!(self.steps.front(), Some(Step::Follow(..))) {
+            return "스폰 기준 타일 경로 이동 중";
+        }
+        if !self.started || matches!(self.steps.front(), Some(Step::Register)) {
+            if self.desktop_record.is_some()
+                || matches!(self.action, Task::RecordFish | Task::RecordSell)
+            {
+                return "스폰 재설정 중 · 기록 시작 안내를 기다리세요.";
             }
-            Some(Step::Follow(f, _)) if f.progress().0 == 0 => return "스폰 타일 대조 중",
-            Some(Step::Follow(..)) => return "지형을 확인하며 타일 이동 중",
-            _ => {}
         }
         match (self.action, self.recording_at) {
-            (_, Some(_)) => "길 기록 중 · 보이는 바닥은 [목적지 타일], 직접 걸어간 뒤에는 [도착]",
+            (_, Some(_)) => "스폰 타일 기록 중 · 패드로 이동한 뒤 [도착]을 누르세요.",
             (Task::Sell, _) => "판매 · 이동 또는 판매 중",
             (Task::CalibrateSale, _) => match self.steps.front() {
                 Some(Step::Check(Check::Calibrate(CalibrationStage::Dialog))) => {
@@ -687,100 +565,72 @@ impl Job {
         Some((self.desktop_record?, (now - self.recording_at?).max(0.)))
     }
 
-    pub fn record_desktop(&mut self, keys: &[u16], left: bool, point: Point, now: f64) {
-        if let Some(rec) = self.recording.as_mut() {
-            let select = left && !self.left && valid_point(&point);
-            if select || !keys.is_empty() {
-                rec.target = keys.is_empty().then_some(point);
-                self.arrival_until = None;
-                self.record_error = None;
-            }
-            let space = keys.contains(&0x20);
-            if space && !self.space {
-                rec.jumps.push(now);
-            }
-            self.space = space;
-            self.left = left;
+    pub fn record_desktop(&mut self, keys: &[u16], now: f64) {
+        if self.desktop_recording() {
+            self.record_input(Input::keys(keys), (now * 1_000_000.).round() as u64);
         }
     }
+
+    pub fn pause_desktop_record(&mut self, now: f64) {
+        if let Some(recording) = &mut self.recording {
+            recording.suspend((now * 1_000_000.).round() as u64);
+        }
+    }
+
+    pub fn record_input(&mut self, input: Input, at_us: u64) {
+        if let Some(recording) = &mut self.recording {
+            if input != Input::default() {
+                self.record_error = None;
+            }
+            recording.sample(input, at_us);
+        }
+    }
+
     pub fn arrival_failed(&mut self, reason: &'static str) {
-        self.arrival_until = None;
         self.record_error = Some(reason);
     }
 
-    pub fn arrival_pending(&self) -> bool {
-        self.arrival_until.is_some()
-    }
-
-    pub fn expire_arrival(&mut self, now: f64) -> bool {
-        if self.arrival_until.is_some_and(|end| now >= end) {
-            self.arrival_failed(ARRIVAL_TIMEOUT);
-            return true;
+    pub fn finish_record(&self, now: f64) -> Result<TileRoute, &'static str> {
+        if self.recording_expired(now) {
+            return Err("길 기록 시간이 지나 중지했습니다.");
         }
-        false
-    }
-
-    pub fn finish_desktop_record(
-        &mut self,
-        now: f64,
-    ) -> Result<Option<(usize, serde_json::Value)>, &'static str> {
-        if !self.desktop_recording() {
-            return Err("스폰에서 경로를 기록하는 중에 눌러 주세요.");
-        }
-        if self.expire_arrival(now) {
-            return Err(ARRIVAL_TIMEOUT);
-        }
-        self.record_error = None;
-        let recording = self.recording.as_ref().ok_or("스폰 타일이 없습니다.")?;
-        if !recording.has_recent_view(now) {
-            // Focus can leave the game while clicking Arrived. Never commit
-            // a stale last position or extend the deadline on each poll.
-            self.arrival_until.get_or_insert(now + 3.);
-            return Ok(None);
-        }
-        self.arrival_until = None;
-        let path = recording.finish(now)?;
-        Ok(Some((
-            self.desktop_record.unwrap(),
-            serde_json::to_value(path).map_err(|_| "길을 저장할 수 없습니다.")?,
-        )))
-    }
-    #[cfg(any(test, target_os = "android"))]
-    pub fn recording_paused(&self, now: f64) -> Option<bool> {
-        Some(self.picking || self.recording.as_ref()?.paused(now))
-    }
-    #[cfg(any(test, target_os = "android"))]
-    pub fn picking_goal(&mut self, active: bool, now: f64) {
-        if let Some(rec) = self.recording.as_mut() {
-            self.picking = active;
-            if !active {
-                rec.resume_after_picker(now);
-            }
-        }
-    }
-    #[cfg(any(test, target_os = "android"))]
-    pub fn mobile_target(&mut self, p: Point) -> Result<(), &'static str> {
-        if !valid_point(&p) {
-            return Err("화면 안의 타일을 선택하세요.");
-        }
-        self.recording
-            .as_mut()
-            .ok_or("길 기록 중이 아닙니다.")?
-            .select_spawn_tile(p)
-    }
-    #[cfg(target_os = "android")]
-    pub fn mobile_jump(&mut self, now: f64) {
-        if let Some(recording) = self.recording.as_mut() {
-            recording.target = None;
-            recording.jumps.push(now);
-        }
-    }
-    #[cfg(target_os = "android")]
-    pub fn finish_mobile(&self, now: f64) -> Result<TileRoute, &'static str> {
         self.recording
             .as_ref()
             .ok_or("길 기록 중이 아닙니다.")?
-            .finish(now)
+            .finish()
+    }
+
+    pub fn finish_desktop_record(
+        &self,
+        now: f64,
+    ) -> Result<(usize, serde_json::Value), &'static str> {
+        let index = self
+            .desktop_record
+            .ok_or("스폰에서 경로를 기록하는 중에 눌러 주세요.")?;
+        let path = self.finish_record(now)?;
+        Ok((
+            index,
+            serde_json::to_value(path).map_err(|_| "길을 저장할 수 없습니다.")?,
+        ))
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "android", test))]
+    pub fn input_only(&self) -> bool {
+        !self.resume && !self.action.needs_capture()
+    }
+
+    pub fn walk_pending(&self) -> bool {
+        self.walking.is_some()
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn walk_log(&self, index: usize) -> Option<String> {
+        let plan = self.walking.as_ref()?;
+        Some(plan.get(index)?.log(index + 1, plan.len()))
+    }
+
+    pub fn walk_finished(&mut self) {
+        self.walking = None;
     }
 
     pub fn take_sale_draft(&mut self) -> Option<BTreeMap<String, Point>> {
@@ -788,20 +638,16 @@ impl Job {
     }
 
     fn recording_expired(&self, now: f64) -> bool {
-        self.recording_at.is_some_and(|start| now - start >= 300.)
+        self.recording_at
+            .is_some_and(|start| now - start >= RECORD_LIMIT)
     }
 
     pub fn frame_due(&self, now: f64) -> bool {
-        self.needs_frame()
-            && (self.recording_expired(now) || (now >= self.ready_at && !self.picking))
+        self.needs_frame() && now >= self.ready_at
     }
 
     pub fn needs_frame(&self) -> bool {
-        self.recording.is_some()
-            || matches!(
-                self.steps.front(),
-                Some(Step::Check(_) | Step::Register | Step::Follow(..))
-            )
+        matches!(self.steps.front(), Some(Step::Check(_)))
     }
 
     pub fn tick(&mut self, now: f64, frame: &Frame<'_>) -> Tick {
@@ -882,43 +728,18 @@ impl Job {
         if self.needs_frame() && frame.is_none() {
             return Tick::Observe;
         }
-        if self.picking {
+        if self.walk_pending() {
             return Tick::Wait;
         }
-        if let Some(rec) = self.recording.as_mut() {
-            self.ready_at = now + 0.10;
-            if let Err(e) = rec.sample(frame.unwrap(), now, &self.control_areas) {
-                if let Some(reason) = rec.issue {
-                    self.tile_log = Some(format!("지형 확인 실패 · {}", reason.message()));
-                }
-                return Tick::Failed(e);
-            }
-            if rec.paused(now) != self.tracking_paused {
-                self.tracking_paused = rec.paused(now);
-                let (samples, last) = rec.observation();
-                let event = if self.tracking_paused {
-                    "지형 추적 일시 정지"
-                } else {
-                    "지형 추적 재개"
-                };
-                let mut message = format!(
-                    "{event} · {}×{} · 기준 표본 {samples}개 · 가림 영역 {}개 · 마지막 일치 {:.2}초 전",
-                    geometry.0, geometry.1, self.control_areas.len(), now - last
-                );
-                if let Some(reason) = rec.issue {
-                    message.push_str(" · ");
-                    message.push_str(reason.message());
-                }
-                self.tile_log = Some(message);
-            }
-            return Tick::Wait;
+        if let Some(rec) = self.recording.as_ref() {
+            return rec.error().map_or(Tick::Wait, Tick::Failed);
         }
         let Some(step) = self.steps.pop_front() else {
             return Tick::Done {
                 resume: self.resume,
                 sold: self.sale.as_ref().map(|sale| sale.sold),
                 message: match self.action {
-                    Task::Sell => "판매 후 낚시 장소로 돌아왔습니다.",
+                    Task::Sell => "판매 후 낚시 장소 경로를 실행했습니다.",
                     Task::CalibrateSale => "판매 위치 보정을 완료했습니다.",
                     Task::StickTest => "조이스틱 테스트 입력 완료 · W → A → S → D",
                     Task::JumpTest => "점프 테스트 입력 완료 · 제자리 → 이동",
@@ -961,79 +782,16 @@ impl Job {
                 words,
             ),
             Step::Register => {
-                let frame = frame.unwrap();
-                if now - *self.signup.get_or_insert(now) > 6. {
-                    self.tile_log = Some(format!(
-                        "스폰 등록 실패 · {}×{} · 가림 영역 {}개",
-                        geometry.0,
-                        geometry.1,
-                        self.control_areas.len()
-                    ));
-                    return Tick::Failed(if self.spawn_mismatch {
-                        "기존 경로와 스폰 지형이 다릅니다. 같은 위치와 탑뷰, 줌으로 다시 시도하세요."
-                    } else if let Some(reason) = self.registration_issue {
-                        reason.message()
-                    } else {
-                        "스폰 지형을 연속으로 확인하지 못했습니다. 화면을 가리지 말고 탑뷰에서 잠시 멈춰 주세요."
-                    });
-                }
-                self.ready_at = now + 0.12;
-                let observed = Recording::register(frame, now, &self.control_areas);
-                self.registration_issue = observed.as_ref().err().copied();
-                self.spawn_mismatch = false;
-                let next = observed.ok().filter(|rec| {
-                    self.spawn_mismatch = self.reference.as_ref().is_some_and(|r| !r.matches(rec));
-                    !self.spawn_mismatch
-                });
-                let previous = self.candidate.take();
-                if let Some(rec) = next
-                    .as_ref()
-                    .filter(|rec| previous.is_some_and(|prev| prev.agrees(rec)))
-                {
-                    let samples = rec.observation().0;
-                    self.recording = next;
-                    self.recording_at = Some(now);
-                    self.tile_log = Some(format!(
-                        "스폰 원점 (0, 0, 0) · 타일 기록 시작 · {}×{} · 기준 표본 {samples}개",
-                        geometry.0, geometry.1
-                    ));
-                } else {
-                    self.candidate = next;
-                    self.steps.push_front(Step::Register);
-                }
+                self.recording = Some(Recording::default());
+                self.recording_at = Some(now);
+                self.tile_log = Some("스폰 원점 (0, 0) · 입력 타일 기록 시작".into());
                 Tick::Wait
             }
-            Step::Follow(mut path, driver) => {
-                let (index, total) = path.progress();
-                let output = match path.observe(frame.unwrap(), now) {
-                    Err(error) => return Tick::Failed(error),
-                    Ok(Decision::Arrived) => {
-                        self.tile_log =
-                            Some(format!("스폰 경로 {total}/{total} · 목적지 지형 확인"));
-                        return Tick::Wait;
-                    }
-                    Ok(Decision::Wait) => {
-                        if index == 0 && path.progress().0 > 0 {
-                            self.tile_log =
-                                Some("스폰 지형 대조 완료 · 첫 경유 지점을 찾는 중".into());
-                        }
-                        self.ready_at = now + 0.10;
-                        Tick::Wait
-                    }
-                    Ok(Decision::Move(next)) => {
-                        self.tile_log = Some(format!(
-                            "스폰 경로 {index}/{total} | 메이저 {} / 마이너 {} | 게임 ({}, {}) px | 방향 ({}, {}){}",
-                            next.tile.major, next.tile.minor, next.pixel.0, next.pixel.1,
-                            next.direction.0, next.direction.1, if next.jump { " · 점프" } else { "" }
-                        ));
-                        let motion = driver.pulse(&next);
-                        self.ready_at =
-                            now + motion.seconds() + if next.jump { 0.55 } else { 0.10 };
-                        Tick::Input(motion)
-                    }
-                };
-                self.steps.push_front(Step::Follow(path, driver));
-                output
+            Step::Follow(plan, stick) => {
+                let plan: Arc<[Segment]> = plan.into();
+                self.walking = Some(plan.clone());
+                self.tile_log = Some(format!("스폰 원점 (0, 0) · {}구간 이동 시작", plan.len()));
+                Tick::Input(Motion::Walk(plan, stick))
             }
         }
     }
@@ -1372,10 +1130,6 @@ fn confirmed(frame: &Frame<'_>, point: Point, baseline: f64) -> bool {
     color >= 0.04 && color >= baseline + 0.03
 }
 
-fn millis(seconds: f64) -> u32 {
-    (seconds * 1000.0).round() as u32
-}
-
 fn key(queue: &mut VecDeque<Step>, keys: &'static [u16], ms: u32, after: f64) {
     if ms > 0 {
         queue.push_back(Step::Input(Motion::Keys(keys, ms), after));
@@ -1392,8 +1146,7 @@ fn valid_point(point: &Point) -> bool {
 #[serde(default)]
 pub struct DesktopMove {
     reset_wait: f64,
-    o_time: f64,
-    tilt_px: i32,
+    walk_percent: f64,
     margin: f64,
     places: Vec<DesktopPlace>,
 }
@@ -1402,8 +1155,7 @@ impl Default for DesktopMove {
     fn default() -> Self {
         Self {
             reset_wait: 3.5,
-            o_time: 2.5,
-            tilt_px: 800,
+            walk_percent: 100.,
             margin: 0.3,
             places: Vec::new(),
         }
@@ -1419,8 +1171,7 @@ struct DesktopPlace {
 impl DesktopMove {
     fn validate(&self) -> bool {
         (0.0..=30.0).contains(&self.reset_wait)
-            && (0.0..=30.).contains(&self.o_time)
-            && (0..=3000).contains(&self.tilt_px)
+            && (50.0..=150.0).contains(&self.walk_percent)
             && (0.0..=5.0).contains(&self.margin)
     }
 }
@@ -1454,7 +1205,7 @@ impl Navigation {
 
     pub fn desktop(setup: DesktopSetup) -> Result<Self, &'static str> {
         if !setup.movement.validate() {
-            return Err("이동 시간이나 카메라 설정을 확인하세요.");
+            return Err("이동 시간과 거리 보정 범위를 확인하세요.");
         }
         let options = Options {
             sell_max: setup.sell_max,
@@ -1548,7 +1299,7 @@ mod tests {
     }
 
     #[test]
-    fn mobile_walk_requires_new_frames_even_after_reset_and_camera_alignment() {
+    fn mobile_walk_starts_after_reset_without_a_single_frame() {
         let mut nav = Navigation::default();
         for key in RESET {
             nav.set_point(key, Point(0.2, 0.2)).unwrap();
@@ -1561,26 +1312,35 @@ mod tests {
             Some(serde_json::from_value(crate::trail::fixture()).unwrap()),
         );
         let mut job = nav.job(Task::Shop, 0., false).unwrap();
-        let mut resets = 0;
-        for i in 0..16 {
-            if job.needs_frame() {
-                break;
-            }
-            match job.tick_without_frame(i as f64 * 5., (320, 180)) {
-                Tick::Input(Motion::Tap(..)) => resets += 1,
-                Tick::Input(Motion::Pinch | Motion::Swipe) => {}
-                _ => panic!("unexpected input before observing spawn"),
-            }
+        let dims = (2560, 1600);
+        for _ in 0..3 {
+            assert!(!job.needs_frame());
+            assert!(matches!(
+                job.tick_without_frame(job.ready_at, dims),
+                Tick::Input(Motion::Tap(..))
+            ));
         }
-        assert_eq!(resets, 3);
         assert!(matches!(
-            job.tick_without_frame(90., (320, 180)),
-            Tick::Observe
+            job.tick_without_frame(job.ready_at - 0.001, dims),
+            Tick::Wait
         ));
-        let bytes = vec![0; 320 * 180 * 3];
-        let blank = Frame::new(&bytes, 320, 180, 320 * 3, 3, false).unwrap();
-        assert!(matches!(job.tick(91., &blank), Tick::Wait));
-        assert!(matches!(job.tick(95., &blank), Tick::Failed(_)));
+        let Tick::Input(Motion::Walk(plan, Some(mobile))) =
+            job.tick_without_frame(job.ready_at, dims)
+        else {
+            panic!()
+        };
+        assert_eq!(plan.last().unwrap().end_us, 1_250_000);
+        assert!(mobile.jump.is_none());
+        assert_eq!(mobile.center.0, 0.1);
+        assert_eq!(mobile.edge.0, 0.16);
+        assert!(job.walk_pending());
+        assert!(matches!(job.tick_without_frame(60., dims), Tick::Wait));
+        job.walk_finished();
+        assert!(matches!(job.tick_without_frame(60., dims), Tick::Wait));
+        assert!(matches!(
+            job.tick_without_frame(60.31, dims),
+            Tick::Done { .. }
+        ));
     }
 
     #[test]
@@ -1611,10 +1371,7 @@ mod tests {
                 for step in job.steps {
                     match step {
                         Step::Input(Motion::Keys(set, _), _) => keys.extend_from_slice(set),
-                        Step::Input(Motion::Tilt { .. }, _)
-                        | Step::Wait(_)
-                        | Step::Register
-                        | Step::Follow(..) => {}
+                        Step::Wait(_) | Step::Register | Step::Follow(..) => {}
                         _ => panic!("unexpected input before spawn lock"),
                     }
                 }
@@ -1682,87 +1439,133 @@ mod tests {
     }
 
     fn recording_at_spawn() -> Job {
-        use crate::trail::tests::{frame, terrain};
-        let bytes = terrain(0);
         let mut job = Job::new(Task::RecordPlace, 0., false);
         job.desktop_record = Some(1);
         job.steps.push_back(Step::Register);
-        for t in [0., 0.2] {
-            assert!(matches!(job.tick(t, &frame(&bytes)), Tick::Wait));
-        }
-        assert!(job.desktop_recording());
+        assert!(matches!(
+            job.tick_without_frame(0., (1024, 768)),
+            Tick::Wait
+        ));
         job
     }
 
     #[test]
-    fn failed_registration_explains_the_last_observation() {
-        let blank = vec![50; 1024 * 768 * 4];
-        let frame = crate::trail::tests::frame(&blank);
-        let mut job = Job::new(Task::RecordPlace, 0., false);
-        job.steps.push_back(Step::Register);
-        job.spawn_mismatch = true;
-        assert!(matches!(job.tick(0., &frame), Tick::Wait));
-        assert_eq!(job.message(), TerrainIssue::NoDetail.message());
-        assert!(
-            matches!(job.tick(6.2, &frame), Tick::Failed(reason) if reason == TerrainIssue::NoDetail.message())
-        );
+    fn recording_is_blind_even_if_every_frame_changes_or_is_missing() {
+        for (w, h) in [(1024, 768), (2560, 1600), (320, 180)] {
+            let mut j = Job::new(Task::RecordPlace, 0., false);
+            j.desktop_record = Some(0);
+            j.steps.push_back(Step::Register);
+            assert!(matches!(j.tick_without_frame(0., (w, h)), Tick::Wait));
+            assert!(!j.needs_frame());
+            j.record_desktop(&[0x57], 1.);
+            for (i, value) in [0u8, 255, 8, 120].into_iter().enumerate() {
+                let blank = vec![value; w * h * 3];
+                let frame = Frame::new(&blank, w, h, w * 3, 3, false).unwrap();
+                assert!(matches!(j.tick(2. + i as f64 * 8., &frame), Tick::Wait));
+            }
+            j.record_desktop(&[], 27.);
+            let (_, path) = j.finish_desktop_record(53.).unwrap();
+            assert_eq!(path["legs"][0]["y"], -208000000);
+            assert_eq!(path["legs"].as_array().unwrap().len(), 1);
+            assert!(j.finish_desktop_record(300.).is_err());
+        }
     }
 
     #[test]
-    fn mobile_recording_waits_for_the_deadline_but_not_past_expiry() {
+    fn route_only_tasks_can_start_without_capture_and_never_skip_required_sales_checks() {
+        let mut state = crate::Runtime {
+            capture: false,
+            input: true,
+            ..Default::default()
+        };
+        for key in RESET {
+            state.navigation.set_point(key, Point(0.2, 0.2)).unwrap();
+        }
+        state
+            .navigation
+            .set_point("stick_center", Point(0.1, 0.8))
+            .unwrap();
+        state
+            .navigation
+            .set_point("stick_edge", Point(0.16, 0.8))
+            .unwrap();
+        for place in [Place::Fish, Place::Sell] {
+            state.navigation.set_path(
+                place,
+                Some(serde_json::from_value(crate::trail::fixture()).unwrap()),
+            );
+        }
+        for task in [Task::RecordFish, Task::RecordSell, Task::Shop, Task::Fish] {
+            state.task(task).unwrap();
+            assert!(state.job.as_ref().unwrap().input_only());
+            assert!(!state.needs_frame());
+            assert!(matches!(
+                state.headless_navigation((2560, 1600)),
+                Some(crate::GameInput::Motion(Motion::Tap(..)))
+            ));
+            assert_eq!(state.mobile_frame_interval(crate::now()), 0);
+            state.stop("중지");
+        }
+        for task in [Task::Sell, Task::CalibrateSale] {
+            assert!(state.task(task).unwrap_err().contains("화면 캡처"));
+            assert!(state.job.is_none());
+        }
+        assert!(!state
+            .navigation
+            .job(Task::Fish, 0., true)
+            .unwrap()
+            .input_only());
+        state.input = false;
+        assert!(state.task(Task::RecordFish).is_err());
+    }
+
+    #[test]
+    fn mobile_capture_is_idle_during_path_and_resumes_only_for_sale_checks() {
         let mut state = crate::Runtime::default();
-        state.job = Some(recording_at_spawn());
-        assert_eq!(state.mobile_frame_interval(0.25), 0);
-        assert_eq!(state.mobile_frame_interval(0.33), 30);
-        state.job.as_mut().unwrap().picking_goal(true, 0.34);
-        assert_eq!(state.mobile_frame_interval(2.), 0);
-        assert_eq!(state.mobile_frame_interval(301.), 30);
-    }
-
-    #[test]
-    fn frame_deadline_skips_capture_until_the_next_observation() {
-        let mut job = recording_at_spawn();
-        assert!(!job.frame_due(0.25));
-        assert!(job.frame_due(0.33));
+        let mut job = Job::new(Task::RecordFish, 0., false);
+        job.steps.push_back(Step::Register);
+        state.job = Some(job);
+        assert_eq!(state.mobile_frame_interval(0.), 0);
+        let job = state.job.as_mut().unwrap();
         assert!(matches!(
-            job.tick_without_frame(0.33, (1024, 768)),
-            Tick::Observe
+            job.tick_without_frame(0., (1280, 720)),
+            Tick::Wait
         ));
-        job.picking_goal(true, 0.34);
-        assert!(!job.frame_due(0.5));
-        job.picking_goal(false, 0.6);
-        assert!(job.frame_due(1.));
+        job.record_input(Input::keys(&[0x44]), 3_000);
+        job.record_input(Input::default(), 128_000);
+        assert_eq!(job.finish_record(1.).unwrap().len(), 1);
+        assert_eq!(state.mobile_frame_interval(100.), 0);
+        assert!(matches!(
+            state
+                .job
+                .as_mut()
+                .unwrap()
+                .tick_without_frame(300., (1280, 720)),
+            Tick::Failed(_)
+        ));
+        let mut sale = Job::new(Task::Sell, 0., false);
+        sale.steps.push_back(Step::Check(Check::Dialog(0)));
+        sale.ready_at = 5.;
+        state.job = Some(sale);
+        assert_eq!(state.mobile_frame_interval(4.99), 0);
+        assert!(state.mobile_frame_interval(5.) > 0);
     }
 
     #[test]
-    fn delayed_arrival_rechecks_terrain_and_expires_without_late_writes() {
-        use crate::trail::tests::{frame, terrain};
-        let mut job = recording_at_spawn();
-        job.tick(0.4, &frame(&terrain(6)));
-        assert!(job.finish_desktop_record(1.11).unwrap().is_none());
-        assert!(job.arrival_pending());
-        job.tick(1.2, &frame(&vec![0; 1024 * 768 * 4]));
-        assert!(job.finish_desktop_record(1.21).unwrap().is_none());
-        job.tick(1.4, &frame(&terrain(6)));
-        let (i, route) = job.finish_desktop_record(1.41).unwrap().unwrap();
-        assert_eq!(i, 1);
-        assert!(TileRoute::available(&route));
-        assert!(!job.arrival_pending());
-
-        assert!(job.finish_desktop_record(3.).unwrap().is_none());
-        assert!(job.finish_desktop_record(5.9).unwrap().is_none());
-        job.tick(6.1, &frame(&terrain(6)));
-        assert!(job.finish_desktop_record(6.1).is_err());
-        assert!(!job.arrival_pending());
-        assert!(job.desktop_recording());
-        assert!(job.finish_desktop_record(7.).unwrap().is_none());
-        job.record_desktop(&[0x57], false, Point(0., 0.), 7.2);
-        assert!(!job.arrival_pending());
+    fn failed_walk_never_releases_the_following_interaction() {
+        let mut state = crate::Runtime::default();
+        let mut job = Job::new(Task::Navigate, 0., false);
+        job.walking = Some(Arc::from([]));
+        job.steps
+            .push_back(Step::Input(Motion::Keys(&[0x45], 40), 0.));
+        state.job = Some(job);
+        state.input_ack(false, 12.);
+        assert!(state.job.is_none());
+        assert!(state.headless_navigation((800, 600)).is_none());
     }
 
     #[test]
     fn desktop_arrival_preserves_other_places_and_recovers_after_save_failure() {
-        use crate::trail::tests::{frame, terrain};
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("profile.json");
         let original = crate::trail::fixture();
@@ -1774,28 +1577,19 @@ mod tests {
             ..Default::default()
         };
         let previous = state.macro_settings.clone();
-        let observe = |state: &mut crate::Runtime, bytes: &[u8]| {
-            let job = state.job.as_mut().unwrap();
-            job.ready_at = 0.;
-            state.frame(&frame(bytes));
-        };
-        let spawn = terrain(0);
-        observe(&mut state, &spawn);
         assert!(state.save_arrival().is_err());
         assert!(state.job.is_some());
-        state.record_desktop_sample(&[], true, Point(0.59375, 0.5), crate::now());
+        state.record_desktop_sample(&[0x57], 0.);
+        assert!(state.save_arrival().is_err());
+        state.record_desktop_sample(&[], 0.25);
         // No settings store. Exercise the rollback and keep the recording.
-        observe(&mut state, &spawn);
         assert!(state.save_arrival().is_err());
         assert!(state.settings_error.is_some());
         assert_eq!(state.routes_version, 0);
         assert_eq!(state.macro_settings, previous);
         assert!(state.job.is_some());
         state.settings = Some(path.clone());
-        observe(&mut state, &vec![0; spawn.len()]);
-        assert!(!state.save_arrival().unwrap());
-        assert!(!path.exists());
-        observe(&mut state, &spawn);
+        state.save_arrival().unwrap();
         assert_eq!(state.routes_version, 1);
         assert!(state.settings_error.is_none());
         assert!(state.job.is_none());
@@ -1812,7 +1606,7 @@ mod tests {
     }
 
     #[test]
-    fn desktop_sale_requires_both_routes_and_leaves_top_view_only_at_the_seller() {
+    fn desktop_sale_requires_both_routes_then_interacts_only_after_the_walk() {
         for (fish, sell) in [(true, false), (false, true), (true, true)] {
             let route = crate::trail::fixture();
             let mut nav = Navigation::from_saved(&serde_json::json!({"move":{"places":[
@@ -1835,75 +1629,28 @@ mod tests {
             }
             let job = job.unwrap();
             let direct = nav.desktop_move_place(1, 0.).unwrap();
-            assert!(matches!(
-                direct.steps.back(),
-                Some(Step::Input(
-                    Motion::Tilt {
-                        pixels: -160,
-                        ms: 0
-                    },
-                    _
-                ))
-            ));
-            assert!(!job
-                .sale
-                .as_ref()
-                .unwrap()
-                .back
-                .iter()
-                .any(|step| matches!(step,Step::Input(Motion::Tilt{pixels,..},_) if *pixels < 0)));
-            let adjust = job
+            assert!(matches!(direct.steps.back(), Some(Step::Wait(_))));
+            for steps in [&job.steps, &job.sale.as_ref().unwrap().back] {
+                assert_eq!(
+                    steps
+                        .iter()
+                        .filter(|s| matches!(s, Step::Follow(..)))
+                        .count(),
+                    1
+                );
+            }
+            let walk = job
                 .steps
                 .iter()
-                .position(|s| {
-                    matches!(
-                        s,
-                        Step::Input(
-                            Motion::Tilt {
-                                pixels: -160,
-                                ms: 0
-                            },
-                            _
-                        )
-                    )
-                })
+                .position(|s| matches!(s, Step::Follow(..)))
                 .unwrap();
-            assert!(matches!(job.steps[adjust - 2], Step::Follow(..)));
+            assert!(matches!(job.steps[walk + 1], Step::Wait(_)));
             assert!(matches!(
-                job.steps[adjust + 1],
+                job.steps[walk + 2],
                 Step::Input(Motion::Keys(&[0x45], _), _)
             ));
-            assert!(matches!(
-                job.steps[adjust + 2],
-                Step::Check(Check::Dialog(0))
-            ));
+            assert!(matches!(job.steps[walk + 3], Step::Check(Check::Dialog(0))));
         }
-    }
-
-    #[test]
-    fn picker_blocks_recording_input_and_moving_invalidates_spawn_selection() {
-        use crate::trail::tests::{frame, terrain};
-        let bytes = terrain(0);
-        let spawn = frame(&bytes);
-        let mut job = Job::new(Task::RecordFish, 0., false);
-        assert_eq!(job.recording_paused(0.), None);
-        job.steps.push_back(Step::Register);
-        assert!(matches!(job.tick(0., &spawn), Tick::Wait));
-        assert!(matches!(job.tick(0.2, &spawn), Tick::Wait));
-        assert_eq!(job.recording_paused(0.2), Some(false));
-        job.picking_goal(true, 0.3);
-        assert_eq!(job.recording_paused(0.4), Some(true));
-        assert!(matches!(
-            job.tick(9., &frame(&vec![0; bytes.len()])),
-            Tick::Wait
-        ));
-        job.picking_goal(false, 10.);
-        let p = Point(0.6, 0.5);
-        assert!(job.mobile_target(p).is_ok());
-        assert_eq!(job.recording_paused(10.), Some(false));
-        assert!(matches!(job.tick(10.1, &frame(&terrain(6))), Tick::Wait));
-        assert!(job.mobile_target(p).is_err());
-        assert_eq!(job.recording_paused(11.), Some(true));
     }
 
     #[test]

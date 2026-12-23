@@ -97,7 +97,7 @@ class Overlay(private val service: TapService) {
         debug.update(if (inGame) Native.debugGeometry(prefs.getBoolean("debug", false)) else null)
         val phase = Native.overlayPhase()
         updateGuide(phase)
-        status?.setTextIfChanged(t(if (Native.captureReady()) Native.message().let { if (it == "대기 중") "대기" else it } else "화면 캡처 꺼짐 · 앱에서 시작"))
+        status?.setTextIfChanged(t(if (Native.captureReady() || phase > 0) Native.message().let { if (it == "대기 중") "대기" else it } else "화면 캡처 꺼짐 · 앱에서 시작"))
         biome?.apply {
             val color = when (Native.biomeIndicator()) {
                 Native.BIOME_OFF -> MUTED
@@ -107,7 +107,6 @@ class Overlay(private val service: TapService) {
             if (currentTextColor != color) setTextColor(color)
         }
         if (phase == 3 && recording == null && inGame) showRecorder()
-        if (phase in 2..3 && picker == null && inGame) panel?.let(service.routes::updateAreas)
         if (phase != 3 && recording != null) { service.routes.stop(); recording?.let { panel?.removeView(it) }; recording = null }
         run?.apply {
             setTextIfChanged(t(if (phase > 0) "정지" else "시작"))
@@ -242,7 +241,6 @@ class Overlay(private val service: TapService) {
         debug.update(null)
         guideBox = null
         guideKey = ""
-        if (picker != null && recording != null) service.routes.pickingGoal(false)
         picker?.remove()
         picker = null
         recording = null
@@ -276,10 +274,10 @@ class Overlay(private val service: TapService) {
         return runCatching { wm.updateViewLayout(view, params) }.isSuccess
     }
 
-    private fun readyToRun(): Boolean {
+    private fun readyToRun(needsCapture: Boolean = true): Boolean {
         val error = when {
             !inGame -> "Roblox에서 실행하세요."
-            !Native.captureReady() -> "화면 캡처 꺼짐 · 앱에서 시작"
+            needsCapture && !Native.captureReady() -> "화면 캡처 꺼짐 · 앱에서 시작"
             !Quiet.granted(service) -> Quiet.NEED
             else -> return true
         }
@@ -363,7 +361,7 @@ class Overlay(private val service: TapService) {
         fun route(sell: Boolean) {
             heading(if (sell) "물고기 판매 장소" else "낚시 장소")
             val count = data.optInt(if (sell) "sell" else "fish")
-            item(if (count > 0) "✓ " + t("경유 지점 {0}개").replace("{0}", count.toString()) else "· " + t("스폰 경로를 지정하세요"))
+            item(if (count > 0) "✓ " + t("스폰 경로 · {0}구간").replace("{0}", count.toString()) else "· " + t("스폰 경로를 지정하세요"))
             val row = LinearLayout(service)
             row.addView(button("길 기록", ACCENT) { task(if (sell) "recordSell" else "recordFish") })
             row.addView(button("지우기", MUTED) {
@@ -403,8 +401,8 @@ class Overlay(private val service: TapService) {
             3 -> {
                 route(false)
                 route(true)
-                item("도감은 필요 없습니다. 스폰에서 카메라가 바닥을 똑바로 내려다보게 맞추세요. 방향과 줌은 그대로 유지하세요.")
-                item("보이는 바닥은 이동 전에 [목적지 타일]로 선택하세요. 화면 밖은 직접 걸어가 [도착]을 누르세요.")
+                item("스폰 재설정 후 패드로 이동하세요. 기록할 때와 같은 방향과 이동 속도를 유지하세요.")
+                item("목적지에서 ■로 멈춘 뒤 [도착]을 누르세요. 이전 지형 경로는 한 번 다시 기록하세요.")
                 item("W 위 · A 왼쪽 · S 아래 · D 오른쪽. 한 번 눌러 이동하고 다시 눌러 멈춥니다. 가운데 ■는 이동 정지입니다.")
             }
             4 -> {
@@ -452,8 +450,9 @@ class Overlay(private val service: TapService) {
     }
 
     private fun task(name: String) {
-        if (!readyToRun()) return
+        if (!readyToRun(name == "sell" || name == "calibrateSale")) return
         val error = Native.task(name)
+        if (error == null && Native.routeOnly()) service.scheduleRoute()
         CaptureService.refresh()
         feedback(error)
         if (error == null) closeMenu()
@@ -461,36 +460,26 @@ class Overlay(private val service: TapService) {
     }
 
     private fun pick(key: String, label: String, saved: (() -> Unit)? = null) {
-        val tileGoal = key == "tile_goal" && Native.overlayPhase() == 3
-        if (!inGame || (Native.active() && !tileGoal) || picker != null) {
+        if (!inGame || Native.active() || picker != null) {
             feedback("Roblox에서 실행 중인 작업을 멈춘 뒤 위치를 지정하세요.")
             return
         }
         val view = panel ?: return
         val points = JSONObject(Native.navigation()).optJSONObject("positions")
         val at = points?.optJSONArray(key)?.let { Pair(it.getDouble(0), it.getDouble(1)) }
-        if (tileGoal) {
-            if (Native.recordingState(Joy.generation) != 1) {
-                feedback("지형을 다시 찾은 뒤 목적지를 선택하세요.")
-                return
-            }
-            service.routes.pickingGoal(true)
-        }
         view.visibility = View.GONE
         try {
-            picker = PositionPicker(service, t(label) + " — " + t("화면을 끌어서 포인터를 옮기세요"), at, tileGoal) { point ->
-                if (tileGoal) service.routes.pickingGoal(false)
+            picker = PositionPicker(service, t(label) + " — " + t("화면을 끌어서 포인터를 옮기세요"), at) { point ->
                 picker = null
                 view.visibility = View.VISIBLE
                 if (point != null) {
                     val error = Native.setPoint(key, point.first, point.second)
                     feedback(error)
                     if (error == null && saved != null) saved()
-                    else if (!tileGoal) showMenu(prefs.getInt("category", 0))
+                    else showMenu(prefs.getInt("category", 0))
                 }
             }
         } catch (error: RuntimeException) {
-            if (tileGoal) service.routes.pickingGoal(false)
             view.visibility = View.VISIBLE
             feedback("위치 지정 창을 띄우지 못했습니다.")
         }
@@ -502,13 +491,9 @@ class Overlay(private val service: TapService) {
         val pad = LinearLayout(service).apply { orientation = LinearLayout.VERTICAL }
         try { service.routes.beginRecord() }
         catch (error: RuntimeException) { feedback(error.message); Native.control(0); return }
-        pad.addView(button("목적지 타일", ACCENT) {
-            pick("tile_goal", "어두운 영역을 피해 목적지의 바닥을 선택하세요") { service.routes.arrive() }
-        }, rowParams(6))
         pad.addView(button("도착", ACCENT) { service.routes.arrive() }, rowParams(6))
         view.addView(pad, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         recording = pad
-        pad.post { if (recording === pad) service.routes.updateAreas(view) }
     }
 
     private inner class Panel : LinearLayout(service) {

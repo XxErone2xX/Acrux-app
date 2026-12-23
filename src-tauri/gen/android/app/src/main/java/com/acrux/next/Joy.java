@@ -6,8 +6,6 @@ import android.graphics.Path;
 import android.os.Handler;
 import android.os.HandlerThread;
 
-
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Semaphore;
@@ -15,7 +13,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * 손가락 두 개 (조이스틱 · 점프 버튼) 를 따로따로 누르고 · 끌고 · 꾹 누르고 있기 (접근성 터치 · Shizuku 없이)
- *  · 조이스틱 손가락: 가운데를 누르고 원하는 방향으로 끌어서 계속 누르고 있음 (끄는 거리 = 반지름 × PUSH · 판 밖이어도 최대 속도)
+ *  · 조이스틱 손가락: 가운데를 누르고 원하는 방향으로 끌어서 계속 누르고 있음 (끄는 거리 = 반지름 × 1.35 · 판 밖이어도 최대 속도)
  *  · 점프 손가락: 점프 버튼을 누르고 있음 (꾹 누르면 로블록스는 계속 뜀) → 떼라고 할 때 뗌
  *  · 계속 누르는 건 '이어지는 터치' (continueStroke) 를 짧게 (0.06 ~ 0.1초) 계속 이어 붙임 — 두 손가락을 같은 터치로 함께 이어 감
  *  · 새 손가락을 더해야 할 때 (조이스틱을 누르는 중에 점프 시작 등) 는 '이어지는 터치' 에 새 손가락을 섞으면 로블록스가 안 받음
@@ -26,61 +24,23 @@ import java.util.concurrent.TimeUnit;
 final class Joy {
     private Joy() {}
 
-    static final double PUSH = 1.35;
-
-    static volatile float jx, jy;            // 점프 버튼 (px)
-    static volatile double cx, cy, r;        // 조이스틱 (px)
-    /** 사람 손가락이 기록용 패드에 닿은 시각 (nanoTime · 0 = 안 닿음) */
     static volatile long userDownAt;
-    static volatile int generation;
-    static Thread loop;
-    static Handler cb;
-    static final Pilot pilot = new Pilot(new H());
+    static volatile long lastDownAt;
+    private static Handler cb;
 
-    /** 조이스틱 위치 (px) */
-    static void at(double x, double y, double radius) {
-        cx = x;
-        cy = y;
-        r = radius;
-    }
-
-    /** 조이스틱 방향 (길이 1 = 끝까지 · null = 뗌) */
-    static void set(double[] d) {
-        start();
-        pilot.set(d);
-    }
-
-    /** 점프 버튼 누르기 (down) · 떼기 (!down) */
-    static void jump(float x, float y, boolean down) {
-        jx = x;
-        jy = y;
-        start();
-        pilot.jump(down);
-    }
-
-    /** 누르던 손가락을 다 뗄 때까지 기다림 (최대 ms) */
-    static void settle(long ms) {
-        long end = System.currentTimeMillis() + ms;
-        while (!pilot.idle() && System.currentTimeMillis() < end) nap(5);
-    }
-
-    static synchronized void start() {
+    private static synchronized Handler callbacks() {
         if (cb == null) {
             HandlerThread ht = new HandlerThread("acrux-joy-cb", android.os.Process.THREAD_PRIORITY_DISPLAY);
             ht.start();
             cb = new Handler(ht.getLooper());
         }
-        if (loop != null && loop.isAlive()) return;
-        loop = new Thread(pilot::run, "acrux-joy");
-        loop.setDaemon(true);
-        loop.setPriority(Thread.MAX_PRIORITY);
-        loop.start();
+        return cb;
     }
 
     /** 터치 하나 (손가락 여러 개) 보내고 끝날 때까지 기다림 → 끝까지 갔으면 true */
-    static boolean send(List<GestureDescription.StrokeDescription> strokes, long ms) {
+    private static boolean send(TapService owner, List<GestureDescription.StrokeDescription> strokes, long ms) {
         TapService t = TapService.Companion.getCurrent();
-        if (t == null || strokes.isEmpty()) return false;
+        if (t != owner || strokes.isEmpty()) return false;
         GestureDescription.Builder gb = new GestureDescription.Builder();
         for (GestureDescription.StrokeDescription s : strokes) gb.addStroke(s);
         Semaphore done = new Semaphore(0);
@@ -98,7 +58,7 @@ final class Joy {
                 public void onCancelled(GestureDescription g) {
                     done.release();
                 }
-            }, cb);
+            }, callbacks());
         } catch (RuntimeException e) {
             return false;
         }
@@ -121,6 +81,24 @@ final class Joy {
 
     /** 터치를 보내는 손 (Pilot 이 부름 · 한 번에 한 스레드만) */
     static final class H implements Pilot.Hand {
+        private final TapService owner;
+        private final int generation;
+        private final int[] display;
+        private final double cx, cy, r;
+        private final float jx, jy;
+
+        H(TapService service, int token, int[] size, int x, int y, int edgeX, int edgeY,
+          int jumpX, int jumpY) {
+            owner = service;
+            generation = token;
+            cx = x;
+            cy = y;
+            display = size;
+            r = Math.hypot(edgeX - cx, edgeY - cy);
+            jx = jumpX;
+            jy = jumpY;
+        }
+
         GestureDescription.StrokeDescription stick, jumpF;
         double px, py, qx, qy;               // 조이스틱 손가락 · 점프 손가락 지금 자리
         boolean wig;
@@ -128,28 +106,21 @@ final class Joy {
         @Override
         public boolean ready(boolean needStick) {
             TapService service = TapService.Companion.getCurrent();
-            return service != null && service.getGameVisible() && Native.inputCurrent(generation) && (!needStick || r > 0);
-        }
-
-        /** 방향 → 손가락이 갈 자리 (끝까지면 판 밖으로 조금 더 = 최대 속도) */
-        double[] goal(double[] d, double frac) {
-            double m = Math.hypot(d[0], d[1]), k = m >= 0.95 ? PUSH / Math.max(m, 1e-9) : 1.0;
-            return new double[]{cx + d[0] * r * k * frac, cy + d[1] * r * k * frac};
+            return service == owner && service.getGameVisible() && Native.inputCurrent(generation) && (!needStick || r > 0);
         }
 
         @Override
         public boolean fresh(double[] dir, double frac, boolean jump, long ms, boolean keep) {
             TapService t = TapService.Companion.getCurrent();
-            stick = null;
-            jumpF = null;
-            if (t == null || !ready(dir != null)) return false;
+            if (t != owner || !ready(dir != null)) return false;
             ms = Math.max(1, ms);
             List<GestureDescription.StrokeDescription> g = new ArrayList<>();
             GestureDescription.StrokeDescription ns = null, nj = null;
             double gx = cx, gy = cy;
             float bx = jx, by = jy;
             if (dir != null) {
-                double[] to = goal(dir, frac);
+                double[] to = StickRange.goal(display, cx, cy, r, dir, frac);
+                if (to == null) return false;
                 gx = to[0];
                 gy = to[1];
                 if (!t.safePoint((float) cx, (float) cy) || !t.safePoint((float) gx, (float) gy)) return false;
@@ -157,12 +128,14 @@ final class Joy {
                 g.add(ns);
             }
             if (jump) {
-                if (!t.safePoint(bx, by)) return false;
+                if (bx < 0 || by < 0 || bx + 2 >= display[0] || by >= display[1] || !t.safePoint(bx, by)) return false;
                 long st = dir != null ? Math.min(30, ms / 3) : 0;                                       // 조이스틱이 먼저 닿은 뒤
                 nj = new GestureDescription.StrokeDescription(line(bx, by, bx + 1, by), st, Math.max(1, ms - st), keep);
                 g.add(nj);
             }
-            if (!send(g, ms)) return false;
+            stick = null;
+            jumpF = null;
+            if (!send(owner, g, ms)) return false;
             if (keep) {
                 stick = ns;
                 jumpF = nj;
@@ -184,9 +157,11 @@ final class Joy {
             double nx = px, ny = py, mx = qx;
             if (stick != null) {
                 if (dir != null && !liftStick) {
-                    double[] to = goal(dir, 1);
+                    double[] to = StickRange.goal(display, cx, cy, r, dir, 1);
+                    if (to == null) return false;
                     nx = to[0];
                     ny = to[1];
+                    if (!owner.safePoint((float) nx, (float) ny)) return false;
                 } else {
                     nx = px + (wig ? -1 : 1);                                    // 그 자리 (1px 흔들기 · 이어지는 터치는 움직임이 있어야 함)
                 }
@@ -199,7 +174,7 @@ final class Joy {
                 g.add(nj);
             }
             wig = !wig;
-            if (!send(g, ms)) {
+            if (!send(owner, g, ms)) {
                 stick = null;
                 jumpF = null;
                 return false;
@@ -226,18 +201,10 @@ final class Joy {
 
         @Override
         public void sleepUntil(long at) {
-            long left;
-            while ((left = at - System.nanoTime()) > 0) {
-                if (left > 3_000_000L) {
-                    try {
-                        Thread.sleep((left - 2_000_000L) / 1_000_000L);
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                        return;
-                    }
-                } else {
-                    Thread.yield();                                              // 마지막 2 ~ 3ms 는 정확히
-                }
+            while (!Thread.currentThread().isInterrupted()) {
+                long left = at - System.nanoTime();
+                if (left <= 0) return;
+                java.util.concurrent.locks.LockSupport.parkNanos(left);
             }
         }
 
@@ -248,10 +215,4 @@ final class Joy {
         }
     }
 
-    static void nap(long ms) {
-        try {
-            Thread.sleep(ms);
-        } catch (InterruptedException ignored) {
-        }
-    }
 }

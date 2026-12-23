@@ -333,10 +333,10 @@ object Native {
     @JvmStatic external fun saveStick(x: Double, y: Double, edgeX: Double): String?
     @JvmStatic external fun setPoint(key: String, x: Double, y: Double): String?
     @JvmStatic external fun navigation(): String
-    @JvmStatic external fun recordingState(generation: Int): Int
-    @JvmStatic external fun recordingAreas(generation: Int, areas: DoubleArray)
-    @JvmStatic external fun pickingGoal(active: Boolean)
-    @JvmStatic external fun recordJump(generation: Int)
+    @JvmStatic external fun recordPad(generation: Int, x: Int, y: Int, jump: Boolean, micros: Long)
+    @JvmStatic external fun routeStep(generation: Int, index: Int)
+    @JvmStatic external fun routeOnly(): Boolean
+    @JvmStatic external fun routeTick(width: Int, height: Int): IntArray?
     @JvmStatic external fun finishRoute(generation: Int): String?
     @JvmStatic external fun generation(): Int
     @JvmStatic external fun clearRoute(sell: Boolean): String?

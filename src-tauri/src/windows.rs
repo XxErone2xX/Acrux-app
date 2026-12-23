@@ -165,21 +165,11 @@ fn worker() {
             .as_ref()
             .is_some_and(|job| job.desktop_recording());
         if recording {
-            let keys: Vec<_> = [0x57, 0x41, 0x53, 0x44, 0x20]
-                .into_iter()
-                .filter(|&key| pressed(key))
-                .collect();
-            let mut cursor = POINT::default();
-            let point = geometry
-                .filter(|_| unsafe { GetCursorPos(&mut cursor) } != 0)
-                .map_or(Point(f64::NAN, f64::NAN), |(origin, w, h)| {
-                    Point(
-                        f64::from(cursor.x - origin.x) / f64::from(w),
-                        f64::from(cursor.y - origin.y) / f64::from(h),
-                    )
-                });
-            let now = crate::now();
-            runtime().record_desktop_sample(&keys, pressed(VK_LBUTTON), point, now);
+            if geometry.is_some() {
+                let keys =
+                    [0x57, 0x41, 0x53, 0x44, 0x20].map(|key| if pressed(key) { key } else { 0 });
+                runtime().record_desktop_sample(&keys, crate::now());
+            }
             let arrived = pressed(VK_F6);
             if recording_seen && arrived && !arrive_held {
                 runtime().arrive_desktop();
@@ -250,7 +240,9 @@ fn worker() {
             }
         }
         let headless_job = !runtime().needs_frame();
-        let period = if headless_job {
+        let period = if recording {
+            4
+        } else if headless_job {
             12
         } else if active == Phase::Reeling {
             8
@@ -452,9 +444,15 @@ fn perform(
             click(hwnd, origin, at(point, ms), false, generation)
         }
         GameInput::Motion(Motion::Keys(keys, ms)) => Some(hold_keys(hwnd, keys, ms, generation)),
-        GameInput::Motion(Motion::Tilt { pixels, ms }) => {
-            Some(tilt(hwnd, origin, width, height, pixels, ms, generation))
-        }
+        GameInput::Motion(Motion::Walk(plan, None)) => Some(crate::trail::desktop::drive(
+            &plan,
+            generation,
+            || {
+                keep_input(hwnd, generation)
+                    && client(hwnd).is_some_and(|(_, w, h)| w == width && h == height)
+            },
+            |vk, down| key_input(vk, !down),
+        )),
         GameInput::Motion(_) => Some(false),
     }
 }
@@ -676,59 +674,6 @@ fn hold_keys(hwnd: HWND, keys: &[u16], ms: u32, generation: i32) -> bool {
     }
     for &key in keys[..down].iter().rev() {
         ok &= key_input(key, true);
-    }
-    ok || !runtime().input_current(generation)
-}
-
-fn tilt(
-    hwnd: HWND,
-    origin: POINT,
-    width: i32,
-    height: i32,
-    pixels: i32,
-    ms: u32,
-    generation: i32,
-) -> bool {
-    let target = POINT {
-        x: origin.x + width / 2,
-        y: origin.y + height / 2,
-    };
-    if unsafe { GetAncestor(WindowFromPoint(target), GA_ROOT) } != hwnd
-        || !keep_input(hwnd, generation)
-    {
-        return false;
-    }
-    if !move_to(target) {
-        return false;
-    }
-    thread::sleep(Duration::from_millis(100));
-    if !keep_input(hwnd, generation) {
-        return false;
-    }
-    let zoom = ms > 0 && key_input(0x4f, false);
-    let mut dragging = pixels != 0 && mouse(MOUSEEVENTF_RIGHTDOWN, 0);
-    let mut ok = (ms == 0 || zoom) && (pixels == 0 || dragging);
-    let start = Instant::now();
-    let duration = Duration::from_millis(ms.into());
-    let mut moved = 0;
-    while ok && (start.elapsed() < duration || dragging) && keep_input(hwnd, generation) {
-        if dragging {
-            if moved != pixels {
-                let step = (pixels - moved).clamp(-20, 20);
-                ok &= mouse(MOUSEEVENTF_MOVE, step);
-                moved += step;
-            } else {
-                ok &= mouse(MOUSEEVENTF_RIGHTUP, 0);
-                dragging = false;
-            }
-        }
-        thread::sleep(Duration::from_millis(10));
-    }
-    if dragging {
-        ok &= mouse(MOUSEEVENTF_RIGHTUP, 0);
-    }
-    if zoom {
-        ok &= key_input(0x4f, true);
     }
     ok || !runtime().input_current(generation)
 }

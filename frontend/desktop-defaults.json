@@ -238,6 +238,7 @@
   },
   "move": {
     "reset_wait": 3.5,
+    "walk_percent": 100,
     "q_wait": 1.5,
     "qd_time": 2.0,
     "qd_wait": 0.65,

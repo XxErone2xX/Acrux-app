@@ -99,6 +99,29 @@ class TapService : AccessibilityService() {
         updateWindow()
     }
     @Volatile private var generation = 0
+    // One clock for standalone recording, walking, and the non-visual leg
+    // of a longer automation. It also works without MediaProjection.
+    private val routeScheduled = java.util.concurrent.atomic.AtomicBoolean()
+    fun scheduleRoute() {
+        if (routeScheduled.compareAndSet(false, true)) main.post(routeClock)
+    }
+
+    private val routeClock = object : Runnable {
+        override fun run() {
+            if (current !== this@TapService || !gameVisible || !Native.routeOnly()) {
+                routeScheduled.set(false)
+                CaptureService.refresh()
+                return
+            }
+            if (!gesturePending) {
+                val size = screen()
+                Native.routeTick(size[0], size[1])?.let { input(it) }
+            }
+            CaptureService.refresh()
+            main.postDelayed(this, if (gesturePending) 40L else 16L)
+        }
+    }
+
     private val update = object : Runnable {
         override fun run() {
             // A detached display no longer supplies ticks for missing-target timeouts.
@@ -114,6 +137,7 @@ class TapService : AccessibilityService() {
             }
             if (active) Quiet.on(this@TapService)
             else { routes.stop(); Quiet.off(this@TapService) }
+            if (active && gameVisible && Native.routeOnly()) scheduleRoute()
             CaptureService.refresh(active)
             overlay.refresh()
             main.postDelayed(this, if (active || gameVisible || foregroundPackage == packageName) 500L else 1500L)
@@ -210,6 +234,10 @@ class TapService : AccessibilityService() {
                 Native.noTarget()
                 return@post
             }
+            if (packet[0] == 6) {
+                walk(packet, token)
+                return@post
+            }
             if (packet[0] == 5) {
                 val value = String(CharArray(packet.size - 3) { packet[it + 2].toChar() })
                 writeGameField(value, packet[1] != 0, generation, android.os.SystemClock.uptimeMillis() + 1200)
@@ -229,11 +257,6 @@ class TapService : AccessibilityService() {
             val y = packet[3].toFloat()
             when (packet[0]) {
                 0 -> send(listOf(stroke(x, y, x, y, ms)), ::finished)
-                1 -> send(listOf(stroke(x, y, packet[4].toFloat(), packet[5].toFloat(), ms)), ::finished)
-                2 -> send(listOf(
-                    stroke(x, y, packet[4].toFloat(), packet[5].toFloat(), ms),
-                    stroke(packet[6].toFloat(), packet[7].toFloat(), packet[8].toFloat(), packet[9].toFloat(), ms),
-                ), ::finished)
                 3 -> stick(packet, ms)
                 else -> rejected()
             }
@@ -317,6 +340,28 @@ class TapService : AccessibilityService() {
 
     private fun stroke(x: Float, y: Float, nextX: Float, nextY: Float, duration: Long, hold: Boolean = false) =
         GestureDescription.StrokeDescription(path(x, y, nextX, nextY), 0L, duration, hold)
+
+    private fun walk(packet: IntArray, token: Int) {
+        val display = screen()
+        if (packet.size < TileWalk.HEADER + 5 || display[0] != packet[1] || display[1] != packet[2]) {
+            rejected(INVALID)
+            return
+        }
+        val hand = Joy.H(this, token, display, packet[3], packet[4], packet[5], packet[6],
+            packet[7], packet[8])
+        Thread({
+            val ok = runCatching {
+                TileWalk.play(hand, packet, {
+                    currentInput(token) && gesturePending && screen().contentEquals(display)
+                }, { Native.routeStep(token, it) })
+            }.getOrDefault(false)
+            main.post {
+                if (current === this && generation == token && gesturePending) {
+                    if (ok) finished() else rejected()
+                }
+            }
+        }, "acrux-tile-walk").start()
+    }
 
     private fun stick(packet: IntArray, ms: Long) {
         val token = generation

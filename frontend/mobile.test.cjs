@@ -37,3 +37,21 @@ test('hidden mobile UI cancels its timer and a late reply cannot restart polling
   document.hidden = true; changed();
   assert.equal(timers.size, 0);
 });
+
+test('mobile spawn guidance and pad labels have English and Japanese text', () => {
+  const source = fs.readFileSync(path.join(__dirname, 'main.ts'), 'utf8');
+  const tsv = fs.readFileSync(path.join(__dirname, '../android/app/src/main/assets/i18n/mobile.tsv'), 'utf8');
+  const rows = new Map(tsv.split('\n').map(line => {
+    const [ko, en, ja] = line.split('\t');
+    return [ko, [en,ja]];
+  }));
+  const guide = [...source.matchAll(/body: "([^"]*(?:스폰을 원점으로|재설정 후 패드가 나타나면)[^"]*)"/g)];
+  assert.equal(guide.length, 2);
+  for (const key of ['스폰과 이동 거리', '이동 거리 보정 (%)', '스폰 경로 · {0}구간',
+    '스폰 기준 타일 이동 · 화면 캡처 대기', ...guide.map(match => match[1])]) {
+    const [en, ja] = rows.get(key) ?? [];
+    assert.ok(en && ja, key);
+    if (key.includes('{0}')) assert.ok(en.includes('{0}') && ja.includes('{0}'));
+  }
+  assert.doesNotMatch(source, /탑뷰|목적지 타일|경유 지점|spawn-tiles-v1/);
+});

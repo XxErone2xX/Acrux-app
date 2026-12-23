@@ -4,7 +4,7 @@
   "tasks": [
     {
       "path": "docs/tasks/README.md",
-      "line": 43,
+      "line": 44,
       "requirements": [
         "APP-06"
       ],
@@ -17,7 +17,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 45,
+      "line": 46,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -35,7 +35,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 46,
+      "line": 47,
       "requirements": [
         "APP-06"
       ],
@@ -48,7 +48,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 47,
+      "line": 48,
       "requirements": [
         "BIO-01",
         "BIO-02"
@@ -62,7 +62,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 48,
+      "line": 49,
       "requirements": [
         "APP-02",
         "FISH-01",
@@ -77,7 +77,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 49,
+      "line": 50,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -92,7 +92,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 50,
+      "line": 51,
       "requirements": [
         "MOVE-01",
         "APP-02"
@@ -100,13 +100,13 @@
       "id": "WP-008",
       "status": "active",
       "depends_on": [],
-      "entry": "[스폰 타일 이동](../verification/alpha-107.md)을 PC와 Android의 최신 알파에서 실행하고 줌 변경·장애물·스폰 불일치와 지형 대조 지연을 재현",
-      "deliverable": "P0 · [스폰 등록과 지형 유실](../verification/alpha-110-feedback.md#태블릿-영상) 비교",
-      "exit": "도감 입력 0회, 이전 경로 실행 0회. 최초 등록 실패와 기록 중 지형 이탈을 구분한다. 스폰이 확인된 경우에만 출발한다. 줌 조절 후 첫 방향 입력과 비·밤·Null 환경별 캡처 크기와 간격, 지형 대조 결과를 기록한다. 방향과 타일 로그를 대조하고 정체 또는 화면 이탈 시 입력 해제를 확인한다."
+      "entry": "PC·Android에서 같은 출발 방향과 속도로 직진·대각선·점프·대기를 포함한 경로를 스폰부터 반복",
+      "deliverable": "P0 · [입력 경로 검증](../verification/spawn-input.md)과 실제 종점 비교",
+      "exit": "바이옴·흐림·줌 변화가 기록과 이동을 막지 않는다. 각 시도의 실제 종점과 예상 종점 차이, 보정값을 남긴다. 정지와 게임 이탈 시 남은 입력이 없다."
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 51,
+      "line": 52,
       "requirements": [
         "MOVE-01",
         "APP-05"
@@ -114,13 +114,13 @@
       "id": "WP-009",
       "status": "active",
       "depends_on": [],
-      "entry": "Android에서 조이스틱·점프 위치 저장 후 입력 취소 및 조작 창 겹침 재현",
-      "deliverable": "P0 · [패드 표시 전후](../verification/alpha-110-feedback.md#촬영-화면-재생)의 가림 영역, 표본 수와 마지막 지형 일치 시각",
-      "exit": "같은 지형에서 패드가 나타나도 추적을 유지한다. 앞·왼쪽·뒤·오른쪽과 제자리·이동 점프가 구분되고, 스폰 확인, 타일 경로 지정과 이동, 판매 후 복귀를 마친다. 취소 시 처음 실패한 방향 또는 점프 단계와 사유를 남기고 잔여 입력이 없다."
+      "entry": "갤럭시탭 7 등 Android에서 조이스틱과 점프 위치를 지정하고 화면 캡처를 끈 채 경로를 기록",
+      "deliverable": "P0 · [패드 입력과 재생](../verification/spawn-input.md)",
+      "exit": "패드 표시와 함께 기록된다. 거부한 터치나 패드를 누른 시간은 거리로 쌓이지 않는다. 방향 전환·점프·도착·정지를 반복하고 자동 판매를 켰을 때 화면 확인과 복귀가 이어진다."
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 52,
+      "line": 53,
       "requirements": [
         "FISH-02",
         "FISH-03"
@@ -134,7 +134,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 53,
+      "line": 54,
       "requirements": [
         "APP-04",
         "DC-01",
@@ -149,7 +149,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 54,
+      "line": 55,
       "requirements": [
         "SELL-01",
         "SELL-02"
@@ -163,7 +163,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 55,
+      "line": 56,
       "requirements": [
         "APP-03",
         "APP-05",
@@ -173,13 +173,13 @@
       "id": "WP-013",
       "status": "active",
       "depends_on": [],
-      "entry": "작은 macOS 창과 Android 조작 창에서 설정을 처음부터 진행",
-      "deliverable": "P1 · [목적지 선택](../verification/alpha-109-feedback.md#목적지-선택)과 설정 안내",
-      "exit": "강조 영역이 실제 버튼에 맞고, 누를 수 있는 항목·저장 여부·한 판 테스트 결과를 구별할 수 있다. 도감 없이 탑뷰와 줌을 맞추는 법을 안내한다. 선택 가능한 바닥, 캐릭터 근처와 가장자리의 제한, 직접 걸어가야 하는 경우를 구분한다. 거절 시 이유와 다음 동작을 안내한다."
+      "entry": "작은 macOS 창과 Android 조작 창에서 처음 설정",
+      "deliverable": "P1 · [스폰에서 길 지정](../next.md#스폰에서-길-지정)과 저장 결과",
+      "exit": "기존 경로의 재기록 안내, 출발 방향, 이동 거리 보정과 패드 정지 방법을 확인한다. 강조 영역이 실제 버튼에 맞고 저장 여부와 한 판 테스트 결과가 구분된다."
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 56,
+      "line": 57,
       "requirements": [
         "APP-02",
         "APP-05"
@@ -193,7 +193,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 57,
+      "line": 58,
       "requirements": [
         "APP-06",
         "API-01"
@@ -207,7 +207,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 58,
+      "line": 59,
       "requirements": [
         "MOVE-01",
         "APP-02"
@@ -215,13 +215,13 @@
       "id": "WP-016",
       "status": "active",
       "depends_on": [],
-      "entry": "Windows와 macOS에서 첫 경로와 두 번째 경로의 순서를 바꿔 등록하고 게임 포커스를 유지하거나 바꾼 뒤 F6과 도착 버튼으로 각각 확정",
-      "deliverable": "P0 · [제보와 재현](../verification/alpha-109-feedback.md#도착과-저장) · [저장과 재시도 검사](../verification/route-arrival.md)",
-      "exit": "스폰 불일치, 기록 도중 지형 유실, 파일 저장 실패를 구분한다. 정상 기록은 두 입력 모두 선택한 장소에만 저장되고 재실행 후에도 남는다. 지형이 불명확할 때 기존 경로를 보존하고 실패 사유와 재시도 방법을 표시한다."
+      "entry": "PC에서 두 경로의 순서를 바꿔 기록하고 게임 창을 전환한 뒤 F6과 도착 버튼으로 각각 확정",
+      "deliverable": "P0 · [저장과 호환성](../verification/spawn-input.md)",
+      "exit": "창을 전환한 시간과 타 창의 키 입력이 경로에 포함되지 않는다. 두 방식 모두 선택한 장소만 저장하고 재실행 후에도 남는다. 키를 놓지 않은 경우와 파일 저장 실패 시 기존 경로를 보존한다."
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 59,
+      "line": 60,
       "requirements": [
         "FISH-02",
         "FISH-03",
@@ -236,7 +236,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 60,
+      "line": 61,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -252,7 +252,21 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 44,
+      "line": 62,
+      "requirements": [
+        "PS-01",
+        "PS-02"
+      ],
+      "id": "WP-019",
+      "status": "active",
+      "depends_on": [],
+      "entry": "[Windows 야간 실행 제보](../verification/spawn-input.md)에서 빌드와 비공개 서버 사용 여부, 재접속 전후의 오류 및 상태 기록 확보",
+      "deliverable": "비식별화한 이탈·복귀 순서와 서버 종류",
+      "exit": "연결 끊김, 서버 판정, 자동 복귀 중 어디서 공개 서버로 바뀌었는지 분리한다. 비공개 링크나 초대 코드를 기록에 넣지 않는다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 45,
       "requirements": [
         "APP-06"
       ],

@@ -1278,9 +1278,9 @@ const saveMcraft = () => queueSave({ mcraft: JSON.parse(JSON.stringify(mcraft())
 // The shared page is also served by the stable Python app.
 const tileMode = !!window.acruxDesktopApi;
 const routeOk = pl => tileMode
-  ? pl?.route?.origin === 'spawn-tiles-v1' && Array.isArray(pl.route.marks) && pl.route.marks.length >= 2 && pl.route.marks.length <= 160
+  ? pl?.route?.origin === 'spawn-tiles-v2' && Array.isArray(pl.route.legs) && pl.route.legs.length > 0 && pl.route.legs.length <= 4096
   : !!pl?.route?.ev?.length;
-const tileGuide = '스폰에서 바닥을 똑바로 내려다보고 방향과 줌을 유지하세요. 보이는 바닥은 이동 전에 클릭하세요. 캐릭터 주변과 화면 가장자리는 피하세요. 화면 밖이면 WASD와 Space로 걸어가세요. 멈춘 뒤 F6 또는 [도착]으로 저장하세요.';
+const tileGuide = '스폰 재설정 후 기록이 시작되면 WASD와 Space로 걸어가세요. 키를 모두 놓고 F6 또는 [도착]으로 저장하세요. 재생할 때는 기록할 때와 같은 방향과 이동 속도를 유지하세요.';
 const craftPlaceOk = () => (move().places || []).some(pl => pl.feat === 'mcraft' && routeOk(pl));
 // 제작할 포션: 직접 입력한 이름 → 게임에서 찾을 이름 (서버 crafter.typed_name 과 같게: 띄어쓰기 정리 · 끝 숫자 1~5 → 로마 숫자)
 const ROMAN_NUM = { 1: 'I', 2: 'II', 3: 'III', 4: 'IV', 5: 'V' };
@@ -1500,7 +1500,7 @@ const MPOS = {
                  ['notice', '알림', '쓰는 기능: 자동 낚시 (인벤토리 가득) · 포션 자동 제작 (Auto Crafted)', ['notice_region']],
                  ['ui', '대화창', '쓰는 기능: 자동 낚시 (판매) · 상인 자동 구매', ['dialog_pos']],
                  ['menu', '메뉴 버튼', '쓰는 기능: 서버 체크 (디스코드 봇) · 선택 — 비워 두면 기본 위치 (1920×1080 전체 화면 기준)', ['menu_pos']],
-                 ['move', tileMode ? '스폰과 카메라' : '이동 · 기준 장소', tileMode ? '이동은 항상 스폰에서 시작합니다. 도감은 필요 없습니다. 지형을 확인할 수 없으면 이동을 멈춥니다.' : '모든 이동의 출발점 (리셋 → 카메라 정렬 → 걷기 → 줌) · 쓰는 기능: 자동 낚시 · 포션 자동 제작 · 오토 메모리 매치',
+                 ['move', tileMode ? '스폰과 이동 거리' : '이동 · 기준 장소', tileMode ? '스폰을 원점으로 방향 전환과 점프를 기록합니다. 지형이나 도착 여부는 화면으로 판정하지 않습니다.' : '모든 이동의 출발점 (리셋 → 카메라 정렬 → 걷기 → 줌) · 쓰는 기능: 자동 낚시 · 포션 자동 제작 · 오토 메모리 매치',
                   moveBaseKeys, false, 'movebase']] },
   mfish: { box: 'mposFish',
            windows: [['panel_region', '낚시 대기 창 영역', 'Fish 버튼이 보일 때 창 테두리까지 드래그'],
@@ -1762,23 +1762,33 @@ const MPOS_CUSTOM = {
   // 기준 장소 (모든 기능이 같이 씀): 리셋 · 카메라 정렬 · 줌 설정 + [기준 장소로 이동]
   movebase(el) {
     const m = move(), st = lastMove || {}, busy = !!st.running;
-    const settings = tileMode ? MOVE_SET.filter(([k]) => ['reset_wait', 'tilt_px', 'o_time', 'margin'].includes(k)) : MOVE_SET;
-    el.innerHTML = (tileMode ? `<div class="row"><span>스폰 기준 타일 이동<small>일반 설정과 스폰 경로는 유지됩니다. 이전 방식으로 저장한 길만 다시 지정하세요. 16px 마이너 타일 8×8개가 메이저 타일 하나를 이룹니다.</small></span></div>` : `
+    const settings = tileMode ? [
+      ...MOVE_SET.filter(([k]) => ['reset_wait', 'margin'].includes(k)),
+      ['walk_percent', '이동 거리 보정 (%)', '짧게 가면 높이고 지나치면 낮추세요. 중간 대기 시간은 그대로입니다.', 100, 50, 0.1],
+    ] : MOVE_SET;
+    el.innerHTML = (tileMode ? `<div class="row"><span>스폰 기준 타일 이동<small>스폰에서 1초간 걸은 거리를 8칸으로 기록합니다. 지형으로 저장한 이전 길은 한 번 다시 기록하세요. 다른 설정은 유지됩니다.</small></span></div>` : `
       <div class="row"><span>기준 장소로 이동<small>위 순서대로 테스트</small></span>
         <span class="pos"><b class="move-state">${esc(busy ? (st.msg || '이동 중') : '대기')}</b>
         <button class="btn mini" type="button" data-move-base ${busy ? 'disabled' : ''}>기준 장소로 이동</button>
         <button class="btn mini ghost" type="button" data-move-stop ${busy ? '' : 'disabled'}>멈춤</button></span></div>`) +
       settings.map(([k, name, sub, def, min, step]) => `
       <label class="row"><span>${name}<small>${sub} · 기본 ${def}</small></span>
-        <input type="number" min="${min}" step="${step}" data-move-set="${k}" value="${m[k] ?? def}"></label>`).join('');
+        <input type="number" min="${min}" step="${step}" data-move-set="${k}" ${k === 'walk_percent' ? 'max="150"' : ''} value="${m[k] ?? def}"></label>`).join('');
     el.querySelectorAll('[data-move-set]').forEach(i => i.addEventListener('input', () => {
       const n = parseFloat(i.value);
+      if (i.dataset.moveSet === 'walk_percent' && !i.validity.valid) return;
       if (!isNaN(n) && n >= 0) {
         setMoveTime(i.dataset.moveSet, n);
-        document.querySelectorAll('[data-mpos-custom^="places"]').forEach(renderMoveCustom);   // 총 시간 다시 계산
+        if (!tileMode) document.querySelectorAll('[data-mpos-custom^="places"]').forEach(renderMoveCustom);   // 총 시간 다시 계산
       }
     }));
-    if (tileMode) return;
+    if (tileMode) {
+      const field = el.querySelector('[data-move-set="walk_percent"]');
+      field.addEventListener('change', () => {
+        if (field.value === '' || !field.validity.valid) field.value = String(move().walk_percent ?? 100);
+      });
+      return;
+    }
     el.querySelector('[data-move-base]').addEventListener('click', () => moveCall('move_base', {}, '기준 장소로 이동 시작 · 정지: F7'));
     el.querySelector('[data-move-stop]').addEventListener('click', () => api('move_stop'));
   },
@@ -1823,7 +1833,7 @@ const MPOS_CUSTOM = {
       <div class="move-place">
         <div class="row"><span>${pl.key ? `<span class="move-head"><b class="move-title">${esc(pl.name)}</b>${placeTotal(pl)}</span>` :
           `<input class="move-name" data-move-name="${i}" value="${esc(pl.name || '')}" placeholder="장소 이름 (예: Captain Flarg)" maxlength="40">`}
-          <small>길 <b class="${routeOk(pl) ? '' : 'warn'}">${routeOk(pl) ? (tileMode ? `스폰 경로 · 경유 지점 ${pl.route.marks.length}개` : `기록됨 · ${pl.route.len}초 · 입력 ${pl.route.ev.length}개`) : (tileMode && pl.route ? '이전 경로 · 스폰에서 다시 지정하세요' : '기록 안 됨')}</b></small></span>
+          <small>길 <b class="${routeOk(pl) ? '' : 'warn'}">${routeOk(pl) ? (tileMode ? `스폰 경로 · ${pl.route.legs.length}구간` : `기록됨 · ${pl.route.len}초 · 입력 ${pl.route.ev.length}개`) : (tileMode && pl.route ? '이전 경로 · 스폰에서 다시 지정하세요' : '기록 안 됨')}</b></small></span>
           <span class="pos">
           <button class="btn mini" type="button" data-move-rec="${i}" ${busy ? 'disabled' : ''}>${routeOk(pl) ? '다시 기록' : '길 기록'}</button>
           <button class="btn mini ghost" type="button" data-move-go="${i}" ${busy || !routeOk(pl) ? 'disabled' : ''}>이 장소로 이동</button>
@@ -1833,7 +1843,6 @@ const MPOS_CUSTOM = {
     el.querySelector('[data-move-arrive]')?.addEventListener('click', async () => {
       const result = await api('move_arrive');
       if (result?.error) toast(result.error);
-      else if (result?.pending) toast('도착 확인 중 · 움직이지 말고 게임 화면을 유지하세요.');
     });
     el.querySelector('[data-move-stop]')?.addEventListener('click', () => api('move_stop'));
     el.querySelector('[data-move-add-place]')?.addEventListener('click', () => editMovePlace('add', feat));
@@ -1855,7 +1864,7 @@ const MPOS_CUSTOM = {
       moveCall('move_place', { place: +b.dataset.moveGo }, '장소로 이동 시작 · 정지: F7')));
     el.querySelectorAll('[data-move-rec]').forEach(b => b.addEventListener('click', async () => {
       await flushSave();
-      moveCall('move_record', { place: +b.dataset.moveRec }, tileMode ? "스폰 확인 중 · 기록을 시작하면 목적지를 선택하세요" : `${from}로 가는 중… 도착하면 WASD · Space 로 걸어가고 F6`);
+      moveCall('move_record', { place: +b.dataset.moveRec }, tileMode ? "스폰 재설정 중 · 기록 시작 안내를 기다리세요." : `${from}로 가는 중… 도착하면 WASD · Space 로 걸어가고 F6`);
     }));
   },
 };

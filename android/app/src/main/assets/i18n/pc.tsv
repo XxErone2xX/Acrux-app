@@ -1,4 +1,30 @@
 # PC 버전 src/web/i18n.js 에서 자동으로 뽑음 — 고치지 말고 PC 사전을 고칠 것 (android/tools/export_pc_i18n.py)
+게임 입력을 먼저 준비하세요.	Enable game input first.	ゲーム入力を有効にしてください。
+스폰과 이동 거리	Spawn and travel distance	スポーンと移動距離
+스폰을 원점으로 방향 전환과 점프를 기록합니다. 지형이나 도착 여부는 화면으로 판정하지 않습니다.	Record turns and jumps from spawn. The app does not check terrain or arrival on screen.	スポーンを原点に方向転換とジャンプを記録します。画面から地形や到着を判定することはありません。
+스폰에서 1초간 걸은 거리를 8칸으로 기록합니다. 지형으로 저장한 이전 길은 한 번 다시 기록하세요. 다른 설정은 유지됩니다.	One second of walking from spawn counts as 8 tiles. Re-record older terrain-based routes once. Other settings are kept.	スポーンから1秒間歩く距離を8マスとして記録します。以前の地形ベースの経路は一度だけ記録し直してください。他の設定は引き継がれます。
+이동 거리 보정 (%)	Travel distance (%)	移動距離の補正（%）
+짧게 가면 높이고 지나치면 낮추세요. 중간 대기 시간은 그대로입니다.	Increase if you stop short, decrease if you overshoot. Waits along the way stay the same.	手前で止まる場合は値を上げ、通り過ぎる場合は下げてください。途中の待ち時間は変わりません。
+이동 시간과 거리 보정 범위를 확인하세요.	Check the travel time and distance settings.	移動時間と距離の補正範囲を確認してください。
+이동 거리 보정은 50~150%로 설정하세요.	Set travel distance to 50–150%.	移動距離の補正を50～150%に設定してください。
+스폰 기준 타일 경로 이동 중	Following the tile route from spawn	スポーンからタイル経路を移動中
+스폰 기준 타일 경로를 다시 기록하세요.	Re-record the tile route from spawn.	スポーンからのタイル経路を記録し直してください。
+스폰 재설정 중 · 기록 시작 안내를 기다리세요.	Resetting to spawn. Wait for the recording prompt.	スポーンに戻っています。記録開始の案内をお待ちください。
+스폰 원점 (0, 0) · 입력 타일 기록 시작	Spawn (0, 0) · Recording movement	スポーン原点 (0, 0)・移動記録を開始
+이동 입력 시각을 확인하지 못했습니다. 길을 다시 기록하세요.	Input timing was invalid. Record the route again.	移動入力の時刻を確認できませんでした。経路を記録し直してください。
+이동 입력이 끊겨 경로를 중지했습니다.	Route stopped because movement input was interrupted.	移動入力が途切れたため経路の実行を中止しました。
+이동과 점프를 멈춘 뒤 도착을 누르세요.	Stop moving and jumping, then press Arrived.	移動とジャンプを止めてから「到着」を押してください。
+방향 입력이 없습니다. 스폰에서 직접 걸어간 뒤 도착을 누르세요.	No direction recorded. Walk from spawn, then press Arrived.	方向入力がありません。スポーンから歩いて「到着」を押してください。
+기록할 수 있는 경로 길이를 초과했습니다. 5분 안에 다시 기록하세요.	Route too long. Record a shorter route within 5 minutes.	経路が長すぎます。5分以内で記録し直してください。
+길 기록 시간이 지나 중지했습니다.	Route recording timed out.	制限時間を過ぎたため経路の記録を中止しました。
+길 기록 중이 아닙니다.	No route is being recorded.	経路を記録していません。
+판매 후 낚시 장소 경로를 실행했습니다.	Ran the route to the fishing spot after selling.	売却後に釣り場への経路を実行しました。
+스폰 재설정 후 기록이 시작되면 WASD와 Space로 걸어가세요. 키를 모두 놓고 F6 또는 [도착]으로 저장하세요. 재생할 때는 기록할 때와 같은 방향과 이동 속도를 유지하세요.	Once recording starts at spawn, use WASD and Space. Release the keys and press F6 or [Arrived] to save. Use the same starting direction and speed for playback.	スポーンに戻り記録が始まったら、WASDとSpaceで移動します。キーを離し、F6または［到着］で保存します。再生時は記録時と同じ向きと速度で出発してください。
+스폰 타일 기록 중 · WASD와 Space로 이동하고 멈춘 뒤 F6을 누르세요.	Recording from spawn · Use WASD and Space. Stop, then press F6.	スポーンから記録中・WASDとSpaceで移動し、停止後にF6を押してください。
+스폰에서 경로를 기록하는 중에 눌러 주세요.	Press while recording a route from spawn.	スポーンからの経路を記録中に押してください。
+macOS 권한 확인 · 현재 실행 중인 Acrux에 손쉬운 사용 권한이 필요합니다.	Allow the running copy of Acrux in macOS Accessibility settings.	実行中のAcruxにmacOSのアクセシビリティ権限を許可してください。
+게임 창에서 키보드 입력을 읽을 수 없어 길 기록을 중지했습니다.	Stopped recording because keyboard input was unavailable in the game window.	ゲーム画面でキー入力を読み取れなかったため経路の記録を中止しました。
+짧게 가면 높이고 지나치면 낮추세요. 중간 대기 시간은 그대로입니다. · 기본 100	Increase if you stop short, decrease if you overshoot. Waits along the way stay the same. · Default 100	手前で止まる場合は値を上げ、通り過ぎる場合は下げてください。途中の待ち時間は変わりません。・初期値 100
 스폰에서 바닥을 똑바로 내려다보고 방향과 줌을 유지하세요. 보이는 바닥은 이동 전에 클릭하세요. 캐릭터 주변과 화면 가장자리는 피하세요. 화면 밖이면 WASD와 Space로 걸어가세요. 멈춘 뒤 F6 또는 [도착]으로 저장하세요.	Look straight down at spawn. Keep the camera direction and zoom fixed. Click the destination before moving, away from the character and screen edges. For off-screen destinations, use WASD and Space. Stop and press F6 or [Arrived] to save.	スポーン地点で真下を向き、向きとズームを保ちます。移動前にキャラクター付近と画面端を避けて目的地の地面をクリックします。画面外なら WASD と Space で歩き、止まって F6 または [到着] で保存します。
 캐릭터와 너무 가깝습니다. 목적지의 바닥을 선택하세요.	Too close to your character. Choose the ground at your destination.	キャラクターに近すぎます。目的地の地面を選んでください。
 화면 가장자리는 선택할 수 없습니다. 직접 걸어가 도착을 누르세요.	Screen edges are excluded. Walk there and press Arrived.	画面端は選択できません。歩いてから [到着] を押してください。

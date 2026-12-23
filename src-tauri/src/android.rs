@@ -4,8 +4,8 @@ use crate::{
     Action, GameInput, Motion, Place, Task,
 };
 use jni::{
-    objects::{JByteBuffer, JClass, JDoubleArray, JObject, JString, JValue},
-    sys::{jboolean, jdouble, jint, jintArray, jstring},
+    objects::{JByteBuffer, JClass, JObject, JString, JValue},
+    sys::{jboolean, jdouble, jint, jintArray, jlong, jstring},
     JNIEnv,
 };
 use tauri::{
@@ -202,7 +202,9 @@ extern "system" fn Java_com_acrux_next_Native_gestureAck(
     ok: jboolean,
 ) {
     let mut state = runtime();
-    if state.generation == generation && state.coordinator.has_job() {
+    if state.generation == generation
+        && (state.coordinator.has_job() || state.job.as_ref().is_some_and(crate::Job::walk_pending))
+    {
         state.input_ack(ok != 0, crate::now());
     }
 }
@@ -382,14 +384,7 @@ extern "system" fn Java_com_acrux_next_Native_setPoint(
         Err(_) => return std::ptr::null_mut(),
     };
     let mut state = runtime();
-    let result = if key == "tile_goal" {
-        state
-            .job
-            .as_mut()
-            .ok_or("길 기록 중이 아닙니다.")
-            .and_then(|j| j.mobile_target(Point(x, y)))
-            .map_err(str::to_owned)
-    } else if state.phase().active() {
+    let result = if state.phase().active() {
         Err("실행 중인 작업을 먼저 중지하세요.".into())
     } else {
         state.edit_navigation(|nav| nav.set_point(&key, Point(x, y)))
@@ -403,79 +398,90 @@ extern "system" fn Java_com_acrux_next_Native_navigation(env: JNIEnv, _: JClass)
         .map_or(std::ptr::null_mut(), |s| s.into_raw())
 }
 
-// 0 = no matching session, 1 = accept manual input, 2 = release and wait.
+// The Android pad reports changes of accepted touch state, timestamped
+// from a single monotonic clock. A refused drag never creates a leg.
 #[no_mangle]
-extern "system" fn Java_com_acrux_next_Native_recordingState(
+extern "system" fn Java_com_acrux_next_Native_recordPad(
     _: JNIEnv,
     _: JClass,
     generation: jint,
-) -> jint {
-    let state = runtime();
-    if !state.input_current(generation) {
-        return 0;
-    }
-    match state
-        .job
-        .as_ref()
-        .and_then(|j| j.recording_paused(crate::now()))
+    x: jint,
+    y: jint,
+    jump: jboolean,
+    micros: jlong,
+) {
+    let mut state = runtime();
+    if !state.input_current(generation)
+        || !(-1..=1).contains(&x)
+        || !(-1..=1).contains(&y)
+        || micros < 0
     {
-        Some(false) => 1,
-        Some(true) => 2,
-        None => 0,
+        return;
+    }
+    if let Some(job) = state.job.as_mut().filter(|j| j.action.record().is_some()) {
+        job.record_input(
+            crate::trail::Input {
+                x: x as i8,
+                y: y as i8,
+                jump: jump != 0,
+            },
+            micros as u64,
+        );
     }
 }
 
 #[no_mangle]
-extern "system" fn Java_com_acrux_next_Native_recordingAreas(
-    env: JNIEnv,
+extern "system" fn Java_com_acrux_next_Native_routeStep(
+    _: JNIEnv,
     _: JClass,
     generation: jint,
-    areas: JDoubleArray,
+    index: jint,
 ) {
-    let Ok(size) = env.get_array_length(&areas) else {
-        return;
-    };
-    // Panel, directional pad and jump pad, in display-relative coordinates.
-    if !(0..=12).contains(&size) || size % 4 != 0 {
-        return;
-    }
-    let mut values = [0.; 12];
-    let coords = &mut values[..size as usize];
-    if env.get_double_array_region(&areas, 0, coords).is_err()
-        || coords.iter().any(|v| !v.is_finite())
-    {
-        return;
-    }
     let mut state = runtime();
     if state.input_current(generation) {
-        if let Some(job) = state
+        if let Some(log) = state
             .job
-            .as_mut()
-            .filter(|job| job.action.record().is_some())
+            .as_ref()
+            .and_then(|job| job.walk_log(index as usize))
         {
-            job.control_areas = coords
-                .chunks_exact(4)
-                .map(|p| crate::vision::Rect(p[0], p[1], p[2], p[3]))
-                .collect();
+            state.push_log(log);
         }
     }
 }
 
 #[no_mangle]
-extern "system" fn Java_com_acrux_next_Native_pickingGoal(_: JNIEnv, _: JClass, active: jboolean) {
-    if let Some(job) = runtime().job.as_mut() {
-        job.picking_goal(active != 0, crate::now());
-    }
+extern "system" fn Java_com_acrux_next_Native_routeOnly(_: JNIEnv, _: JClass) -> jboolean {
+    runtime()
+        .job
+        .as_ref()
+        .is_some_and(|job| !job.needs_frame())
+        .into()
 }
 
 #[no_mangle]
-extern "system" fn Java_com_acrux_next_Native_recordJump(_: JNIEnv, _: JClass, generation: jint) {
-    let mut state = runtime();
-    if state.input_current(generation) {
-        if let Some(job) = state.job.as_mut() {
-            job.mobile_jump(crate::now());
-        }
+extern "system" fn Java_com_acrux_next_Native_routeTick(
+    env: JNIEnv,
+    _: JClass,
+    width: jint,
+    height: jint,
+) -> jintArray {
+    if !game_available() || !(1..32768).contains(&width) || !(1..32768).contains(&height) {
+        return std::ptr::null_mut();
     }
+    let dims = (width as usize, height as usize);
+    let (command, generation) = {
+        let mut state = runtime();
+        if !state.input
+            || !state
+                .job
+                .as_ref()
+                .is_some_and(|job| !job.needs_frame() && (state.capture || job.input_only()))
+        {
+            return std::ptr::null_mut();
+        }
+        (state.headless_navigation(dims), state.generation)
+    };
+    packet(env, command, generation, dims)
 }
 
 #[no_mangle]
@@ -491,7 +497,7 @@ extern "system" fn Java_com_acrux_next_Native_finishRoute(
         }
         let job = state.job.as_ref().ok_or("길 기록 중이 아닙니다.")?;
         let place = job.action.record().ok_or("길 기록 중이 아닙니다.")?;
-        let path = job.finish_mobile(crate::now()).inspect_err(|reason| {
+        let path = job.finish_record(crate::now()).inspect_err(|reason| {
             state.push_log((*reason).into());
         })?;
         state.edit_navigation(|nav| {
@@ -565,6 +571,9 @@ extern "system" fn Java_com_acrux_next_Native_frame(
     frame.set_debug_mask(debug_mask != 0);
     let (screen, check, sale_region, generation) = {
         let mut state = runtime();
+        if state.job.as_ref().is_some_and(|job| !job.needs_frame()) {
+            return std::ptr::null_mut();
+        }
         let command = (state.coordinator.has_job() || state.coordinator.running)
             .then(|| state.headless_navigation((frame.width, frame.height)))
             .flatten();
@@ -640,14 +649,25 @@ extern "system" fn Java_com_acrux_next_Native_frame(
     } else {
         screen
     };
+    packet(env, input, generation, (frame.width, frame.height))
+}
+
+fn packet(
+    env: JNIEnv,
+    input: Option<GameInput>,
+    generation: i32,
+    (width, height): (usize, usize),
+) -> jintArray {
     let Some(input) = input else {
         return std::ptr::null_mut();
     };
-    let px = |point| {
-        let (x, y) = frame.position(point);
-        [x as i32, y as i32]
+    let [w, h] = [width as f64, height as f64];
+    let px = |point: Point| {
+        [
+            ((point.0 * w) as usize).min(width - 1) as i32,
+            ((point.1 * h) as usize).min(height - 1) as i32,
+        ]
     };
-    let [w, h] = [frame.width as f64, frame.height as f64];
     let mut values = match input {
         GameInput::Text { text, submit } => {
             let mut packet = vec![5, i32::from(submit)];
@@ -665,18 +685,21 @@ extern "system" fn Java_com_acrux_next_Native_frame(
                 let [x, y] = px(point);
                 vec![0, ms as i32, x, y]
             }
-            Motion::Keys(..) | Motion::Tilt { .. } => return std::ptr::null_mut(),
-            Motion::Swipe => {
-                let [x, y0] = px(Point(0.62, 0.22));
-                let [_, y1] = px(Point(0.62, 0.80));
-                vec![1, 250, x, y0, x, y1]
-            }
-            Motion::Pinch => {
-                let [x, a] = px(Point(0.55, 0.20));
-                let [_, b] = px(Point(0.55, 0.80));
-                let [_, c] = px(Point(0.55, 0.47));
-                let [_, d] = px(Point(0.55, 0.53));
-                vec![2, 300, x, a, x, c, x, b, x, d]
+            Motion::Keys(..) | Motion::Walk(_, None) => return std::ptr::null_mut(),
+            Motion::Walk(segments, Some(stick)) => {
+                let mut packet = vec![6, width as i32, height as i32];
+                packet.extend(px(stick.center));
+                packet.extend(px(stick.edge));
+                packet.extend(stick.jump.map_or([-1, -1], px));
+                for seg in segments.iter() {
+                    packet.extend([
+                        i32::from(seg.input.x),
+                        i32::from(seg.input.y),
+                        i32::from(seg.input.jump),
+                        seg.end_us as i32,
+                    ]);
+                }
+                packet
             }
             Motion::Stick {
                 center,

@@ -19,7 +19,6 @@ class PositionPicker(
     private val service: TapService,
     name: String,
     initial: Pair<Double, Double>?,
-    tileGoal: Boolean = false,
     private val done: (Pair<Double, Double>?) -> Unit,
 ) {
     private val manager = service.getSystemService(WindowManager::class.java)
@@ -47,38 +46,7 @@ class PositionPicker(
             return true
         }
 
-        private val origin = IntArray(2)
-
-        // Match the recording's physical display coordinates, even if the
-        // accessibility overlay is inset by a system bar.
-        private fun drawGoalGuide(canvas: Canvas) {
-            getLocationOnScreen(origin)
-            canvas.save()
-            canvas.translate(-origin[0].toFloat(), -origin[1].toFloat())
-            val w = physical.x.toFloat()
-            val h = physical.y.toFloat()
-            val left = w * .1f
-            val top = h * .1f
-            val right = w * .9f
-            val bottom = h * 5 / 6
-            val radius = h / 32f
-            paint.style = Paint.Style.FILL
-            paint.color = 0x99000000.toInt()
-            canvas.drawRect(0f, 0f, w, top, paint)
-            canvas.drawRect(0f, bottom, w, h, paint)
-            canvas.drawRect(0f, top, left, bottom, paint)
-            canvas.drawRect(right, top, w, bottom, paint)
-            canvas.drawRect(w/2 - radius, h/2 - radius, w/2 + radius, h/2 + radius, paint)
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 1.5f * delta
-            paint.color = 0xff9edaff.toInt()
-            canvas.drawRect(left, top, right, bottom, paint)
-            canvas.drawRect(w/2 - radius, h/2 - radius, w/2 + radius, h/2 + radius, paint)
-            canvas.restore()
-        }
-
         override fun onDraw(canvas: Canvas) {
-            if (tileGoal) drawGoalGuide(canvas)
             val arm = 19 * delta
             paint.style = Paint.Style.STROKE
             for ((color, line) in listOf(Color.BLACK to 5f, Color.WHITE to 2f)) {

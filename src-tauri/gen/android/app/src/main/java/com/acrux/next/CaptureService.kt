@@ -199,6 +199,11 @@ class CaptureService : Service() {
                 tapper.locateStick(image)
                 return
             }
+            if (Native.routeOnly()) {
+                tapper?.scheduleRoute()
+                refresh()
+                return
+            }
             val interval = Native.frameIntervalMs()
             if (interval == 0) return
             if (tapper?.gameVisible != true) {
@@ -212,6 +217,7 @@ class CaptureService : Service() {
             val plane = image.planes[0]
             val tap = Native.frame(plane.buffer, image.width, image.height, plane.rowStride, plane.pixelStride, tapper.debugVisible())
             if (tap != null) tapper.input(tap)
+            if (Native.routeOnly()) { tapper.scheduleRoute(); refresh() }
         }
     }
 
@@ -246,7 +252,9 @@ class CaptureService : Service() {
         fun refresh(running: Boolean? = null) {
             val service = instance ?: return
             val tapper = TapService.current
-            val next = CaptureMode.select(tapper?.gameVisible == true, running ?: Native.active(), tapper?.waitingForStick() == true)
+            val active = running ?: Native.active()
+            val next = CaptureMode.select(tapper?.gameVisible == true, active, tapper?.waitingForStick() == true,
+                active && Native.routeOnly())
             if (service.requested == next) return
             service.requested = next
             service.handler.post { service.updateDisplay() }

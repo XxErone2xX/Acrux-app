@@ -501,10 +501,6 @@ impl Runtime {
         }
         if let Some(job) = self.job.as_mut() {
             let tick = job.tick(now(), frame);
-            if matches!(tick, Tick::Wait) && job.arrival_pending() {
-                let _ = self.save_arrival();
-                return None;
-            }
             return self.navigation_tick(tick);
         }
         if self.coordinator.has_job() && self.coordinator.is_ready() {
@@ -781,15 +777,9 @@ impl Runtime {
 
     #[cfg(any(test, target_os = "android"))]
     fn mobile_frame_interval(&self, at: f64) -> u64 {
-        // A standalone route observes at its own deadlines. Drain the Image
-        // in Kotlin, but don't map its planes or enter the frame pipeline early.
-        // Jobs driven by the coordinator still need their input/OCR ticks.
-        if !self.coordinator.active()
-            && self
-                .job
-                .as_ref()
-                .is_some_and(|job| job.needs_frame() && !job.frame_due(at))
-        {
+        // A route is clock-driven, including while the pad is recording.
+        // Android maps a pixel buffer only for visual tasks (sale, fishing).
+        if self.job.as_ref().is_some_and(|job| !job.frame_due(at)) {
             return 0;
         }
         self.phase().capture_interval_ms()
@@ -815,6 +805,13 @@ impl Runtime {
     }
 
     fn input_ack(&mut self, completed: bool, at: f64) {
+        if let Some(job) = self.job.as_mut().filter(|job| job.walk_pending()) {
+            job.walk_finished();
+            if !completed {
+                self.navigation_tick(Tick::Failed("이동 입력이 끊겨 경로를 중지했습니다."));
+            }
+            return;
+        }
         if !completed {
             self.fishing.discard_pending_cast();
         }
@@ -954,9 +951,9 @@ impl Runtime {
         ));
     }
 
-    fn record_desktop_sample(&mut self, keys: &[u16], left: bool, point: vision::Point, at: f64) {
+    fn record_desktop_sample(&mut self, keys: &[u16], at: f64) {
         if let Some(job) = self.job.as_mut() {
-            job.record_desktop(keys, left, point, at);
+            job.record_desktop(keys, at);
         }
     }
 
@@ -1116,17 +1113,15 @@ impl Runtime {
             self.generation = self.generation.wrapping_add(1);
             self.macro_updates();
         }
-        if self
-            .job
-            .as_mut()
-            .is_some_and(|job| job.expire_arrival(now()))
-        {
-            self.record();
-        }
-        if let Some(job) = self.job.as_ref() {
+        if let Some(job) = self.job.as_mut() {
             if job.desktop_recording()
-                && job.recording_at.is_some_and(|start| now() - start < 300.0)
+                && job
+                    .recording_at
+                    .is_some_and(|start| now() - start < trail::RECORD_LIMIT)
             {
+                // Focus can move to the Arrived button. Never count a held
+                // key or text typed into another window as part of the path.
+                job.pause_desktop_record(now());
                 return;
             }
             if job.started || now() > job.deadline {
@@ -1271,18 +1266,13 @@ impl Runtime {
         true
     }
 
-    // True means the selected place was actually written. False keeps the
-    // request alive until a fresh frame arrives or its deadline expires.
-    fn save_arrival(&mut self) -> Result<bool, &'static str> {
+    fn save_arrival(&mut self) -> Result<(), &'static str> {
         let job = self
             .job
             .as_mut()
             .filter(|j| j.desktop_recording())
             .ok_or("스폰에서 경로를 기록하는 중에 눌러 주세요.")?;
-        let result = job.finish_desktop_record(now()).and_then(|record| {
-            let Some((index, route)) = record else {
-                return Ok(false);
-            };
+        let result = job.finish_desktop_record(now()).and_then(|(index, route)| {
             let mut config = self.macro_config();
             let place = config["move"]["places"]
                 .as_array_mut()
@@ -1298,7 +1288,7 @@ impl Runtime {
             self.settings_error = None;
             self.routes_version += 1;
             self.stop("스폰 타일 경로를 저장했습니다.");
-            Ok(true)
+            Ok(())
         });
         if let Err(error) = result {
             if let Some(job) = self.job.as_mut() {
@@ -1310,7 +1300,10 @@ impl Runtime {
     }
 
     fn task(&mut self, task: Task) -> Result<(), &'static str> {
-        if !self.capture || !self.input {
+        if !self.input {
+            return Err("게임 입력을 먼저 준비하세요.");
+        }
+        if !self.capture && task.needs_capture() {
             return Err("화면 캡처와 입력을 먼저 준비하세요.");
         }
         if self.phase().active() {
@@ -1887,8 +1880,11 @@ fn save_macro_settings(
 #[tauri::command]
 fn desktop_record(place: usize) -> Result<(), String> {
     #[cfg(target_os = "macos")]
-    macos::check_input()?;
+    macos::check_route_input()?;
     let mut state = runtime();
+    if !state.input {
+        return Err("게임 입력을 먼저 준비하세요.".into());
+    }
     if state.phase().active() {
         return Err("실행 중인 작업을 먼저 중지하세요.".into());
     }
@@ -1904,8 +1900,11 @@ fn desktop_record(place: usize) -> Result<(), String> {
 #[tauri::command]
 fn desktop_move_place(place: usize) -> Result<(), String> {
     #[cfg(target_os = "macos")]
-    macos::check_input()?;
+    macos::check_route_input()?;
     let mut state = runtime();
+    if !state.input {
+        return Err("게임 입력을 먼저 준비하세요.".into());
+    }
     if state.phase().active() {
         return Err("실행 중인 작업을 먼저 중지하세요.".into());
     }
@@ -2079,7 +2078,11 @@ fn desktop_task(task: Task) -> Result<(), String> {
         return Err("Windows에서만 게임 입력을 사용할 수 있습니다.".into());
     }
     #[cfg(target_os = "macos")]
-    macos::check_input()?;
+    if task.needs_capture() {
+        macos::check_input()?;
+    } else {
+        macos::check_route_input()?;
+    }
     runtime().task(task).map_err(str::to_owned)?;
     #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     if let Err(error) = desktop::focus_game() {
@@ -2090,27 +2093,8 @@ fn desktop_task(task: Task) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn desktop_arrive() -> Result<bool, String> {
-    let mut state = runtime();
-    if state.save_arrival()? {
-        return Ok(true);
-    }
-    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
-    {
-        let generation = state.generation;
-        drop(state);
-        if let Err(error) = desktop::focus_game() {
-            let mut state = runtime();
-            if state.generation == generation {
-                if let Some(job) = state.job.as_mut().filter(|j| j.arrival_pending()) {
-                    job.arrival_failed("게임 창에 연결하지 못했습니다.");
-                    state.record();
-                }
-            }
-            return Err(error);
-        }
-    }
-    Ok(false)
+fn desktop_arrive() -> Result<(), String> {
+    runtime().save_arrival().map_err(str::to_owned)
 }
 
 #[tauri::command]
@@ -2515,9 +2499,14 @@ fn frame_cost() {
     }
     let mut state = Runtime::default();
     let mut config = state.macro_config();
-    let mut route = trail::fixture();
-    let source = route["marks"][0].clone();
-    route["marks"] = vec![source; 80].into();
+    let mut recorder = trail::Recording::default();
+    for i in 0..80 {
+        let k = if i % 2 == 0 { 0x57 } else { 0x44 };
+        recorder.sample(trail::Input::keys(&[k]), i * 125_000);
+    }
+    recorder.sample(trail::Input::default(), 10_000_000);
+    let recorded = recorder.finish().unwrap();
+    let route = serde_json::to_value(&recorded).unwrap();
     for place in 0..2 {
         config["move"]["places"][place]["route"] = route.clone();
     }
@@ -2533,44 +2522,15 @@ fn frame_cost() {
         tick += 1;
         black_box(state.headless_navigation((1920, 1080)));
     });
-    let bytes = trail::tests::terrain(0);
-    let frame = trail::tests::frame(&bytes);
-    let mut rec = trail::Recording::begin(&frame, 0., &[]).unwrap();
-    measure("record 1024x768", 160, || {
-        rec.sample(black_box(&frame), 1., &[]).unwrap();
-        assert!(rec.has_recent_view(1.));
+    let mut rec = trail::Recording::default();
+    let mut us = 0;
+    measure("record held input", 100_000, || {
+        us += 4_000;
+        rec.sample(black_box(trail::Input::keys(&[0x57, 0x44])), us);
+        black_box(&rec);
     });
-    let controls = [
-        vision::Rect(0.83, 0.055, 1., 0.35),
-        vision::Rect(0.22, 0.5, 0.41, 0.81),
-        vision::Rect(0.61, 0.5, 0.75, 0.8),
-    ];
-    let bytes = trail::tests::terrain_at(2560, 1600, 0);
-    let shaded = bytes
-        .iter()
-        .map(|p| p.saturating_sub(5))
-        .collect::<Vec<_>>();
-    let tablet = |pixels| vision::Frame::new(pixels, 2560, 1600, 2560 * 4, 4, false).unwrap();
-    let frame = tablet(&bytes);
-    let shadow = tablet(&shaded);
-    let mut rec = trail::Recording::register(&frame, 0., &controls).unwrap();
-    measure("register 2560x1600", 40, || {
-        black_box(trail::Recording::register(&frame, 0., &controls).unwrap());
-    });
-    measure("record 2560x1600", 140, || {
-        rec.sample(black_box(&frame), 1., &controls).unwrap();
-        assert!(rec.has_recent_view(1.));
-    });
-    let mut alternate = false;
-    measure("record light change 2560x1600", 140, || {
-        alternate = !alternate;
-        rec.sample(
-            black_box(if alternate { &shadow } else { &frame }),
-            1.,
-            &controls,
-        )
-        .unwrap();
-        assert!(rec.has_recent_view(1.));
+    measure("plan 80 legs", 1_000, || {
+        black_box(recorded.plan(100.).unwrap());
     });
     let mut finder = vision::WindowFinder::default();
     let mut pixels = vec![40; 1920 * 1080 * 4];

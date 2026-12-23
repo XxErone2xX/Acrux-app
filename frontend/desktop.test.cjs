@@ -59,7 +59,7 @@ function desktop(options = {}) {
     }
     if (name === 'desktop_arrive') {
       if (options.arrivalError) throw new Error(options.arrivalError);
-      return options.arrived ?? true;
+      return;
     }
     if (name === 'desktop_navigation' || name === 'desktop_cancel_pick' || name === 'desktop_record' || name === 'desktop_move_place' || name === 'desktop_route_clear') return;
     throw new Error(`Unexpected command ${name}`);
@@ -353,10 +353,10 @@ test('poll returns real tile logs with the native cursor, including identical co
   assert.equal(page.stats.all.crafted,19);
 });
 
-test('arrival distinguishes a pending terrain check from a rejected save', async () => {
-  const waiting = await desktop({ arrived: false }).api('move_arrive', {});
-  assert.equal(waiting.saved, false);
-  assert.equal(waiting.pending, true);
+test('arrival commits immediately or returns the save error', async () => {
+  const result = await desktop().api('move_arrive', {});
+  assert.equal(result.saved, true);
+  assert.equal(result.pending, undefined);
   const rejected = await desktop({ arrivalError: '길 기록을 저장하지 못했습니다.' }).api('move_arrive', {});
   assert.match(rejected.error, /저장하지 못했습니다/);
   assert.equal(rejected.saved, undefined);
@@ -381,20 +381,43 @@ test('shared desktop movement panel distinguishes spawn routes and stable input 
     section('const MPOS_CUSTOM =', 'setInterval(() =>') +
     '({ routeOk, panel: MPOS_CUSTOM });';
   const old = { feat: 'mfish', key: 'fish_spot', name: 'Fish', route: { ev: [[0, 'w', 1]], len: 1 } };
-  const current = { ...old, route: { origin: 'spawn-tiles-v1', marks: [{}, {}] } };
+  const visual = { ...old, route: { origin: 'spawn-tiles-v1', marks: [{}, {}] } };
+  const current = { ...old, route: { origin: 'spawn-tiles-v2', legs: [{x: 0, y: -1000000, jump: false}] } };
   const env = { window: { acruxDesktopApi: true }, config: { move: { places: [old, current] } }, esc: String };
   const { routeOk, panel: ui } = vm.runInNewContext(panel, env);
   assert.equal(routeOk(old), false);
+  assert.equal(routeOk(visual), false);
   assert.equal(routeOk(current), true);
-  const el = { querySelectorAll: () => [], querySelector: () => null };
+  const events = {}, saved = [];
+  env.queueSave = patch => saved.push(patch.move.walk_percent);
+  env.document = {querySelectorAll: () => []};
+  const field = {
+    value: '100', validity: { valid: true }, dataset: {moveSet: 'walk_percent'},
+    addEventListener(type, callback) { events[type] = callback; },
+  };
+  const el = {
+    querySelectorAll: selector => selector === '[data-move-set]' ? [field] : [],
+    querySelector: selector => selector.includes('walk_percent') ? field : null,
+  };
   ui.movebase(el);
+  field.value = '103.2';
+  events.input();
+  field.value = '152';
+  field.validity.valid = false;
+  events.input();
+  events.change();
+  assert.equal(field.value, '103.2');
+  assert.deepEqual(saved, [103.2]);
   assert.doesNotMatch(el.innerHTML, /기준 장소|data-move-base|wa_time|w_time/);
   assert.match(el.innerHTML, /reset_wait/);
-  assert.match(el.innerHTML, /일반 설정과 스폰 경로는 유지/);
+  assert.match(el.innerHTML, /이전 길은 한 번 다시 기록/);
+  assert.match(el.innerHTML, /walk_percent/);
+  assert.doesNotMatch(el.innerHTML, /tilt_px|o_time/);
   ui.places(el, 'mfish');
   assert.match(el.innerHTML, /이전 경로/);
-  assert.match(el.innerHTML, /보이는 바닥은 이동 전에 클릭/);
-  assert.match(el.innerHTML, /화면 밖이면 WASD와 Space/);
+  assert.doesNotMatch(el.innerHTML, /탑뷰|바닥을|목적지 타일|화면 밖/);
+  assert.match(el.innerHTML, /WASD와 Space/);
+  assert.match(el.innerHTML, /1구간/);
   assert.match(el.innerHTML, /data-move-go="0" disabled/);
   assert.match(el.innerHTML, /스폰 경로/);
   assert.doesNotMatch(el.innerHTML, /data-move-go="1" disabled|기준 장소/);

@@ -44,12 +44,12 @@ final class RecPad {
     void finger(boolean key, boolean down, MotionEvent e) {
         if (key) keyDown = down;
         else jumpDown = down;
-        if (down) Joy.userDownAt = System.nanoTime() - Math.max(0, android.os.SystemClock.uptimeMillis() - e.getEventTime()) * 1_000_000L;
+        if (down) Joy.lastDownAt = Joy.userDownAt = System.nanoTime() - Math.max(0, android.os.SystemClock.uptimeMillis() - e.getEventTime()) * 1_000_000L;
         else if (!keyDown && !jumpDown) Joy.userDownAt = 0;
     }
 
     public double[] stick() {
-        if (System.currentTimeMillis() < dashUntil) return dir(true, false, false, false);
+        if (android.os.SystemClock.uptimeMillis() < dashUntil) return dir(true, false, false, false);
         return dir(w, a, s, d);
     }
 
@@ -255,7 +255,7 @@ final class RecPad {
                 finger(false, false, e);
                 if (dashArmed) {                             // 손가락을 뗀 때부터 0.5초 (닿아 있는 동안은 Acrux 가 못 누름)
                     dashArmed = false;
-                    dashUntil = System.currentTimeMillis() + DASH_MS;
+                    dashUntil = android.os.SystemClock.uptimeMillis() + DASH_MS;
                     postDelayed(() -> {
                         dash = false;
                         invalidate();
@@ -270,7 +270,7 @@ final class RecPad {
             } else if (Math.hypot(ex - R - hc, ey - T + hc) <= h * 1.15) {
                 // 점프 W: 뛰면서 0.5초 앞으로 (W 를 누른 채 점프보다 안정적)
                 tapJump();
-                dashUntil = System.currentTimeMillis() + DASH_MS + 1000;
+                dashUntil = android.os.SystemClock.uptimeMillis() + DASH_MS + 1000;
                 dash = true;
                 dashArmed = true;
             } else if (Math.hypot(ex - R - hc, ey - T - hc) <= h * 1.15) {

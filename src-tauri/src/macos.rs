@@ -104,8 +104,24 @@ pub fn check_input() -> Result<(), &'static str> {
     permissions(0).require(true)
 }
 
+pub fn check_route_input() -> Result<(), &'static str> {
+    permissions(0).require_route_input()
+}
+
+fn active_permissions() -> Result<(), &'static str> {
+    let input_only = {
+        let state = runtime();
+        !state.coordinator.active() && state.job.as_ref().is_some_and(|j| j.input_only())
+    };
+    if input_only {
+        check_route_input()
+    } else {
+        check_input()
+    }
+}
+
 pub fn focus_game() -> Result<(), String> {
-    check_input()?;
+    active_permissions()?;
     activate_game()
 }
 
@@ -343,39 +359,20 @@ impl Input {
                     }
                     ok
                 }
-                Motion::Tilt { pixels, ms } => {
-                    let w = self.window;
-                    let (x, y) = (w.x + w.w / 2., w.y + w.h / 2.);
-                    if pixels != 0 {
-                        if !unsafe { acrux_mouse(w.pid, 5, x, y, 0) }
-                            || !self.wait(25)
-                            || !unsafe { acrux_mouse(w.pid, 2, x, y, 0) }
-                        {
-                            return false;
-                        }
-                        // Match the bounded desktop drag, including relative
-                        // motion for games that keep the pointer centered.
-                        let limit = (w.h / 2. - 1.).max(0.) as i32;
-                        let target = pixels.clamp(-limit, limit);
-                        let mut moved = 0;
-                        while moved != target && self.wait(10) {
-                            let dy = (target - moved).clamp(-20, 20);
-                            if !unsafe { acrux_mouse(w.pid, 4, x, y + f64::from(moved + dy), dy) } {
-                                break;
-                            }
-                            moved += dy;
-                        }
-                        let released = unsafe { acrux_mouse(w.pid, 3, x, y + f64::from(moved), 0) };
-                        if !released || moved != target {
-                            return false;
-                        }
-                    }
-                    if ms == 0 {
-                        return true;
-                    }
-                    let ok = self.key(0x4f, true) && self.wait(ms);
-                    self.key(0x4f, false);
-                    ok
+                Motion::Walk(plan, None) => {
+                    let (w, generation) = (self.window, self.generation);
+                    crate::trail::desktop::drive(
+                        &plan,
+                        generation,
+                        || {
+                            !shortcut()
+                                && runtime().input_current(generation)
+                                && window(true).is_some_and(|next| {
+                                    next.id == w.id && next.w == w.w && next.h == w.h
+                                })
+                        },
+                        |vk, down| self.key(vk, down),
+                    )
                 }
                 _ => false,
             },
@@ -444,7 +441,7 @@ pub fn start() -> io::Result<()> {
                 }
                 if last_access.elapsed() >= Duration::from_secs(1) {
                     last_access = Instant::now();
-                    if let Err(error) = permissions(0).require(true) {
+                    if let Err(error) = active_permissions() {
                         let mut state = runtime();
                         if state.input_current(generation) {
                             state.stop(error);
@@ -468,12 +465,7 @@ pub fn start() -> io::Result<()> {
                             .into_iter()
                             .filter(|v| unsafe { acrux_pressed(code(*v).unwrap()) })
                             .collect();
-                        s.record_desktop_sample(
-                            &keys,
-                            unsafe { acrux_left() },
-                            cursor(w),
-                            crate::now(),
-                        );
+                        s.record_desktop_sample(&keys, crate::now());
                     }
                     let cmd = s.headless_navigation((w.w as usize, w.h as usize));
                     (cmd, s.needs_frame(), s.generation)
@@ -498,7 +490,7 @@ pub fn start() -> io::Result<()> {
                         state.generation = generation;
                     }
                     state.window = w;
-                    let ok = permissions(0).require(true).is_ok() && state.send(cmd);
+                    let ok = active_permissions().is_ok() && state.send(cmd);
                     crate::desktop_input_ack(generation, ok);
                     if !ok {
                         state.release();
@@ -511,8 +503,10 @@ pub fn start() -> io::Result<()> {
                         }
                     }
                 }
-                // Keep F6 and movement responsive even between terrain captures.
-                let interval = if needs && phase != crate::Phase::Recording {
+                // Recording samples input without capturing the game.
+                let interval = if phase == crate::Phase::Recording {
+                    4
+                } else if needs {
                     phase.capture_interval_ms()
                 } else {
                     8

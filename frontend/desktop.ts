@@ -7,7 +7,7 @@ import { control, macroAction, status, type FeatureName, type Status, type Tunin
 const key = "acrux.main-port.preferences";
 type Bag = Record<string, unknown>;
 type Position = [number, number];
-type Location = { name: string; feat: string; key: string; route?: { origin?: string; marks?: unknown[] } | null };
+type Location = { name: string; feat: string; key: string; route?: { origin?: string; legs?: unknown[] } | null };
 type Movement = Bag & { places: Location[] };
 interface Config extends Bag {
   macro_on: boolean;
@@ -661,8 +661,8 @@ async function request(name: string, payload: Bag) {
       return r;
     }
     case "move_arrive": {
-      const saved = await invoke<boolean>("desktop_arrive");
-      return { saved, pending: !saved };
+      await invoke("desktop_arrive");
+      return { saved: true };
     }
     case "move_stop":
       cancelFrame?.();

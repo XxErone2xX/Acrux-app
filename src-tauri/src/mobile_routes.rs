@@ -11,15 +11,15 @@ struct Routes {
 }
 
 fn export(nav: &Navigation) -> Result<String, &'static str> {
+    // The other destination can still hold a preserved v1 route.
+    // Never put that unsupported route on another device's clipboard.
+    let saved = |place| nav.path(place).filter(|r| r.validate().is_ok()).cloned();
     let routes = Routes {
-        fish: nav.path(Place::Fish).cloned(),
-        sell: nav.path(Place::Sell).cloned(),
+        fish: saved(Place::Fish),
+        sell: saved(Place::Sell),
     };
     if routes.fish.is_none() && routes.sell.is_none() {
         return Err("복사할 스폰 타일 경로가 없습니다.");
-    }
-    for path in [&routes.fish, &routes.sell].into_iter().flatten() {
-        path.validate()?;
     }
     serde_json::to_string(&routes).map_err(|_| "경로를 복사할 수 없습니다.")
 }
@@ -76,7 +76,7 @@ pub(crate) fn mobile_routes(action: String, text: Option<String>) -> Result<Valu
 mod tests {
     use super::*;
     #[test]
-    fn clipboard_validates_all_landmarks_before_replacing_any() {
+    fn clipboard_validates_both_paths_before_replacing_either() {
         let mut nav = Navigation::default();
         let path = crate::trail::fixture();
         assert!(export(&nav).is_err());
@@ -92,5 +92,20 @@ mod tests {
         let mut copy = Navigation::default();
         import(&mut copy, &first).unwrap();
         assert_eq!(export(&copy).unwrap(), first);
+    }
+
+    #[test]
+    fn only_ready_routes_are_copied_and_missing_destinations_are_preserved() {
+        let old = json!({"origin":"spawn-tiles-v1","marks":[{"rgb":[24,78,5]}]});
+        let new = crate::trail::fixture();
+        let mut nav: Navigation = serde_json::from_value(json!({"sellPath":old})).unwrap();
+        assert!(export(&nav).is_err());
+        import(&mut nav, &json!({"fish":new}).to_string()).unwrap();
+        let copied: Value = serde_json::from_str(&export(&nav).unwrap()).unwrap();
+        assert_eq!(copied, json!({"fish":new, "sell":null}));
+        assert_eq!(serde_json::to_value(&nav).unwrap()["sellPath"], old);
+        let mut other: Navigation = serde_json::from_value(json!({"sellPath":new})).unwrap();
+        import(&mut other, &copied.to_string()).unwrap();
+        assert_eq!(serde_json::to_value(&other).unwrap()["sellPath"], new);
     }
 }

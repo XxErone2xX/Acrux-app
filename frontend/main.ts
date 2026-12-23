@@ -47,7 +47,7 @@ const tr = (text: string) => escape(t(text));
 const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const tabs: readonly [Page, string][] = [["home", "홈"], ["move", "이동"], ["bot", "봇 명령어"], ["fish", "낚시"], ["items", "아이템 사용"], ["biome", "바이옴"], ["log", "로그"], ["settings", "설정"]];
 interface NavigationOptions {
-  useMove: boolean; useSell: boolean; resetWait: number; tilt: number; zoom: number; margin: number; sellMax: number; sellDelay: number;
+  useMove: boolean; useSell: boolean; resetWait: number; walkPercent: number; margin: number; sellMax: number; sellDelay: number;
 }
 interface NavigationState {
   options: NavigationOptions;
@@ -56,7 +56,7 @@ interface NavigationState {
   sell: number;
 }
 const navigationDefaults: NavigationOptions = {
-  useMove: false, useSell: false, resetWait: 3.5, tilt: 3, zoom: 4, margin: .3, sellMax: 100, sellDelay: 0,
+  useMove: false, useSell: false, resetWait: 3.5, walkPercent: 100, margin: .3, sellMax: 100, sellDelay: 0,
 };
 let nav: NavigationState = { options: navigationDefaults, positions: {}, fish: 0, sell: 0 };
 const zero: Stats = { success: 0, junk: 0, fail: 0, full: 0 };
@@ -157,8 +157,7 @@ function fishing() {
 
 const spawnFields: [keyof NavigationOptions, string, string, number, number, number][] = [
   ["resetWait", "리셋 후 대기", "기본 3.5", .5, 30, .1],
-  ["tilt", "내려다보기 (번)", "화면을 아래로 끄는 횟수 · 기본 3", 0, 10, 1],
-  ["zoom", "줌 아웃 (번)", "두 손가락 오므리는 횟수 · 기본 4", 0, 10, 1],
+  ["walkPercent", "이동 거리 보정 (%)", "짧게 가면 높이고 지나치면 낮추세요. 중간 대기 시간은 그대로입니다.", 50, 150, .1],
   ["margin", "도착 뒤 여유", "길을 다 걸은 뒤 기다림 · 기본 0.3", 0, 5, .1],
 ];
 const savedPlaces = [
@@ -209,16 +208,16 @@ async function changeItems(edit:(cfg:ItemSettings)=>void) {
 }
 function movementPage() {
   return card("movement-info", "스폰에서 출발",
-    text("도감은 필요 없습니다. 스폰에서 카메라가 바닥을 똑바로 내려다보게 맞추세요. 방향과 줌은 그대로 유지하세요.", 13, "fg")
+    text("스폰을 원점으로 방향 전환과 점프를 기록합니다. 지형이나 도착 여부는 화면으로 판정하지 않습니다.", 13, "fg")
     + text("⚙ → [조이스틱]에서 화면 속 조이스틱을 찾고 [스폰]에서 재설정 버튼을 지정한 뒤 [길] → [길 기록]을 누르세요.", 12)
     + `<div class="buttons">` + button("이동 설정", "guide:move", "accent") + `</div>`)
     + card("movement-goal", "목적지 지정",
-      text("[목적지 타일]로 캐릭터가 도착할 바닥을 고르세요. 어두운 영역이나 화면 밖이라면 패드로 직접 걸어가 [도착]을 누르세요.", 13, "fg")
+      text("스폰 재설정 후 패드가 나타나면 직접 걸어가세요. 목적지에서 ■로 멈춘 뒤 [도착]을 누르세요.", 13, "fg")
       + text("W 위 · A 왼쪽 · S 아래 · D 오른쪽. 한 번 눌러 이동하고 다시 눌러 멈춥니다. 가운데 ■는 이동 정지입니다.", 12)
-      + text("[정지]는 저장하지 않고 기록을 취소합니다. 지형을 다시 찾으면 방향을 새로 눌러 주세요.", 12)
+      + text("[정지]는 저장하지 않고 기록을 취소합니다. 재생할 때는 기록할 때와 같은 방향과 이동 속도를 유지하세요.", 12)
       + '<p class="readout" id="movement-routes"></p>'
-      + text("일반 설정과 스폰 경로는 유지됩니다. #106 이하에서 저장한 길만 다시 지정하세요.", 12))
-    + card("spawn", "스폰과 카메라", spawnFields.map(args => navigationField(...args)).join(""));
+      + text("스폰에서 1초간 걸은 거리를 8칸으로 기록합니다. 지형으로 저장한 이전 길은 한 번 다시 기록하세요. 다른 설정은 유지됩니다.", 12))
+    + card("spawn", "스폰과 이동 거리", spawnFields.map(args => navigationField(...args)).join(""));
 }
 const serverButtons = [["game_menu", "게임 메뉴 버튼"],["private_server_commands", "Private Server Commands"],["ps_menu_close", "게임 메뉴 X"],["ps_panel_close", "내 서버 관리창 X"]];
 function botPage() {
@@ -233,7 +232,7 @@ function move() {
   + card("sell", "판매", navigationField("sellMax", "판매 최대 종류", "한 번에 파는 최대 종류 수 · 기본 100", 1, 500, 1)
     + navigationField("sellDelay", "판매 클릭 추가 대기 (초)", "렉이 있으면 늘림 · 기본 0", 0, 5, .1))
   + card("places", "저장된 위치 · 길", '<pre id="saved-places"></pre>'
-    + `<div class="buttons">${button("판매 위치와 낚시·판매 길 지우기", "route:clear", "danger")}</div>`) + card("share-routes","길 공유",text("같은 탑뷰와 줌을 쓰는 기기에 스폰 경로를 복사할 수 있습니다.",12)
+    + `<div class="buttons">${button("판매 위치와 낚시·판매 길 지우기", "route:clear", "danger")}</div>`) + card("share-routes","길 공유",text("같은 방향과 이동 속도로 출발하는 기기에 스폰 경로를 복사할 수 있습니다.",12)
     +button("내 길 복사","route:copy","accent")+button("길 붙여넣기","route:paste"));
 }
 function applyNavigation() {
@@ -243,7 +242,7 @@ function applyNavigation() {
   });
   const paths = ([["fish", "낚시 장소 길"], ["sell", "판매 장소 길"]] as const)
     .map(([key, label]) => (nav[key] ? "✓ " : "· ") + t(label) + " · " +
-      (nav[key] ? t("경유 지점 {0}개").replace("{0}", String(nav[key])) : t("스폰 경로를 지정하세요")));
+      (nav[key] ? t("스폰 경로 · {0}구간").replace("{0}", String(nav[key])) : t("스폰 경로를 지정하세요")));
   setText("movement-routes", paths.join("\n"));
   labels.push(...paths);
   setText("saved-places", labels.join("\n"));
@@ -523,7 +522,7 @@ const guideSteps: Record<GuideId, Step[]> = {
     { title: "낚시 보정 완료", body: "Acrux 창의 [시작] 을 누르면 자동 낚시가 시작되며, [정지] 로 멈출 수 있습니다.\n\n자동 낚시를 시작하려면 이동 설정과 판매 보정을 마쳐 주세요." },
   ],
   move: [
-    { title: "이동 설정", body: "도감은 필요 없습니다. 스폰에서 카메라가 바닥을 똑바로 내려다보게 맞추세요. 방향과 줌은 그대로 유지하세요.\n\n조이스틱 → 스폰 재설정 버튼 → 낚시 장소 길 순서로 설정합니다." },
+    { title: "이동 설정", body: "스폰을 원점으로 방향 전환과 점프를 기록합니다. 지형이나 도착 여부는 화면으로 판정하지 않습니다.\n\n조이스틱 → 스폰 재설정 버튼 → 낚시 장소 길 순서로 설정합니다." },
     { title: "조이스틱 찾기", body: "Acrux 창 ⚙ → [조이스틱] → 강조된 '조이스틱 찾기' 를 눌러 주세요.\n\n로블록스 이동 방식이 '조이스틱' 이어야 합니다. 자동으로 찾지 못하면 '조이스틱 직접 지정' 을 사용할 수 있습니다.", check: "movement", position: "stick_edge" },
     { title: "점프 버튼 위치", body: "길 기록에서 점프를 쓰려면 설정해 주세요. 위치를 정할 때는 십자 포인터가 표시되며, 화면을 끌면 그만큼 움직이고 [확인] 으로 저장됩니다.\n\n점프를 쓰지 않는다면 건너뛰어도 됩니다.", check: "movement", position: "jump_btn", optional: true },
     ...savedPlaces.slice(1, 4).map(([position, name]) => ({
@@ -532,7 +531,7 @@ const guideSteps: Record<GuideId, Step[]> = {
       body: "⚙ → [스폰] → 강조된 항목을 누르고, 십자 포인터를 해당 버튼 위에 맞춘 뒤 [확인] 을 눌러 주세요.\n\n메뉴 · 재설정 화면을 직접 열어 둔 상태에서 맞추면 더 정확합니다.",
       check: "movement" as const,
     })),
-    { title: "낚시 장소 길 기록", body: "⚙ → [길] → 낚시 장소 '길 기록' 을 눌러 주세요.\n\n이동 전에 [목적지 타일]로 목적지의 바닥을 선택하면 바로 저장됩니다. 어두운 영역이나 화면 밖이면 패드로 직접 걸어가세요.\n· W A S D 탭 = 켜기 · 다시 탭 = 끄기 · 모서리 = 대각선 · ■ = 멈춤\n· 점프 탭 = 한 번 · [홀드] = 계속 누름\n\n다 걸었으면 [도착]으로 저장하세요. [정지]는 기록을 취소합니다.", check: "movement", route: "fish" },
+    { title: "낚시 장소 길 기록", body: "⚙ → [길] → 낚시 장소 '길 기록' 을 눌러 주세요.\n\n스폰 재설정 후 패드가 나타나면 직접 걸어가세요. 기록 중에 카메라를 돌리지 마세요.\n· W A S D 탭 = 켜기 · 다시 탭 = 끄기 · 모서리 = 대각선 · ■ = 멈춤\n· 점프 탭 = 한 번 · [홀드] = 계속 누름\n\n■로 멈춘 뒤 [도착]으로 저장하세요. [정지]는 기록을 취소합니다.", check: "movement", route: "fish" },
     { title: "이동 설정 완료", body: "[시작] 을 누르면 스폰 → 낚시 장소로 이동한 뒤 낚시를 시작합니다.\n\n⚙ → [길] → '스폰 → 낚시 장소' 로 미리 확인할 수 있습니다." },
   ],
   sell: [

@@ -436,31 +436,33 @@ impl Desktop {
         }
         Ok(())
     }
-    fn pressed(&self, vk: u16) -> bool {
-        let Ok(conn) = self.x11() else { return false };
-        let Some(symbol) = keysym(vk) else {
-            return false;
-        };
+    // Read a chord from one X11 snapshot. Querying each key separately
+    // could invent a turn or miss Space while W and D changed together.
+    fn keys_down<const N: usize>(&self, keys: [u16; N]) -> Option<[bool; N]> {
+        let conn = self.x11().ok()?;
         let setup = conn.setup();
-        let Some(mapping) = conn
+        let mapping = conn
             .get_keyboard_mapping(setup.min_keycode, setup.max_keycode - setup.min_keycode + 1)
-            .ok()
-            .and_then(|c| c.reply().ok())
-        else {
-            return false;
-        };
-        let Some(index) = mapping
-            .keysyms
-            .chunks(mapping.keysyms_per_keycode as usize)
-            .position(|row| row.contains(&symbol))
-        else {
-            return false;
-        };
-        let code = setup.min_keycode as usize + index;
-        conn.query_keymap()
-            .ok()
-            .and_then(|c| c.reply().ok())
-            .is_some_and(|v| v.keys[code / 8] & (1 << (code % 8)) != 0)
+            .ok()?;
+        let pressed = conn.query_keymap().ok()?;
+        let mapping = mapping.reply().ok()?;
+        let state = pressed.reply().ok()?;
+        let width = usize::from(mapping.keysyms_per_keycode);
+        if width == 0 {
+            return None;
+        }
+        Some(keys.map(|vk| {
+            let Some(symbol) = keysym(vk) else {
+                return false;
+            };
+            mapping.keysyms.chunks(width).enumerate().any(|(i, row)| {
+                let code = setup.min_keycode as usize + i;
+                state.keys[code / 8] & (1 << (code % 8)) != 0 && row.contains(&symbol)
+            })
+        }))
+    }
+    fn pressed(&self, vk: u16) -> bool {
+        self.keys_down([vk]).is_some_and(|[down]| down)
     }
     fn left_down(&self) -> bool {
         let Ok(conn) = self.x11() else { return false };
@@ -671,7 +673,8 @@ fn current(desktop: &Desktop, target: Target, generation: i32) -> bool {
     if !runtime().input_current(generation) {
         return false;
     }
-    if crate::desktop_ui::shortcuts(desktop.pressed(0x72), desktop.pressed(0x76)) {
+    let [start, stop] = desktop.keys_down([0x72, 0x76]).unwrap_or_default();
+    if crate::desktop_ui::shortcuts(start, stop) {
         return false;
     }
     desktop.foreground(target)
@@ -746,40 +749,12 @@ fn perform(
             }
             ok
         }
-        GameInput::Motion(Motion::Tilt { pixels, ms }) => {
-            if let Err(error) = desktop.position(target, Point(0.5, 0.5)) {
-                message(error);
-                return false;
-            }
-            let mut ok = input.key(0x111, true);
-            let mut moved = 0;
-            while moved != pixels && current(desktop, target, generation) {
-                let step = (pixels - moved).clamp(-20, 20);
-                ok &= input.relative(0, step);
-                moved += step;
-                if !ok || !wait(desktop, target, generation, 10) {
-                    break;
-                }
-            }
-            ok &= input.key(0x111, false);
-            if moved != pixels {
-                return false;
-            }
-            if ms > 0 {
-                let zoom = keycode(0x4f).unwrap();
-                ok &= input.key(zoom, true);
-                let end = Instant::now() + Duration::from_millis(ms.into());
-                while ok && Instant::now() < end && current(desktop, target, generation) {
-                    ok &= input.key(zoom, true);
-                    thread::sleep(
-                        Duration::from_millis(33)
-                            .min(end.saturating_duration_since(Instant::now())),
-                    );
-                }
-                ok &= input.key(zoom, false);
-            }
-            ok
-        }
+        GameInput::Motion(Motion::Walk(plan, None)) => crate::trail::desktop::drive(
+            &plan,
+            generation,
+            || current(desktop, target, generation),
+            |vk, down| keycode(vk).is_some_and(|code| input.key(code, down)),
+        ),
         GameInput::Motion(_) => false,
     }
 }
@@ -900,7 +875,7 @@ fn worker() {
             return;
         }
         let began = Instant::now();
-        let safe_down = desktop.pressed(0x4b);
+        let [safe_down, start, stop] = desktop.keys_down([0x4b, 0x72, 0x76]).unwrap_or_default();
         let (phase, generation) = {
             let state = runtime();
             (state.phase(), state.generation)
@@ -933,25 +908,26 @@ fn worker() {
             }
             previous_generation = generation;
         }
-        if crate::desktop_ui::shortcuts(desktop.pressed(0x72), desktop.pressed(0x76)) {
+        if crate::desktop_ui::shortcuts(start, stop) {
             continue;
         }
         if phase.active() {
-            let recording = runtime()
-                .job
-                .as_ref()
-                .is_some_and(|job| job.desktop_recording());
-            if recording {
-                let keys: Vec<_> = [0x57, 0x41, 0x53, 0x44, 0x20]
-                    .into_iter()
-                    .filter(|&key| desktop.pressed(key))
-                    .collect();
-                let point = target
-                    .filter(|t| desktop.foreground(*t))
-                    .and_then(|t| desktop.pointer(t))
-                    .unwrap_or(Point(f64::NAN, f64::NAN));
-                runtime().record_desktop_sample(&keys, desktop.left_down(), point, crate::now());
-                let finish = desktop.pressed(0x75);
+            let foreground = target.filter(|t| desktop.foreground(*t));
+            if phase == Phase::Recording {
+                let finish = if foreground.is_some() {
+                    const KEYS: [u16; 6] = [0x57, 0x41, 0x53, 0x44, 0x20, 0x75];
+                    let Some(pressed) = desktop.keys_down(KEYS) else {
+                        runtime()
+                            .stop("게임 창에서 키보드 입력을 읽을 수 없어 길 기록을 중지했습니다.");
+                        continue;
+                    };
+                    let keys =
+                        std::array::from_fn::<_, 5, _>(|i| if pressed[i] { KEYS[i] } else { 0 });
+                    runtime().record_desktop_sample(&keys, crate::now());
+                    pressed[5]
+                } else {
+                    false
+                };
                 if recording_seen && finish && !finish_held {
                     runtime().arrive_desktop();
                     finish_held = finish;
@@ -963,7 +939,7 @@ fn worker() {
                 recording_seen = false;
                 finish_held = false;
             }
-            if let Some(target) = target.filter(|t| desktop.foreground(*t)) {
+            if let Some(target) = foreground {
                 let (command, command_generation) = {
                     let mut state = runtime();
                     let command = state.headless_navigation((target.width, target.height));
@@ -1041,16 +1017,14 @@ fn worker() {
                 if let Some(input) = input.as_mut() {
                     input.release();
                 }
-                if !recording {
-                    runtime().no_target();
-                }
+                runtime().no_target();
             }
         }
         let navigation = runtime().job.is_some();
         thread::sleep(
-            Duration::from_millis(if navigation {
-                8
-            } else if phase == Phase::Reeling {
+            Duration::from_millis(if phase == Phase::Recording {
+                4
+            } else if navigation || phase == Phase::Reeling {
                 8
             } else if phase.active() {
                 50
