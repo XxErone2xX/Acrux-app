@@ -13,7 +13,7 @@ related: [spec-fishing, spec-app, spec-acceptance, tasks, verify-tablet-tracking
 
 저자: Shebern_Park / Maintainer
 
-2026-12-23 · `dev`의 MOVE-01. PC와 Android의 길 기록, 목적지 이동, 판매 후 복귀, 낚시 위치 복구에 적용한다. 정식판과 배포된 [알파 #112](../verification/tablet-tracking.md)는 이 변경 이전의 코드다.
+2026-12-23 · [알파 #114](../verification/spawn-input.md#배포-확인)의 MOVE-01. PC와 Android의 길 기록, 목적지 이동, 판매 후 복귀, 낚시 위치 복구에 적용한다. 정식판과 [알파 #112](../verification/tablet-tracking.md)는 이 변경 이전의 코드다.
 
 ## 출발점과 저장 형식
 
@@ -37,4 +37,4 @@ related: [spec-fishing, spec-app, spec-acceptance, tasks, verify-tablet-tracking
 
 좌표 로그는 입력으로 계산한 **목표**다. 벽에 막힘, 착지 실패, 속도 효과, 카메라 회전이나 재설정 실패를 감지하지 못한다. 완료는 입력을 끝냈다는 뜻이다. 구매·판매 등 후속 동작의 화면 확인은 그대로 수행한다. 반복해서 같은 길이만큼 모자라거나 지나칠 때만 거리 보정을 쓴다.
 
-[로컬 검사 및 실기기 확인 범위](../verification/spawn-input.md)와 [사용 절차](../next.md#스폰에서-길-지정)를 함께 본다.
+[배포 검사 및 실기기 확인 범위](../verification/spawn-input.md)와 [사용 절차](../next.md#스폰에서-길-지정)를 함께 본다.

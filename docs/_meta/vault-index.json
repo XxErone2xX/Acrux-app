@@ -107,7 +107,7 @@
       ],
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "72eebf6c5a332cac065b15bde484ac635d3dee11f449dec20a95293f8dc41824",
+      "sha256": "8fd9b449de167c7a07a2e73afb88989f4587941126b08fc1982e650a77f9c378",
       "outbound": [
         "D-001",
         "D-004",
@@ -273,7 +273,7 @@
       ],
       "path": "docs/decisions/spawn-tiles.md",
       "title": "D-004 스폰에서 시작하는 타일 이동",
-      "sha256": "9d5d8e83ff3558fcb82c3b7ab0eb98916e310469cb5c2030f08313dfe7c275b1",
+      "sha256": "9455e43ae73e0f99999226eeec0c26f4c2386fec61ba9bca913f4db6d215fd21",
       "outbound": [
         "alpha-guide",
         "spec-acceptance",
@@ -451,7 +451,7 @@
       ],
       "path": "docs/next.md",
       "title": "Acrux 알파 (Tauri)",
-      "sha256": "b2c1b893bc5dced5a6015d14e401c5a2a3d274771469403961697c9b84c046dc",
+      "sha256": "da1654759edd2cd71d0f0dbcee0bbc34c12294852e3093875d2c3fa08e5b36ab",
       "outbound": [
         "D-004",
         "current-now",
@@ -707,7 +707,7 @@
       ],
       "path": "docs/spec/fishing.md",
       "title": "낚시·이동·판매",
-      "sha256": "136b01acc0fa721974ff8e7b094f48c7bbad9291cab7fae61055fdb5a30b1ab0",
+      "sha256": "3e5cf6087b5956bc33ae6f026fc0e91278e5480acd1ec2bb335d89a9a6941983",
       "outbound": [
         "D-004",
         "alpha-guide",
@@ -1278,7 +1278,7 @@
       "type": "history",
       "status": "historical",
       "authority": "historical",
-      "summary": "알파 112 이후 피드백을 확인하고 화면 없는 스폰 경로의 기록·입력 재생·저장 호환성을 로컬에서 검증했다.",
+      "summary": "알파 114의 스폰 기준 길 기록, 플랫폼별 배포와 업데이트 호환성을 검사했다.",
       "owners": [
         "src-tauri/src/trail.rs",
         "src-tauri/src/trail/tests.rs",
@@ -1308,7 +1308,7 @@
       ],
       "path": "docs/verification/spawn-input.md",
       "title": "스폰 기준 입력 경로 검증",
-      "sha256": "b7065f72c29f77fb42127526d5f6a3344a0438677ea269603742624e21c56c41",
+      "sha256": "703e044176980d596b493792349c29c790cb5337cc6f67b3d1618d9c191a3c67",
       "outbound": [
         "D-004",
         "current-now",

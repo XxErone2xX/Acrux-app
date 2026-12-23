@@ -13,15 +13,15 @@ related: [verify-biome-sessions, verify-device-input, verify-spawn-input, D-004]
 
 저자: Shebern_Park / Maintainer
 
-현재 배포본은 2026-12-21의 `dev`, 알파 [#112 · 53c3af5](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-53c3af56c0947efde0e7b099aec126f936f2fb3f)다. [배포 확인](../verification/background.md#배포-확인)에서 플랫폼별 검증 범위를 볼 수 있다.
+현재 알파 배포본은 2026년 12월 23일 `dev`에서 빌드한 [#114 · 6b9555d](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-6b9555dd48addac51dea294506f0a7f2f6254d61)이다. [배포 확인](../verification/spawn-input.md#배포-확인)에서 플랫폼별 검사 결과를 볼 수 있다.
 
-**12월 23일 로컬 개발판**  [#112 이후 피드백과 검증](../verification/spawn-input.md)을 반영했다. 스폰에서 이동 입력을 타일 좌표로 누적하고 화면 대조 없이 기록·이동한다. #112 이하의 길은 목적지별로 [한 번 다시 기록](../next.md#스폰에서-길-지정)한다. 실제 도착과 장애물은 감지하지 못한다. PC·Android 실기기 이동은 WP-008·009·016, Windows에서 비공개 서버를 이탈했다는 별도 제보는 WP-019에 남겼다.
+**알파 #114 스폰 기준 길 기록**  [#112 이후 피드백과 검증](../verification/spawn-input.md)을 반영했다. 스폰에서 이동 입력을 타일 좌표로 누적하고 화면 대조 없이 기록·이동한다. #112 이하의 길은 목적지별로 [한 번 다시 기록](../next.md#스폰에서-길-지정)한다. 실제 도착과 장애물은 감지하지 못한다. PC·Android 실기기 이동은 WP-008·009·016, Windows에서 비공개 서버를 이탈했다는 별도 제보는 WP-019에 남겼다.
 
 **알파 #112 지형 추적**  갤럭시탭 7의 #111 제보를 받아 [지형 추적과 연산 비용](../verification/tablet-tracking.md)을 다시 검사했다. 이전 영상에서 재현한 12초 초과 중단은 사라졌지만 일시 정지는 남았다. 제보 기기에서 스폰 등록부터 목적지 저장까지는 아직 확인하지 못했다.
 
 **알파 #112 PC 트레이와 Android 캡처 대기**  [백그라운드 전환](../next.md#백그라운드-전환)을 추가했다. PC는 창을 닫아도 실행 상태가 유지된다. Android는 캡처 권한을 유지하고 대기 중에는 화면 버퍼를 해제한다. [배포 검사와 실기기 확인 범위](../verification/background.md)를 구분한다.
 
-**스폰 타일 이동**  [알파 #107](../verification/alpha-107.md)부터 모든 출발점을 스폰으로 통일했다. #107~112의 지형 경로와 개발판의 입력 기반 경로는 [D-004](../decisions/spawn-tiles.md)에서 구분한다.
+**스폰 타일 이동**  [알파 #107](../verification/alpha-107.md)부터 모든 출발점을 스폰으로 통일했다. #107~112의 지형 경로와 #113부터 쓰는 입력 기반 경로는 [D-004](../decisions/spawn-tiles.md)에서 구분한다.
 
 **알파 #111 검증**  [입력과 화면 처리 검사](../verification/runtime-cost.md)에서 설정 저장 시 재시작, 낚시 결과창 오인, 태블릿 스폰 등록과 조작 패드 표시 후의 추적을 확인했다. 창이 없는 합성 화면을 1분간 검색할 때 테스트 프로세스의 평균 CPU 시간이 1.668초에서 0.963초로 줄었다. 태블릿 영상에서 추적이 일시 정지하는 경우가 남아 있다. 게임을 실행한 상태의 앱 전체 CPU 사용률과 입력 동작은 기기별 검증이 필요하다.
 
