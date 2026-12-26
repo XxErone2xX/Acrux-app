@@ -3,13 +3,13 @@ id: verify-alpha-114-fixes
 type: history
 status: historical
 authority: historical
-summary: 알파 114 이후 제보 9묶음과 바이옴 제안 4묶음의 로컬 변경, 재현 범위와 실기기 확인 방법을 기록했다.
+summary: 알파 115에 반영한 증상 9묶음과 바이옴 제안 4묶음, 배포 검사 결과와 실기기 확인 방법을 기록했다.
 owners: [src-tauri/src/lib.rs, src-tauri/src/coordinator.rs, src-tauri/src/navigation.rs, src-tauri/src/trail/desktop.rs, src-tauri/src/desktop_ui.rs, src-tauri/src/windows.rs, src-tauri/src/linux.rs, src-tauri/src/macos.rs, src-tauri/native/macos.m, src-tauri/src/server_check.rs, src-tauri/src/biome.rs, src-tauri/src/android.rs, src-tauri/gen/android/app/src/main/java/com/acrux/next/TileWalk.kt, src-tauri/gen/android/app/src/main/java/com/acrux/next/RouteDriver.kt, src-tauri/gen/android/app/src/main/java/com/acrux/next/LogService.kt, src-tauri/gen/android/app/src/main/java/com/acrux/next/BiomeLog.kt, frontend/desktop.ts, frontend/main.ts, src/web/app.js]
 tags: [alpha, feedback, verification, navigation, connections]
 related: [current-now, tasks, feedback-alpha-114, verify-spawn-input, verify-biome-sessions, D-004, spec-connections, spec-acceptance]
 ---
 
-# 알파 #114 이후 로컬 패치 검사
+# 알파 #115 패치와 배포 검사
 
 저자: Shebern_Park / Maintainer
 
@@ -41,13 +41,25 @@ Arch Linux에서 Rust 1.95.0, Node.js 26.15.1을 사용했다. 외부 웹후크�
 
 - Linux Rust 단위 검사 133개와 별도 시간 측정 2개를 최적화 빌드에서 모두 통과했다. 모의 키 입력 200구간의 목표 길이는 4,268,561µs였다. 두 차례 측정한 해제 시각 오차는 각각 중앙값 69·67µs, 95백분위 95·90µs, 최대 139·178µs, 마지막 68·66µs였다. 게임 종점 오차로 해석할 수 없다.
 - 프런트엔드 빌드와 테스트 27개를 통과했다. 임시 Chromium 화면에서 연속 클릭, 입력 직후 시작, 실행 중 버튼 상태와 외부 정지 후 갱신을 확인했다. PC에서는 한국어·영어·일본어로 서버 이탈 안내가 표시됐다. 정식 PC와 공유하는 웹 화면은 모의 응답으로 기존 스위치의 표시와 켜기·끄기 저장을 확인했다. 정식 앱 자체는 실행하지 않았다.
-- Windows x64 MSVC 대상 Rust 테스트 코드를 검사했다. macOS ARM64는 Apple SDK가 없어 임시 복사본에서 네이티브 빌드 단계를 제외하고 Rust 타입만 검사했다. Linux에서 Mac용 Rust 코드에 모의 창과 입력을 연결해 동시 캡처, 클릭 좌표, 검색어 선택·삭제·입력, 프로세스 변경과 정지 후 입력 차단을 검사했다. Objective-C와 실제 이벤트 전달은 미검증이다.
+- Windows x64 MSVC 대상 Rust 테스트 코드를 검사했다. macOS ARM64는 Apple SDK가 없어 임시 복사본에서 네이티브 빌드 단계를 제외하고 Rust 타입만 검사했다. Linux에서 Mac용 Rust 코드에 모의 창과 입력을 연결해 동시 캡처, 클릭 좌표, 검색어 선택·삭제·입력, 프로세스 변경과 정지 후 입력 차단을 검사했다. 네이티브 빌드와 앱 실행은 [Mac 빌드 환경에서 검사](#배포-확인)했다. 실제 게임으로 입력이 전달되는지는 확인이 필요하다.
 - Android ARM64 Rust 라이브러리를 빌드했다. Android 단위 검사 29개를 통과했고 컴파일한 앱의 네이티브 메서드 34개가 ARM64 라이브러리의 공개 심벌과 일치했다. 패드 표시 권한, 기록·재생의 실거리, 감시 서비스 전환과 실제 로그 형식은 기기 확인이 필요하다.
+
+## 배포 확인
+
+2026년 12월 26일 `dev`의 [bbb7045](https://github.com/XxErone2xX/Acrux-app/commit/bbb7045ee9f320807e692191e88a2a56eb95d1ec)로 [알파 #115](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-bbb7045ee9f320807e692191e88a2a56eb95d1ec)를 배포했다. [빌드와 게시](https://github.com/XxErone2xX/Acrux-app/actions/runs/51955096679) 일곱 작업과 [문서 검사](https://github.com/XxErone2xX/Acrux-app/actions/runs/51955096630)를 통과했다. 정식판은 변경하지 않았다.
+
+- 공개 릴리스에서 파일 7개를 받아 `SHA256SUMS`와 대조했다. 소스 압축본의 파일 178개가 해당 커밋과 일치했다. 공용 Windows·Android 다운로드는 커밋별 배포 파일과 같았다. Windows·Android·데스크톱 버전 파일 모두 #115와 커밋 `bbb7045`를 가리켰다. PC 세 플랫폼에서 업데이트 정보의 Ed25519 서명, 파일 크기, 배포 파일과 실행 파일의 해시를 확인했다.
+- Windows의 Rust 테스트 133개가 통과했다. 별도 측정 두 개는 제외했다.
+- Android ARM64 릴리스 단위 테스트와 APK 서명 검사를 통과했다. 공개 APK의 패키지는 `com.acrux.next`, 버전 코드는 `1000115`이며 서명 인증서는 #114와 같다. Kotlin에 선언된 앱의 네이티브 메서드 34개가 APK 내부의 ARM64 라이브러리에서 모두 확인됐다.
+- macOS의 Rust 테스트 128개가 통과했다. 별도 측정 두 개는 제외했다. macOS 15 Intel 빌드 머신에서 Objective-C를 포함한 통합 앱을 빌드했다. `lipo`로 arm64와 x86_64를 확인하고 임시 서명한 앱을 열어 5초 후 프로세스가 실행 중임을 확인했다. Apple Silicon 기기에서의 실행과 게임 입력은 별도로 확인해야 한다.
+- Linux DEB·RPM·tar.gz의 실행 파일은 [배포 형식 표시](../../packaging/linux.sh) 세 바이트를 제외하고 일치했다. Arch Linux x86_64에서 Xvfb와 D-Bus를 별도로 띄우고, 공개 #114를 다시 열어 업데이트로 #115가 실행되는 것을 확인했다. 업데이트 서버 연결을 차단한 뒤 같은 #114 실행 파일을 열어도 저장된 #115가 실행됐다. 두 번 모두 활성 업데이트 정보와 실행 파일이 공개본과 같았다.
+- 테스트 프로필에 직진·대각선 점프·제자리 대기·우측 이동을 포함한 길을 저장했다. #114와 두 차례의 #115에서 창 열기, 백그라운드 전환, 창 복귀, 정지와 완전 종료를 확인했다. 이 과정에서 경로의 좌표와 대기 시간, 재설정 대기 4.25초, 여유 시간 0.6초와 이동 거리 보정 108%가 유지됐다. 가상 화면에서 확인한 결과로 실제 게임에서의 도착 오차는 측정하지 않았다.
 
 ## 확인한 결과
 
 | 빌드 | 관련 기능 | 확인한 내용 | 남은 확인 | 근거 |
 | --- | --- | --- | --- | --- |
+| 알파 #115 · 배포 | APP-06, MOVE-01 | 공개 파일·업데이트 정보와 서명, Linux #114 → #115 전환과 오프라인 재실행 시 설정 및 길 유지 | Windows·Mac 업데이트 전환과 Android 기기의 설치 승인, 실제 게임에서의 경로 재생 | [배포 확인](#배포-확인) |
 | 로컬 알파 · PC | APP-01, APP-02, PS-02 | WP-003. F3 설정과 첫 재설정, 복귀 링크 선택 및 대체 열기 | Windows에서 채팅과 키 순서, 게임 실행·종료 상태별 실제 재접속 | [시작과 복귀](#시작과-복귀) |
 | 로컬 알파 · PC·Android | MOVE-01, APP-05 | WP-008·009·016. 저장과 재시도, 짧은 키 전환과 터치 마감 | 같은 스폰 방향과 속도로 직선 3회와 점프 경로 3회의 종점 비교 | [길 기록과 재생](#길-기록과-재생) |
 | 로컬 알파 · macOS | FISH-01, FISH-02, CRAFT-01 | WP-020. 권한 분리, 창 선택, 입력 실패 처리와 모의 검색 | Mac의 실제 낚시 한 판·자동 낚시와 제작 장소 이동·검색·제작 | [검사 환경](#검사-환경과-한계) |

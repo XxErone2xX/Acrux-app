@@ -21,6 +21,8 @@ related: [current-now, verify-alpha-114-fixes]
 
 ## 받기
 
+[알파 #115 플랫폼별 다운로드](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-bbb7045ee9f320807e692191e88a2a56eb95d1ec) · [업데이트와 설정 유지 검사](verification/alpha-114-fixes.md#배포-확인)
+
 - [Acrux-Alpha.apk](https://github.com/XxErone2xX/Acrux-app/releases/download/alpha/Acrux-Alpha.apk) — Android (arm64) · 패키지 `com.acrux.next` (정식 앱과 따로 깔림)
 - [Acrux-Alpha.exe](https://github.com/XxErone2xX/Acrux-app/releases/download/alpha/Acrux-Alpha.exe) — Windows
 - `src-tauri/` · `frontend/` 가 바뀐 커밋이 dev 에 들어오면 `.github/workflows/alpha.yml` 이 자동으로 다시 빌드 (실패 기록은 `alpha-build-log` 릴리스)
@@ -60,7 +62,7 @@ tar -xzf Acrux-linux-x86_64.tar.gz &&
 위 표에서 해당 기기의 파일을 한 개만 받으세요. 정식판과 알파는 각각 설치하고 업데이트합니다. 기존 PC용 Python 모드는 알파에서 불러올 수 없습니다. PC 알파 #103 이하는 새 알파를 한 번 직접 설치해야 합니다.
 
 - **빌드 확인**  PC는 창 상단의 Acrux macro 옆, Android는 홈 상단이나 설정 → 업데이트의 버전 옆에서 `#번호`를 확인하세요. 제보할 때 기기, 운영체제, 빌드 번호와 마지막으로 표시된 단계를 알려 주세요.
-- **업데이트**  일반 설정은 유지됩니다. #112 이하에서 만든 길은 업데이트 후 목적지별로 한 번씩 다시 기록하세요. Windows·Android #113에서 새로 기록한 길은 그대로 사용할 수 있습니다.
+- **업데이트**  일반 설정은 유지됩니다. #112 이하에서 만든 길은 업데이트 후 목적지별로 한 번씩 다시 기록하세요. #113·#114에서 기록한 길은 #115에서도 그대로 사용할 수 있습니다.
 - **Mac**  게임 연결 → **macOS 권한**에서 실행 중인 앱의 상태를 확인하세요. 화면 기록을 허용하면 게임 화면과 위치를 확인할 수 있습니다. 자동 입력에는 손쉬운 사용도 필요합니다. 시스템 설정과 표시가 다르면 **Finder에서 앱 보기**로 실행 중인 사본을 확인하고 그 앱의 권한을 검토하세요. 필요하면 앱을 완전히 종료하고 다시 엽니다. 권한을 확인한 뒤 원하는 작업을 직접 다시 시작하세요.
 - **Android**  접근성 설정에서 **Acrux Mobile Alpha**를 확인하세요. 홈은 정식판만 켜진 상태, 알파의 연결 대기와 연결 완료를 구분합니다. Android가 접근성을 제한하면 앱 정보에서 OS 안내를 확인하세요. 앱은 권한을 스스로 변경하지 않습니다.
 
@@ -96,7 +98,7 @@ Windows·Android는 #113부터, Mac·Linux는 [알파 #114](verification/spawn-i
 
 ### 바이옴 감시 시작과 정지
 
-[12월 26일 로컬 변경](verification/alpha-114-fixes.md)은 공개 알파 #114에 포함되지 않았습니다. PC 홈·바이옴 설정 또는 Android 앱·조작 창에서 **시작**과 **정지**를 따로 누릅니다. PC에서는 플레이어 이름을 먼저 입력하세요. 바이옴 설정에 비공개 서버 링크를 넣으면 시작할 때 해당 링크를 엽니다. 비워 두면 현재 게임을 감시합니다.
+[알파 #115](verification/alpha-114-fixes.md#배포-확인)부터 PC 홈·바이옴 설정 또는 Android 앱·조작 창에서 **시작**과 **정지**를 따로 누릅니다. PC에서는 플레이어 이름을 먼저 입력하세요. 바이옴 설정에 비공개 서버 링크를 넣으면 시작할 때 해당 링크를 엽니다. 비워 두면 현재 게임을 감시합니다.
 
 - **정지**를 직접 누르면 바이옴 감시만 끕니다.
 - 감시 중 현재 서버에서 나간 것이 로그로 확인되면 **모든 매크로와 자동 복귀가 멈춥니다**. 등록한 웹후크마다 멘션 없이 `macro stop`을 한 번 보냅니다. 웹후크가 없어도 정지합니다.

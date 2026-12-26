@@ -26,7 +26,7 @@
       "id": "current-now",
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "017939ecc78159ef23187e7414ce30deed857e1f6417d6bbcfcd4d1ea84f8000",
+      "sha256": "7636f3c0a671552e227e551b49b32b70a33ccd72e327c6ca3f77abd33d8657d3",
       "status": "active",
       "requirement_refs": []
     },
@@ -65,7 +65,7 @@
       "id": "D-004",
       "path": "docs/decisions/spawn-tiles.md",
       "title": "D-004 스폰에서 시작하는 타일 이동",
-      "sha256": "cc5199527090c5a12c1b7c2170ffd56d7fe66e8f6c788e152a74e907bad40b75",
+      "sha256": "3ceae9b0a451b1675e6d64a507c37fc980aee8036e8f12424678faecc0514162",
       "status": "active",
       "requirement_refs": [
         "MOVE-01"
@@ -144,7 +144,7 @@
       "id": "alpha-guide",
       "path": "docs/next.md",
       "title": "Acrux 알파 (Tauri)",
-      "sha256": "dba0cf09b001fb536b90b0396416456a7d70182b75e3691f1e69d5527b56929b",
+      "sha256": "32f417dd5dc9eb7bea0fb391da4a7fb2875aba1914ba48ca659f49848602ab17",
       "status": "active",
       "requirement_refs": []
     },
@@ -250,7 +250,7 @@
       "id": "spec-connections",
       "path": "docs/spec/connections.md",
       "title": "바이옴·Discord·서버 복귀",
-      "sha256": "2d4be1d9473e1362279e5d2d9f13d85a39a2f91d80a5a57e496d8dcf8a332618",
+      "sha256": "ea6749b8de21dd5b020c086d1e916f7b469f2900879c4100292bd54acad76a55",
       "status": "active",
       "requirement_refs": [
         "BIO-01",
@@ -281,7 +281,7 @@
       "id": "tasks",
       "path": "docs/tasks/README.md",
       "title": "후속 검증 작업",
-      "sha256": "f78dd3b5467e82601d6673cc1f726b813407ec6e05f2c9411b881578b24fe04d",
+      "sha256": "d33d965187940d80bc31586fde2f7d8df611829637cd7976819624b11f59b1a4",
       "status": "active",
       "requirement_refs": [
         "API-01",
@@ -404,13 +404,14 @@
     {
       "id": "verify-alpha-114-fixes",
       "path": "docs/verification/alpha-114-fixes.md",
-      "title": "알파 #114 이후 로컬 패치 검사",
-      "sha256": "eede0707abe82da5b048787dc749847a84e84d08fb2330a2639251446dc4e91f",
+      "title": "알파 #115 패치와 배포 검사",
+      "sha256": "75a41d44209e903a1bd15c60998a1d1ccee42c9ce6005c6c230bbf1b55836d04",
       "status": "historical",
       "requirement_refs": [
         "APP-01",
         "APP-02",
         "APP-05",
+        "APP-06",
         "BIO-01",
         "BIO-02",
         "CRAFT-01",
@@ -585,7 +586,7 @@
       "id": "D-004",
       "path": "docs/decisions/spawn-tiles.md",
       "title": "D-004 스폰에서 시작하는 타일 이동",
-      "sha256": "cc5199527090c5a12c1b7c2170ffd56d7fe66e8f6c788e152a74e907bad40b75",
+      "sha256": "3ceae9b0a451b1675e6d64a507c37fc980aee8036e8f12424678faecc0514162",
       "status": "active",
       "requirement_refs": [
         "MOVE-01"
@@ -2146,7 +2147,19 @@
     },
     {
       "path": "docs/verification/alpha-114-fixes.md",
-      "line": 51,
+      "line": 62,
+      "requirements": [
+        "APP-06",
+        "MOVE-01"
+      ],
+      "build": "알파 #115 · 배포",
+      "verified": "공개 파일·업데이트 정보와 서명, Linux #114 → #115 전환과 오프라인 재실행 시 설정 및 길 유지",
+      "pending": "Windows·Mac 업데이트 전환과 Android 기기의 설치 승인, 실제 게임에서의 경로 재생",
+      "evidence": "[배포 확인](#배포-확인)"
+    },
+    {
+      "path": "docs/verification/alpha-114-fixes.md",
+      "line": 63,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -2159,7 +2172,7 @@
     },
     {
       "path": "docs/verification/alpha-114-fixes.md",
-      "line": 52,
+      "line": 64,
       "requirements": [
         "MOVE-01",
         "APP-05"
@@ -2171,7 +2184,7 @@
     },
     {
       "path": "docs/verification/alpha-114-fixes.md",
-      "line": 53,
+      "line": 65,
       "requirements": [
         "FISH-01",
         "FISH-02",
@@ -2184,7 +2197,7 @@
     },
     {
       "path": "docs/verification/alpha-114-fixes.md",
-      "line": 54,
+      "line": 66,
       "requirements": [
         "BIO-01",
         "BIO-02",

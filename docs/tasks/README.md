@@ -17,7 +17,7 @@ related: [verify-alpha-104, feedback-alpha-2026-12-19, feedback-alpha-107, verif
 
 ## 이번 피드백의 우선순위
 
-[12월 26일 조사](../verification/alpha-114-feedback.md)에서는 Windows의 예상하지 않은 입력과 실행을 막는 증상, 스폰 이동 오차를 우선한다. 이번 제보의 빌드 번호는 모두 미확인이다. 먼저 앱에 표시된 번호와 새 방식으로 다시 기록한 길인지 확인한다. [12월 26일 로컬 패치 검사](../verification/alpha-114-fixes.md) 이후에도 기기에서 재확인할 때까지 아래 항목을 유지한다. 기능 제안은 바이옴 네 가지로 한정한다.
+[12월 26일 조사](../verification/alpha-114-feedback.md)에서는 Windows의 예상하지 않은 입력과 실행을 막는 증상, 스폰 이동 오차를 우선한다. 이번 제보의 빌드 번호는 모두 미확인이다. 먼저 앱에 표시된 번호와 새 방식으로 다시 기록한 길인지 확인한다. [알파 #115 패치](../verification/alpha-114-fixes.md) 반영 후에도 실제 기기에서 재확인할 때까지 아래 항목을 유지한다. 기능 제안은 바이옴 네 가지로 한정한다.
 
 이전 제보는 [12월 19일](../verification/alpha-feedback-2026-12-19.md), [#107](../verification/alpha-107-feedback.md), [#109](../verification/alpha-109-feedback.md), [#110](../verification/alpha-110-feedback.md), [#111 태블릿](../verification/tablet-tracking.md), [#112 이후](../verification/spawn-input.md)를 참고한다.
 

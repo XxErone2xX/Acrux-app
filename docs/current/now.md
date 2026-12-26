@@ -13,9 +13,9 @@ related: [verify-biome-sessions, verify-device-input, verify-spawn-input, feedba
 
 저자: Shebern_Park / Maintainer
 
-현재 알파 배포본은 2026년 12월 23일 `dev`에서 빌드한 [#114 · 6b9555d](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-6b9555dd48addac51dea294506f0a7f2f6254d61)이다. [배포 확인](../verification/spawn-input.md#배포-확인)에서 플랫폼별 검사 결과를 볼 수 있다.
+현재 알파 배포본은 2026년 12월 26일 `dev`에서 빌드한 [#115 · bbb7045](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-bbb7045ee9f320807e692191e88a2a56eb95d1ec)이다. [배포 확인](../verification/alpha-114-fixes.md#배포-확인)에서 플랫폼별 검사 결과를 볼 수 있다.
 
-**12월 26일 로컬 패치**  [두 채널의 증상 9묶음](../verification/alpha-114-feedback.md)과 바이옴 제안 4묶음을 [로컬에서 검사](../verification/alpha-114-fixes.md)했다. 바이옴 감시 중 현재 서버에서 나간 것이 확인되면 전체 매크로와 자동 복귀를 정지한다. 일일 보상과 어비셜 장착은 제외했다. 이 코드는 #114에 포함되지 않았다. 제보 빌드는 모두 미상이라 [실기기 검증](../tasks/README.md#이번-피드백의-우선순위)을 진행 중으로 유지한다.
+**알파 #115 바이옴 감시와 길 기록**  [두 채널의 증상 9묶음](../verification/alpha-114-feedback.md)과 바이옴 제안 4묶음을 [이번 패치](../verification/alpha-114-fixes.md)에 반영했다. 바이옴 감시 중 현재 서버에서 나간 것이 확인되면 전체 매크로와 자동 복귀를 정지한다. 직접 정지 버튼을 누르면 감시만 꺼진다. 일일 보상과 어비셜 장착은 제외했다. 제보 빌드는 모두 미상이라 [실기기 검증](../tasks/README.md#이번-피드백의-우선순위)을 계속한다.
 
 **알파 #114 스폰 기준 길 기록**  [#112 이후 피드백과 검증](../verification/spawn-input.md)을 반영했다. 스폰에서 이동 입력을 타일 좌표로 누적하고 화면 대조 없이 기록·이동한다. #112 이하의 길은 목적지별로 [한 번 다시 기록](../next.md#스폰에서-길-지정)한다. 실제 도착과 장애물은 감지하지 못한다. PC·Android 실기기 이동은 WP-008·009·016, Windows에서 비공개 서버를 이탈했다는 별도 제보는 WP-019에 남겼다.
 
@@ -35,6 +35,6 @@ related: [verify-biome-sessions, verify-device-input, verify-spawn-input, feedba
 
 - **PC**  #104부터 실행 시 새 알파를 검사한다. #103까지의 PC 알파 사용자는 자동 업데이트가 포함된 빌드를 한 번 직접 받아야 한다. 실행 중에는 작업을 이어 가며 새 버전을 알린다. [설치 안내](../next.md#pc-알파-자동-업데이트)와 [동작 결정](../decisions/updates.md)을 참고한다.
 - **Android**  실행 중인 게임 위에서 알파 업데이트 소식을 확인할 수 있다. 기기별 알림 권한, 오버레이와 설치 승인 흐름은 실기기 확인 대상이다.
-- **검증 범위**  Arch Linux에서 [#109 → #110](../verification/route-arrival.md#배포와-자동-업데이트), [#110 → #111](../verification/runtime-cost.md#배포-확인), [#111 → #112](../verification/background.md#배포-확인), [#112 → #114](../verification/spawn-input.md#배포-확인) 업데이트와 오프라인 재실행 후 설정과 경로 보존을 확인했다. Windows와 macOS 전환, #103의 게임 내 복구 동작은 [남은 작업](../tasks/README.md)에 있다. [#102~104 검증 기록](../verification/alpha-104.md)을 확인한다.
+- **검증 범위**  Arch Linux에서 [#109 → #110](../verification/route-arrival.md#배포와-자동-업데이트), [#110 → #111](../verification/runtime-cost.md#배포-확인), [#111 → #112](../verification/background.md#배포-확인), [#112 → #114](../verification/spawn-input.md#배포-확인), [#114 → #115](../verification/alpha-114-fixes.md#배포-확인) 업데이트와 오프라인 재실행 후 설정과 경로 보존을 확인했다. Windows와 macOS 전환, #103의 게임 내 복구 동작은 [남은 작업](../tasks/README.md)에 있다. [#102~104 검증 기록](../verification/alpha-104.md)을 확인한다.
 
 [기능 명세](../spec/README.md)의 정식·알파 비교표는 알파 `8ea92cb` 당시의 관찰을 보존한다. 현재 코드를 찾을 때는 [기능별 소스 위치](../mocs/domains.md)에서 해당 플랫폼을 선택한다.
