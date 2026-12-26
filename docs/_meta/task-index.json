@@ -4,7 +4,7 @@
   "tasks": [
     {
       "path": "docs/tasks/README.md",
-      "line": 44,
+      "line": 49,
       "requirements": [
         "APP-06"
       ],
@@ -17,7 +17,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 46,
+      "line": 51,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -30,12 +30,12 @@
       "status": "active",
       "depends_on": [],
       "entry": "#103 이후의 PC·Android에서 테스트 환경 확보",
-      "deliverable": "[시작과 복구](../verification/alpha-110-feedback.md#시작과-복구) 단계별 로그",
+      "deliverable": "[시작과 복구](../verification/alpha-110-feedback.md#시작과-복구) 및 [12월 26일 반복 제보](../verification/alpha-114-feedback.md#시작과-복귀)의 단계별 로그 · [시작과 복귀 검사](../verification/alpha-114-fixes.md#시작과-복귀)",
       "exit": "F3과 화면 버튼의 시작 또는 거절 사유를 비교한다. 한 번의 시작에 채팅 입력과 중복 리스폰이 없고 첫 투척까지 진행한다. 재접속 테스트는 입장 결과나 실패 단계를 남긴다. [#103 재검증 항목](../verification/alpha-feedback-2026-12-19.md#패치-뒤-재검증)에 따라 채팅 입력, 단축키, 점프, 입장·복귀, 위치 이탈과 정지 화면의 결과를 기록한다."
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 47,
+      "line": 52,
       "requirements": [
         "APP-06"
       ],
@@ -48,7 +48,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 48,
+      "line": 53,
       "requirements": [
         "BIO-01",
         "BIO-02"
@@ -62,7 +62,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 49,
+      "line": 54,
       "requirements": [
         "APP-02",
         "FISH-01",
@@ -77,7 +77,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 50,
+      "line": 55,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -92,7 +92,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 51,
+      "line": 56,
       "requirements": [
         "MOVE-01",
         "APP-02"
@@ -101,12 +101,12 @@
       "status": "active",
       "depends_on": [],
       "entry": "PC·Android에서 같은 출발 방향과 속도로 직진·대각선·점프·대기를 포함한 경로를 스폰부터 반복",
-      "deliverable": "P0 · [입력 경로 검증](../verification/spawn-input.md)과 실제 종점 비교",
+      "deliverable": "P0 · [입력 경로 검증](../verification/spawn-input.md)과 [반복 이동](../verification/alpha-114-feedback.md#기록과-재생)의 출발·종점 비교 · [이동 시각 검사](../verification/alpha-114-fixes.md#길-기록과-재생)",
       "exit": "바이옴·흐림·줌 변화가 기록과 이동을 막지 않는다. 각 시도의 실제 종점과 예상 종점 차이, 보정값을 남긴다. 정지와 게임 이탈 시 남은 입력이 없다."
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 52,
+      "line": 57,
       "requirements": [
         "MOVE-01",
         "APP-05"
@@ -115,12 +115,12 @@
       "status": "active",
       "depends_on": [],
       "entry": "갤럭시탭 7 등 Android에서 조이스틱과 점프 위치를 지정하고 화면 캡처를 끈 채 경로를 기록",
-      "deliverable": "P0 · [패드 입력과 재생](../verification/spawn-input.md)",
+      "deliverable": "P0 · [패드 입력과 재생](../verification/spawn-input.md) · [패드 검사](../verification/alpha-114-fixes.md#길-기록과-재생)",
       "exit": "패드 표시와 함께 기록된다. 거부한 터치나 패드를 누른 시간은 거리로 쌓이지 않는다. 방향 전환·점프·도착·정지를 반복하고 자동 판매를 켰을 때 화면 확인과 복귀가 이어진다."
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 53,
+      "line": 58,
       "requirements": [
         "FISH-02",
         "FISH-03"
@@ -134,7 +134,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 54,
+      "line": 59,
       "requirements": [
         "APP-04",
         "DC-01",
@@ -149,7 +149,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 55,
+      "line": 60,
       "requirements": [
         "SELL-01",
         "SELL-02"
@@ -163,7 +163,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 56,
+      "line": 61,
       "requirements": [
         "APP-03",
         "APP-05",
@@ -179,7 +179,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 57,
+      "line": 62,
       "requirements": [
         "APP-02",
         "APP-05"
@@ -193,7 +193,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 58,
+      "line": 63,
       "requirements": [
         "APP-06",
         "API-01"
@@ -207,7 +207,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 59,
+      "line": 64,
       "requirements": [
         "MOVE-01",
         "APP-02"
@@ -216,12 +216,12 @@
       "status": "active",
       "depends_on": [],
       "entry": "PC에서 두 경로의 순서를 바꿔 기록하고 게임 창을 전환한 뒤 F6과 도착 버튼으로 각각 확정",
-      "deliverable": "P0 · [저장과 호환성](../verification/spawn-input.md)",
+      "deliverable": "P0 · [저장과 호환성](../verification/spawn-input.md) · [도착 저장 검사](../verification/alpha-114-fixes.md#길-기록과-재생)",
       "exit": "창을 전환한 시간과 타 창의 키 입력이 경로에 포함되지 않는다. 두 방식 모두 선택한 장소만 저장하고 재실행 후에도 남는다. 키를 놓지 않은 경우와 파일 저장 실패 시 기존 경로를 보존한다."
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 60,
+      "line": 65,
       "requirements": [
         "FISH-02",
         "FISH-03",
@@ -236,7 +236,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 61,
+      "line": 66,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -252,7 +252,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 62,
+      "line": 67,
       "requirements": [
         "PS-01",
         "PS-02"
@@ -266,7 +266,38 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 45,
+      "line": 68,
+      "requirements": [
+        "MOVE-01",
+        "FISH-01",
+        "FISH-02",
+        "CRAFT-01"
+      ],
+      "id": "WP-020",
+      "status": "active",
+      "depends_on": [],
+      "entry": "Mac의 실제 빌드와 권한 상태, 낚시터·제작 장소별 경로 유무 확인",
+      "deliverable": "[Mac 낚시·제작 제보](../verification/alpha-114-feedback.md#mac-기능-확인)의 실행 방식과 단계별 결과 · [모의 창 검사](../verification/alpha-114-fixes.md#검사-환경과-한계)",
+      "exit": "한 판 테스트와 자동 낚시, 포션 제작 테스트와 알림 기반 제작을 구분한다. 각 시도의 시작 거절 사유 또는 이동·창 진입·조작 중 마지막 성공 단계와 첫 실패를 기록한다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 69,
+      "requirements": [
+        "BIO-01",
+        "BIO-02",
+        "PS-02"
+      ],
+      "id": "WP-021",
+      "status": "active",
+      "depends_on": [],
+      "entry": "PC·Android의 현재 서버 및 저장한 비공개 서버에서 바이옴 감시를 시작하고 이탈과 로그 재연결을 각각 확인",
+      "deliverable": "[로컬 검사](../verification/alpha-114-fixes.md#바이옴-감시)와 기기별 감시·복귀 상태 및 멘션을 가린 임베드 결과",
+      "exit": "시작과 정지가 상호 배타적이다. 오로라와 시작·종료 색상을 확인한다. 현재 접속의 실제 이탈만 전체 실행과 복귀를 멈춘다. 중복 이탈에도 목적지마다 멘션 없이 `macro stop` 한 건만 보내며 목적지가 없어도 정지한다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 50,
       "requirements": [
         "APP-06"
       ],

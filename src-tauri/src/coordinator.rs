@@ -246,6 +246,10 @@ impl Coordinator {
         Ok(())
     }
     pub fn startup_reset(&mut self, config: &Value, at: f64) {
+        // The first due memory trip, like fishing, already begins at spawn.
+        if enabled(config, "mmatch") && at >= self.memory_at {
+            return;
+        }
         self.install(
             "startup_reset",
             Runner::Screen(ScreenJob::new(config, false, at)),
@@ -286,13 +290,15 @@ impl Coordinator {
     }
 
     pub fn missing_startup_target(&mut self, at: f64) {
-        if self.feature() != Some("startup_reset") {
+        if self.feature() != Some("startup_reset") || self.awaiting_input {
             return;
         }
         self.ready();
-        if matches!(self.tick(at), Some(Step::Input(_))) {
-            self.ack(false, at);
+        if let Some(Runner::Screen(job)) = self.active.as_mut().map(|a| &mut a.runner) {
+            job.missing_target(at);
         }
+        // Advance Wait/Done without pretending an input was dispatched.
+        self.tick(at);
     }
 
     pub fn stop_all(&mut self, at: f64) {

@@ -36,6 +36,9 @@ class Overlay(private val service: TapService) {
     fun debugVisible() = debug.visible
     private var status: TextView? = null
     private var biome: TextView? = null
+    private var biomeStart: TextView? = null
+    private var biomeStop: TextView? = null
+    private var biomeBusy = false
     private var run: TextView? = null
     private var lang = ""
     private val dictionary = mutableMapOf<String, String>()
@@ -99,15 +102,22 @@ class Overlay(private val service: TapService) {
         updateGuide(phase)
         status?.setTextIfChanged(t(if (Native.captureReady() || phase > 0) Native.message().let { if (it == "대기 중") "대기" else it } else "화면 캡처 꺼짐 · 앱에서 시작"))
         biome?.apply {
-            val color = when (Native.biomeIndicator()) {
+            val indicator = Native.biomeIndicator()
+            biomeStart?.enabledState(!biomeBusy && indicator == Native.BIOME_OFF)
+            biomeStop?.enabledState(!biomeBusy && indicator != Native.BIOME_OFF)
+            val color = when (indicator) {
                 Native.BIOME_OFF -> MUTED
                 Native.BIOME_WATCHING -> GREEN
                 else -> YELLOW
             }
             if (currentTextColor != color) setTextColor(color)
         }
+        if (recording != null && (phase != 3 || !service.routes.isRecording(Native.generation()))) {
+            service.routes.stop()
+            recording?.let { panel?.removeView(it) }
+            recording = null
+        }
         if (phase == 3 && recording == null && inGame) showRecorder()
-        if (phase != 3 && recording != null) { service.routes.stop(); recording?.let { panel?.removeView(it) }; recording = null }
         run?.apply {
             setTextIfChanged(t(if (phase > 0) "정지" else "시작"))
         }
@@ -198,6 +208,26 @@ class Overlay(private val service: TapService) {
         if (text.toString() != value) text = value
     }
 
+    private fun TextView.enabledState(available: Boolean) {
+        isEnabled = available
+        alpha = if (available) 1f else .42f
+    }
+
+    private fun setBiome(enabled: Boolean) {
+        if (biomeBusy) return
+        biomeBusy = true
+        refresh()
+        // A private-server join posts an intent on the UI thread.
+        Thread({
+            val error = Native.biomeSet(enabled)
+            android.os.Handler(service.mainLooper).post {
+                biomeBusy = false
+                feedback(error)
+                refresh()
+            }
+        }, "acrux-biome-control").start()
+    }
+
     private fun show() {
         readLang()
         val view = Panel()
@@ -210,19 +240,22 @@ class Overlay(private val service: TapService) {
         status = text("대기", 11, MUTED).apply { maxWidth = dp(170) }
         view.addView(status, rowParams(2))
         val buttons = LinearLayout(service)
-        val bio = button("바이옴", MUTED) {
-            val error = Native.biomeToggle()
-            feedback(error)
-            if (error == null) LogService.refresh(service)
-            refresh()
-        }
+        val bioButtons = LinearLayout(service).apply { gravity = Gravity.CENTER_VERTICAL }
+        val bio = text("바이옴", 12, MUTED, true)
+        val begin = button("시작", MUTED) { setBiome(true) }
+        val end = button("정지", MUTED) { setBiome(false) }
+        biomeStart = begin
+        biomeStop = end
+        bioButtons.addView(bio)
+        bioButtons.addView(begin, rowParams().apply { leftMargin = dp(6) })
+        bioButtons.addView(end, rowParams().apply { leftMargin = dp(4) })
+        view.addView(bioButtons, rowParams(8))
         val start = button("시작", ACCENT) { operation(if (Native.overlayPhase() > 0) 0 else 2) }
         biome = bio
         run = start
-        buttons.addView(bio)
-        buttons.addView(start, rowParams().apply { leftMargin = dp(4) })
+        buttons.addView(start, LinearLayout.LayoutParams(0, -2, 1f))
         buttons.addView(button("⚙", MUTED, ::toggleMenu), rowParams().apply { leftMargin = dp(4) })
-        view.addView(buttons, rowParams(8))
+        view.addView(buttons, rowParams(6).apply { width = -1 })
         params.x = prefs.getInt("x", dp(12))
         params.y = prefs.getInt("y", dp(12))
         view.alpha = prefs.getInt("alpha", 90) / 100f
@@ -233,6 +266,8 @@ class Overlay(private val service: TapService) {
             panel = null
             status = null
             biome = null
+            biomeStart = null
+            biomeStop = null
             run = null
         }
     }
@@ -249,6 +284,8 @@ class Overlay(private val service: TapService) {
         menu = null
         status = null
         biome = null
+        biomeStart = null
+        biomeStop = null
         run = null
     }
 
@@ -489,9 +526,21 @@ class Overlay(private val service: TapService) {
         val view = panel ?: return
         closeMenu()
         val pad = LinearLayout(service).apply { orientation = LinearLayout.VERTICAL }
-        try { service.routes.beginRecord() }
-        catch (error: RuntimeException) { feedback(error.message); Native.control(0); return }
-        pad.addView(button("도착", ACCENT) { service.routes.arrive() }, rowParams(6))
+        val generation = Native.generation()
+        try {
+            if (!service.routes.beginRecord(generation)) return
+        } catch (_: org.json.JSONException) {
+            service.routes.stop()
+            Native.inputRejected(generation, 3)
+            feedback("터치 경로를 만들 수 없습니다. 조이스틱과 점프 위치를 확인하세요.")
+            return
+        } catch (_: RuntimeException) {
+            service.routes.stop()
+            Native.inputRejected(generation, 4)
+            feedback("길 기록 패드를 열지 못했습니다. 조작 창을 다시 켜 주세요.")
+            return
+        }
+        pad.addView(button("도착", ACCENT) { service.routes.arrive(generation) }, rowParams(6))
         view.addView(pad, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         recording = pad
     }

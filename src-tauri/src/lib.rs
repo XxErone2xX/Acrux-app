@@ -193,33 +193,41 @@ static OCR_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::
 
 /// The platform worker holds no Runtime lock while doing native OCR.
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
-fn desktop_frame(frame: &vision::Frame<'_>) -> Option<GameInput> {
-    let request = {
+fn desktop_frame(frame: &vision::Frame<'_>, generation: i32) -> Option<(GameInput, i32)> {
+    // Capture and OCR can outlive a stop and even the next start. Reject
+    // stale pixels, then tag each command before releasing the same lock.
+    let current = || {
         let state = runtime();
+        (state.generation == generation).then_some(state)
+    };
+    let request = {
+        let state = current()?;
         state
             .coordinator
             .observation()
             .filter(|request| state.background_ocr != Some(request.token))
-            .map(|request| (request, state.generation))
     };
-    if let Some((request, generation)) = request {
+    if let Some(request) = request {
         if request.background() {
             use std::sync::atomic::Ordering;
             if !OCR_BUSY.swap(true, Ordering::AcqRel) {
                 if !request.needs_ocr(frame) {
                     OCR_BUSY.store(false, Ordering::Release);
-                    let mut state = runtime();
-                    if state.generation != generation {
-                        return None;
-                    }
+                    let mut state = current()?;
                     // No notice on this frame. Keep serving the fishing loop.
                     return state
                         .complete_observation(request, None, Ok(Vec::new()))
-                        .or_else(|| state.frame(frame));
+                        .or_else(|| state.frame(frame))
+                        .map(|command| (command, state.generation));
                 }
                 let crop =
                     ocr::BackgroundCrop::capture(frame, request.region, request.scale, request.pad);
-                runtime().background_ocr = Some(request.token);
+                let Some(mut state) = current() else {
+                    OCR_BUSY.store(false, Ordering::Release);
+                    return None;
+                };
+                state.background_ocr = Some(request.token);
+                drop(state);
                 if let Err(error) = std::thread::Builder::new()
                     .name("acrux-feature-ocr".into())
                     .spawn(move || {
@@ -234,45 +242,48 @@ fn desktop_frame(frame: &vision::Frame<'_>) -> Option<GameInput> {
                     })
                 {
                     OCR_BUSY.store(false, Ordering::Release);
-                    let mut state = runtime();
+                    let mut state = current()?;
                     state.background_ocr = None;
-                    if state.generation != generation {
-                        return None;
-                    }
-                    return state.complete_observation(
-                        request,
-                        None,
-                        Err(format!("OCR 작업을 시작하지 못했습니다: {error}")),
-                    );
+                    return state
+                        .complete_observation(
+                            request,
+                            None,
+                            Err(format!("OCR 작업을 시작하지 못했습니다: {error}")),
+                        )
+                        .map(|command| (command, state.generation));
                 }
             }
-            return runtime().frame(frame);
+            let mut state = current()?;
+            return state
+                .frame(frame)
+                .map(|command| (command, state.generation));
         }
         let words = if request.needs_ocr(frame) {
             ocr::read_with_options(frame, request.region, request.scale, request.pad)
         } else {
             Ok(Vec::new())
         };
-        let mut state = runtime();
-        if state.generation != generation {
-            return None;
-        }
-        state.complete_observation(request, Some(frame), words)
+        let mut state = current()?;
+        state
+            .complete_observation(request, Some(frame), words)
+            .map(|command| (command, state.generation))
     } else {
-        let (region, generation) = {
-            let mut state = runtime();
+        let region = {
+            let mut state = current()?;
             let at = now();
             if at < state.returning_until {
                 return None;
             }
             let Some(region) = state.job.as_mut().and_then(|job| job.sale_ocr(at, frame)) else {
-                return state.frame(frame);
+                return state
+                    .frame(frame)
+                    .map(|command| (command, state.generation));
             };
-            (region, state.generation)
+            region
         };
         let result = ocr::read(frame, region);
-        let mut state = runtime();
-        if state.generation != generation || now() < state.returning_until {
+        let mut state = current()?;
+        if now() < state.returning_until {
             return None;
         }
         let words = result.unwrap_or_else(|error| {
@@ -280,7 +291,9 @@ fn desktop_frame(frame: &vision::Frame<'_>) -> Option<GameInput> {
             Vec::new()
         });
         let tick = state.job.as_mut()?.tick_with_words(now(), frame, &words);
-        state.navigation_tick(tick)
+        state
+            .navigation_tick(tick)
+            .map(|command| (command, state.generation))
     }
 }
 
@@ -433,6 +446,13 @@ impl Runtime {
     }
 
     fn save_biome_profile(&self, tuning: Tuning, biome: biome::Settings) -> Result<(), String> {
+        let mut macro_settings = self.macro_settings.clone();
+        if let Some(group) = macro_settings
+            .get_mut("biome")
+            .and_then(|v| v.as_object_mut())
+        {
+            group.insert("enabled".into(), biome.enabled.into());
+        }
         self.persist_profile(&Profile {
             biome,
             online: online::settings(),
@@ -442,7 +462,7 @@ impl Runtime {
             fish_anchors: self.fishing.anchors.clone(),
             tuning,
             totals: self.totals,
-            macro_settings: self.macro_settings.clone(),
+            macro_settings,
             navigation: if cfg!(any(
                 target_os = "windows",
                 target_os = "linux",
@@ -812,7 +832,12 @@ impl Runtime {
             }
             return;
         }
-        if !completed {
+        if completed {
+            if let Some(job) = &mut self.job {
+                job.input_delivered(at);
+                return;
+            }
+        } else {
             self.fishing.discard_pending_cast();
         }
         self.coordinator.ack(completed, at);
@@ -951,6 +976,11 @@ impl Runtime {
         ));
     }
 
+    #[cfg(any(target_os = "android", target_os = "macos", test))]
+    fn standalone_route(&self) -> bool {
+        !self.coordinator.active() && self.job.as_ref().is_some_and(Job::input_only)
+    }
+
     fn record_desktop_sample(&mut self, keys: &[u16], at: f64) {
         if let Some(job) = self.job.as_mut() {
             job.record_desktop(keys, at);
@@ -1033,6 +1063,7 @@ impl Runtime {
         if !config["biome"].is_object() {
             config["biome"] = serde_json::json!({});
         }
+        config["biome"]["enabled"] = biome.enabled.into();
         config["biome"]["safe_mode"] = biome.safe_mode.into();
         config["biome"]["safe_v2"] = biome.safe_v2.into();
         config["macro_on"] = self.coordinator.running.into();
@@ -1073,11 +1104,31 @@ impl Runtime {
             .map_or(Cow::Borrowed(self.fishing.message), Cow::Owned)
     }
 
+    fn can_recover(&self, generation: i32) -> bool {
+        self.coordinator.running && self.generation == generation && !self.cancel_recovery
+    }
+
+    fn stop_on_biome_exit(&mut self) {
+        const MESSAGE: &str = "바이옴 감시 중 서버 이탈 · 전체 매크로와 자동 복귀 정지";
+        self.stop(MESSAGE);
+        self.push_log(MESSAGE.into());
+        if let Some(biome) = self
+            .macro_settings
+            .get_mut("biome")
+            .and_then(|v| v.as_object_mut())
+        {
+            biome.insert("enabled".into(), false.into());
+        }
+        if let Err(error) = self.save(self.fishing.tuning) {
+            self.push_log(format!("바이옴 정지 상태 저장 실패 · {error}"));
+        }
+    }
+
     fn stop(&mut self, message: &'static str) {
+        self.cancel_recovery = true;
+        self.crash_until = None;
         self.generation = self.generation.wrapping_add(1);
         self.job = None;
-        self.coordinator.stop_all(now());
-        self.macro_updates();
         self.returning_until = 0.;
         #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
         {
@@ -1085,10 +1136,15 @@ impl Runtime {
         }
         #[cfg(target_os = "android")]
         {
+            self.mobile_fishing = false;
             self.resume_after_return = false;
             self.resume_after_check = false;
             self.resume_route_retry = 0.;
         }
+        // Cancelling a server check releases fishing. Clear every deferred
+        // resume first so the release cannot enqueue another walk.
+        self.coordinator.stop_all(now());
+        self.macro_updates();
         self.background_ocr = None;
         self.fishing.release(now());
         self.fishing.stop(message);
@@ -1191,7 +1247,7 @@ impl Runtime {
         if action == Action::Start {
             let config = self.macro_config();
             // F3 can start the macro without invoking the desktop settings command.
-            let navigation = Navigation::from_saved(&config)?;
+            let navigation = Navigation::for_run(&config)?;
             let fishing = config["mfish"]["enabled"].as_bool().unwrap_or(false);
             if fishing {
                 navigation.job(Task::Fish, now(), true)?;
@@ -1279,6 +1335,7 @@ impl Runtime {
                 .and_then(|places| places.get_mut(index))
                 .ok_or("길을 저장할 장소가 없습니다.")?;
             place["route"] = route;
+            let navigation = Navigation::routes(&config)?;
             let previous = std::mem::replace(&mut self.macro_settings, config);
             if let Err(error) = self.save(self.fishing.tuning) {
                 self.macro_settings = previous;
@@ -1286,6 +1343,7 @@ impl Runtime {
                 return Err("길 기록을 저장하지 못했습니다.");
             }
             self.settings_error = None;
+            self.navigation = navigation;
             self.routes_version += 1;
             self.stop("스폰 타일 경로를 저장했습니다.");
             Ok(())
@@ -1504,10 +1562,10 @@ fn check_private_server(progress: impl Fn(&str)) -> serde_json::Value {
 }
 
 fn return_private_server() -> serde_json::Value {
-    begin_return(false)
+    begin_return(false, None)
 }
 
-fn begin_return(test: bool) -> serde_json::Value {
+fn begin_return(test: bool, recovery: Option<i32>) -> serde_json::Value {
     use serde_json::json;
     let error = |why| json!({"ok": false, "why": why});
     let Ok(_screen) = PRIVATE_SCREEN.try_lock() else {
@@ -1529,6 +1587,9 @@ fn begin_return(test: bool) -> serde_json::Value {
     {
         let (link, generation) = {
             let mut state = runtime();
+            if recovery.is_some_and(|generation| !state.can_recover(generation)) {
+                return error("cancelled");
+            }
             // An explicit test must never fall back to a different server.
             let link = if test {
                 state.macro_settings["ret"]["ps_link"]
@@ -1544,7 +1605,9 @@ fn begin_return(test: bool) -> serde_json::Value {
                 return error("returning");
             }
             if state.job.is_some()
-                || state.coordinator.active()
+                || state.coordinator.has_job()
+                || state.coordinator.observation().is_some()
+                || (recovery.is_none() && state.coordinator.running)
                 || state.fishing.phase == Phase::Calibrating
                 || state.fishing.testing()
             {
@@ -1565,7 +1628,7 @@ fn begin_return(test: bool) -> serde_json::Value {
         #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
         let launched = desktop::rejoin(&link, generation);
         #[cfg(target_os = "android")]
-        let launched = android::rejoin(&link);
+        let launched = android::rejoin(&link, generation);
         if let Err(reason) = launched {
             let mut state = runtime();
             if state.generation == generation {
@@ -1574,8 +1637,11 @@ fn begin_return(test: bool) -> serde_json::Value {
                 {
                     state.resume_after_return = false;
                 }
-                state.push_log(reason);
+                state.push_log(reason.clone());
             }
+            #[cfg(target_os = "windows")]
+            return json!({"ok":false,"why":"launch","message":reason});
+            #[cfg(not(target_os = "windows"))]
             return error("error");
         }
         #[cfg(target_os = "android")]
@@ -1598,6 +1664,7 @@ fn begin_return(test: bool) -> serde_json::Value {
                 let play = server_check::Play::new(&config, false);
                 manual = play.manual();
                 state.return_play = Some(play);
+                state.push_log("서버 복귀 · 게임 입장 확인 대기".into());
                 state.record();
             }
             std::thread::spawn(move || server_check::watch_join(generation, original_log));
@@ -1610,7 +1677,7 @@ fn begin_return(test: bool) -> serde_json::Value {
 async fn desktop_return_private() -> Result<serde_json::Value, String> {
     #[cfg(target_os = "macos")]
     macos::check_input()?;
-    tauri::async_runtime::spawn_blocking(|| begin_return(true))
+    tauri::async_runtime::spawn_blocking(|| begin_return(true, None))
         .await
         .map_err(|error| error.to_string())
 }
@@ -1770,7 +1837,7 @@ fn save_macro_settings(
             || config["mfish"] != current["mfish"]
             || config["base"] != current["base"])
     {
-        let nav = Navigation::from_saved(&config)?;
+        let nav = Navigation::for_run(&config)?;
         if config["mfish"]["enabled"] == true {
             nav.job(Task::Fish, now(), true)?;
         }
@@ -1796,7 +1863,9 @@ fn save_macro_settings(
     let tuning = tuning.validate()?;
     let source = &config["biome"];
     let biome = serde_json::from_value::<biome::Settings>(serde_json::json!({
-        "enabled":source["enabled"].as_bool().unwrap_or(false),
+        // Only the explicit start/stop command may change this flag. A
+        // debounced edit may have been queued before a disconnect.
+        "enabled":current["biome"]["enabled"],
         "webhooks":source.get("webhooks").cloned().unwrap_or(serde_json::json!([])),
         "psLink":source["ps_link"].as_str().unwrap_or(""),
         "player":source["player"].as_str().unwrap_or(""),
@@ -1811,6 +1880,7 @@ fn save_macro_settings(
     if !config["biome"].is_object() {
         config["biome"] = serde_json::json!({});
     }
+    config["biome"]["enabled"] = biome.enabled.into();
     config["biome"]["safe_mode"] = biome.safe_mode.into();
     config["biome"]["safe_v2"] = biome.safe_v2.into();
     let online = online::Settings {
@@ -1877,46 +1947,62 @@ fn save_macro_settings(
     Ok(state.macro_config())
 }
 
+// Focus must succeed before publishing a job to the worker. A stop during
+// activation invalidates this request and cannot cancel a later job.
+fn desktop_job(
+    needs_capture: bool,
+    start: impl FnOnce(&mut Runtime) -> Result<(), &'static str>,
+) -> Result<(), String> {
+    let generation = {
+        let state = runtime();
+        if state.phase().active() {
+            return Err("실행 중인 작업을 먼저 중지하세요.".into());
+        }
+        state.generation
+    };
+    #[cfg(target_os = "macos")]
+    if needs_capture {
+        macos::focus_game()?;
+    } else {
+        macos::focus_route()?;
+    }
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    desktop::focus_game()?;
+    let mut state = runtime();
+    if state.generation != generation || state.phase().active() {
+        return Err("이전 실행 요청이 취소됐습니다.".into());
+    }
+    if !state.input {
+        return Err("게임 입력을 먼저 준비하세요.".into());
+    }
+    let config = state.macro_config();
+    state.navigation = if needs_capture {
+        Navigation::from_saved(&config)?
+    } else {
+        Navigation::routes(&config)?
+    };
+    start(&mut state)?;
+    state.generation = state.generation.wrapping_add(1);
+    state.record();
+    Ok(())
+}
+
 #[tauri::command]
 fn desktop_record(place: usize) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    macos::check_route_input()?;
-    let mut state = runtime();
-    if !state.input {
-        return Err("게임 입력을 먼저 준비하세요.".into());
-    }
-    if state.phase().active() {
-        return Err("실행 중인 작업을 먼저 중지하세요.".into());
-    }
-    state.job = Some(state.navigation.desktop_record(place, now())?);
-    drop(state);
-    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
-    if let Err(error) = desktop::focus_game() {
-        runtime().stop("게임 창에 연결하지 못했습니다.");
-        return Err(error);
-    }
-    Ok(())
+    desktop_job(false, |state| {
+        state.job = Some(state.navigation.desktop_record(place, now())?);
+        Ok(())
+    })
 }
+
 #[tauri::command]
 fn desktop_move_place(place: usize) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    macos::check_route_input()?;
-    let mut state = runtime();
-    if !state.input {
-        return Err("게임 입력을 먼저 준비하세요.".into());
-    }
-    if state.phase().active() {
-        return Err("실행 중인 작업을 먼저 중지하세요.".into());
-    }
-    state.job = Some(state.navigation.desktop_move_place(place, now())?);
-    drop(state);
-    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
-    if let Err(error) = desktop::focus_game() {
-        runtime().stop("게임 창에 연결하지 못했습니다.");
-        return Err(error);
-    }
-    Ok(())
+    desktop_job(false, |state| {
+        state.job = Some(state.navigation.desktop_move_place(place, now())?);
+        Ok(())
+    })
 }
+
 #[tauri::command]
 fn desktop_route_clear(place: usize) -> Result<(), String> {
     let mut state = runtime();
@@ -1929,11 +2015,13 @@ fn desktop_route_clear(place: usize) -> Result<(), String> {
         .and_then(|places| places.get_mut(place))
         .ok_or("지울 장소를 찾을 수 없습니다.")?;
     selected["route"] = serde_json::Value::Null;
+    let navigation = Navigation::routes(&config)?;
     let old = std::mem::replace(&mut state.macro_settings, config);
     if let Err(error) = state.save(state.fishing.tuning) {
         state.macro_settings = old;
         return Err(error);
     }
+    state.navigation = navigation;
     state.routes_version += 1;
     Ok(())
 }
@@ -2064,7 +2152,12 @@ fn desktop_navigation() -> Result<(), String> {
     {
         return Err("실행 중인 작업을 먼저 중지하세요.".into());
     }
-    state.navigation = Navigation::from_saved(&state.macro_config())?;
+    let config = state.macro_config();
+    state.navigation = if state.coordinator.running {
+        Navigation::for_run(&config)?
+    } else {
+        Navigation::routes(&config)?
+    };
     Ok(())
 }
 
@@ -2077,19 +2170,7 @@ fn desktop_task(task: Task) -> Result<(), String> {
     )) {
         return Err("Windows에서만 게임 입력을 사용할 수 있습니다.".into());
     }
-    #[cfg(target_os = "macos")]
-    if task.needs_capture() {
-        macos::check_input()?;
-    } else {
-        macos::check_route_input()?;
-    }
-    runtime().task(task).map_err(str::to_owned)?;
-    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
-    if let Err(error) = desktop::focus_game() {
-        runtime().stop("게임 창에 연결하지 못했습니다.");
-        return Err(error);
-    }
-    Ok(())
+    desktop_job(task.needs_capture(), |state| state.task(task))
 }
 
 #[tauri::command]
@@ -2249,14 +2330,79 @@ fn biome_status() -> biome::Status {
     biome::status()
 }
 
-#[tauri::command]
-fn save_biome(edit: biome::Edit) -> Result<biome::Status, String> {
-    let state = runtime();
-    let settings = edit.apply(biome::settings());
+fn launch_biome_server(link: &str) -> Result<(), String> {
+    // This is a join, not recovery. Never force-close an existing game.
+    #[cfg(target_os = "windows")]
+    return server_check::open_private_link(link, windows::open_url).map(|_| ());
+    #[cfg(target_os = "linux")]
+    return linux::join_game(link);
+    #[cfg(target_os = "macos")]
+    return macos::open(link);
+    #[cfg(target_os = "android")]
+    return android::join_game(link);
+    #[allow(unreachable_code)]
+    Err("이 환경에서는 비공개 서버를 열 수 없습니다.".into())
+}
+
+fn apply_biome(edit: biome::Edit) -> Result<biome::Status, String> {
+    // An overlay and a settings window can both issue a start. Serialize
+    // them, but never call back into the platform with the runtime locked.
+    static EDIT: Mutex<()> = Mutex::new(());
+    let _editing = EDIT.lock().unwrap_or_else(|p| p.into_inner());
+    let mut state = runtime();
+    let previous = biome::settings();
+    let mut settings = edit.apply(previous.clone());
     settings.validate()?;
-    state.save_biome_profile(state.fishing.tuning, settings.clone())?;
-    biome::configure(settings);
+    #[cfg(target_os = "android")]
+    let changed = settings.enabled != previous.enabled;
+    if let Some(link) = settings.start_link(previous.enabled)? {
+        let _screen = PRIVATE_SCREEN
+            .try_lock()
+            .map_err(|_| "비공개 서버 작업이 진행 중입니다.")?;
+        if state.returning_until > now() {
+            return Err("비공개 서버로 복귀 중입니다.".into());
+        }
+        drop(state);
+        #[cfg(desktop)]
+        let cursor = server_check::join_cursor();
+        launch_biome_server(&link)?;
+        state = runtime();
+        // Retain unrelated fields saved while the OS opened Roblox.
+        settings = biome::settings();
+        settings.enabled = true;
+        state.save_biome_profile(state.fishing.tuning, settings.clone())?;
+        #[cfg(desktop)]
+        biome::start_after(settings, cursor);
+        #[cfg(target_os = "android")]
+        biome::configure(settings);
+    } else {
+        state.save_biome_profile(state.fishing.tuning, settings.clone())?;
+        biome::configure(settings);
+    }
+    // Opening Roblox can suspend the WebView before it gets the reply.
+    // Start/stop the service here for both the app and the overlay.
+    #[cfg(target_os = "android")]
+    if changed {
+        drop(state);
+        if let Err(error) = android::refresh_biome() {
+            let state = runtime();
+            let mut current = biome::settings();
+            if current.enabled {
+                current.enabled = false;
+                biome::configure(current);
+                state.save(state.fishing.tuning)?;
+            }
+            return Err(error);
+        }
+    }
     Ok(biome::status())
+}
+
+#[tauri::command]
+async fn save_biome(edit: biome::Edit) -> Result<biome::Status, String> {
+    tauri::async_runtime::spawn_blocking(move || apply_biome(edit))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -2431,6 +2577,131 @@ pub fn run() {
     app.run(background::event);
     #[cfg(mobile)]
     app.run(|_, _| {});
+}
+
+#[cfg(all(test, desktop))]
+#[test]
+fn f3_does_not_schedule_a_second_reset_before_the_first_memory_trip() {
+    let mut state = Runtime {
+        capture: true,
+        input: true,
+        ..Default::default()
+    };
+    let mut config = state.macro_config();
+    config["mmatch"]["enabled"] = true.into();
+    let place = config["move"]["places"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|place| place["feat"] == "mmatch")
+        .unwrap();
+    place["route"] = trail::fixture();
+    state.macro_settings = config;
+    state.control(Action::Start).unwrap();
+    assert!(state.coordinator.running && !state.coordinator.screen_job());
+    assert!(state.headless_navigation((1024, 768)).is_none());
+    assert!(state.coordinator.traveling());
+    let job = state.job.as_mut().unwrap();
+    let mut sent = Vec::new();
+    for t in 0..20 {
+        let at = now() + t as f64;
+        match job.tick_without_frame(at, (1024, 768)) {
+            Tick::Wait => (),
+            Tick::Input(navigation::Motion::Keys(keys, _)) => {
+                sent.extend_from_slice(keys);
+                job.input_delivered(at);
+            }
+            Tick::Input(navigation::Motion::Walk(..)) => break,
+            _ => panic!("The first trip must reach a walk from spawn"),
+        }
+    }
+    assert!(job.walk_pending());
+    assert_eq!(sent, [0x1b, 0x52, 0x0d]);
+}
+
+#[cfg(all(test, desktop))]
+#[test]
+fn startup_can_wait_for_focus_but_does_not_replay_a_sent_reset() {
+    let mut coordinator = coordinator::Coordinator::default();
+    coordinator.startup_reset(&serde_json::json!({}), 0.);
+    coordinator.missing_startup_target(0.);
+    assert!(!coordinator.startup_due(1.));
+    assert!(coordinator.startup_due(2.));
+    assert!(matches!(
+        coordinator.tick(2.),
+        Some(macro_step::Step::Input(navigation::Motion::Keys(
+            &[0x1b],
+            _
+        )))
+    ));
+    coordinator.ack(true, 2.);
+    coordinator.missing_startup_target(3.);
+    assert!(!coordinator.screen_job());
+    assert!(coordinator.tick(30.).is_none());
+}
+
+#[cfg(all(test, desktop))]
+#[test]
+fn biome_exit_invalidates_active_motion_and_the_recovery_deadline() {
+    let mut state = Runtime {
+        capture: true,
+        input: true,
+        ..Default::default()
+    };
+    state.macro_settings = state.macro_config();
+    state.macro_settings["biome"]["enabled"] = true.into();
+    state.macro_settings["move"]["places"][0]["route"] = trail::fixture();
+    state.macro_settings["mfish"]["enabled"] = true.into();
+    state
+        .fishing
+        .configure_positions(
+            &serde_json::json!({"fish_btn":[0.42,0.3], "bar_region":[0.2,0.5,0.8,0.6]}),
+            (1024, 768),
+        )
+        .unwrap();
+    state.control(Action::Start).unwrap();
+    state.headless_navigation((1024, 768));
+    assert!(state.job.is_some());
+    let generation = state.generation;
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("profile.json");
+    state.settings = Some(path.clone());
+    state.crash_until = Some(now() + 1.);
+    state.returning_until = now() + 30.;
+    state.return_play = Some(server_check::Play::new(&state.macro_settings, false));
+    assert!(state.can_recover(generation));
+    state.stop_on_biome_exit();
+    let saved: Profile = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert!(!saved.biome.enabled && saved.macro_settings["biome"]["enabled"] == false);
+    assert!(state.return_play.is_none());
+    assert!(state.job.is_none() && !state.coordinator.active() && !state.fishing.phase.active());
+    assert!(state.crash_until.is_none() && state.returning_until == 0.);
+    assert!(!state.can_recover(generation) && state.generation != generation);
+    assert_eq!(state.macro_settings["biome"]["enabled"], false);
+    assert!(state.headless_navigation((1024, 768)).is_none());
+}
+
+#[cfg(all(test, desktop))]
+#[test]
+fn disabled_sale_does_not_block_non_fishing_start_or_path_recording() {
+    let mut state = Runtime {
+        capture: true,
+        input: true,
+        ..Runtime::default()
+    };
+    let mut config = state.macro_config();
+    config["mfish"]["enabled"] = false.into();
+    config["mfish"]["sell_delay"] = 9.into();
+    config["mfish"]["sell_all_pos"] = serde_json::json!([0.2]);
+    config["mitem"]["enabled"] = true.into();
+    state.macro_settings = config;
+    assert!(Navigation::from_saved(&state.macro_settings).is_err());
+    state.control(Action::Start).unwrap();
+    assert!(state.coordinator.running && !state.navigation.options.use_sell);
+    state.control(Action::Stop).unwrap();
+    assert!(state.navigation.desktop_record(0, now()).is_ok());
+    // Never replace invalid sale positions with a default click.
+    assert!(state.navigation.job(Task::Sell, now(), false).is_err());
 }
 
 #[cfg(all(test, desktop))]

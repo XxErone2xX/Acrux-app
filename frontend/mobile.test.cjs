@@ -55,3 +55,21 @@ test('mobile spawn guidance and pad labels have English and Japanese text', () =
   }
   assert.doesNotMatch(source, /탑뷰|목적지 타일|경유 지점|spawn-tiles-v1/);
 });
+
+test('biome start and stop stay mutually exclusive while the overlay changes state', () => {
+  const source = fs.readFileSync(path.join(__dirname, 'main.ts'), 'utf8');
+  const controls = source.slice(source.indexOf('function syncBiomeControls()'), source.indexOf('async function perform('));
+  const start = {}, stop = {};
+  const context = {
+    busy: false, biome: { settings: { enabled: false } },
+    document: { querySelector: selector => selector === '#biome-start' ? start : stop },
+  };
+  vm.runInNewContext(ts.transpile(controls), context);
+  for (const enabled of [false, true]) for (const busy of [false, true]) {
+    context.biome.settings.enabled = enabled;
+    context.busy = busy;
+    context.syncBiomeControls();
+    assert.equal(start.disabled, busy || enabled);
+    assert.equal(stop.disabled, busy || !enabled);
+  }
+});

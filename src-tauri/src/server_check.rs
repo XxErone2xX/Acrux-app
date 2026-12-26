@@ -237,23 +237,43 @@ impl ScreenJob {
             self.stage = next;
             self.due = at + wait;
         } else if self.menu.is_none() {
-            self.failures += 1;
-            if self.failures < 5 {
-                self.stage = Stage::Reset(0);
-                self.due = at + (self.failures * 2) as f64;
-                if self.failures == 1 {
-                    self.logs
-                        .push("시작 재설정에 실패했습니다. 잠시 후 다시 시도합니다.".into());
-                }
-            } else {
-                self.logs
-                    .push("시작 재설정이 5회 실패해 재설정 없이 실행합니다.".into());
-                self.stage = Stage::Done;
-                self.due = at;
-            }
+            // Even the first key may have been pressed successfully before
+            // key-up failed. Never repeat any part of a dispatched reset.
+            self.interrupt_reset(at);
         } else {
             self.own = None;
             self.reason = "error";
+            self.stage = Stage::Done;
+            self.due = at;
+        }
+    }
+
+    fn interrupt_reset(&mut self, at: f64) {
+        self.logs
+            .push("시작 재설정 중 입력이 끊겨 키를 다시 보내지 않습니다.".into());
+        self.stage = Stage::Done;
+        self.due = at;
+    }
+
+    // Only a missing target before the first dispatch is safe to retry.
+    pub(crate) fn missing_target(&mut self, at: f64) {
+        if !self.reset_due(at) || self.menu.is_some() || self.next.is_some() {
+            return;
+        }
+        if !matches!(self.stage, Stage::Reset(0)) {
+            self.interrupt_reset(at);
+            return;
+        }
+        self.failures += 1;
+        if self.failures < 5 {
+            self.due = at + (self.failures * 2) as f64;
+            if self.failures == 1 {
+                self.logs
+                    .push("시작 재설정에 실패했습니다. 잠시 후 다시 시도합니다.".into());
+            }
+        } else {
+            self.logs
+                .push("시작 재설정이 5회 실패해 재설정 없이 실행합니다.".into());
             self.stage = Stage::Done;
             self.due = at;
         }
@@ -434,12 +454,50 @@ mod tests {
     }
 
     #[test]
-    fn gives_up_after_five_startup_failures() {
+    fn rejoin_accepts_a_single_copied_server_link_without_retaining_extras() {
+        let link = "roblox://navigation/share_links?code=abc_123&type=Server";
+        for pasted in [
+            "<https://www.roblox.com/share?code=abc_123&type=Server>",
+            "https://www.roblox.com/ko/share/?code=abc_123&amp;type=Server",
+            "https://roblox.com/share-links?type=server&code=abc_123&tracking=x",
+            "https%3A%2F%2Fwww.roblox.com%2Fshare%3Fcode%3Dabc_123%26type%3DServer",
+        ] {
+            assert_eq!(roblox_deep_link(pasted).as_deref(), Some(link));
+        }
+        for invalid in [
+            "https://example.com/?url=https://roblox.com/share?code=a&type=Server",
+            "https://roblox.com/share?code=a&code=b&type=Server",
+            "https://roblox.com/share?code=a&amp;type=PrivateChat",
+            "roblox://other/share_links?code=a&type=Server",
+            "https://roblox.com/profile?placeId=123&linkCode=a",
+            "https://roblox.com/share?code=a%26type=Server",
+            "https://roblox.com/share?type=Server&code=a\nhttps://roblox.com/share?code=b",
+        ] {
+            assert!(roblox_deep_link(invalid).is_none());
+        }
+    }
+
+    #[test]
+    fn partial_reset_does_not_resend_menu_or_confirm() {
+        for failed in [0, 1, 2] {
+            let mut job = ScreenJob::new(&json!({}), false, 0.);
+            for (i, key) in [0x1b, 0x52, 0x0d].into_iter().enumerate().take(failed + 1) {
+                let at = i as f64;
+                assert!(
+                    matches!(job.tick(at,None,&[]), Step::Input(Motion::Keys(keys, _)) if keys == [key])
+                );
+                job.ack(i != failed, at);
+            }
+            assert!(matches!(job.tick(60., None, &[]), Step::Done));
+        }
+    }
+
+    #[test]
+    fn gives_up_after_five_missing_targets_without_sending_a_key() {
         let mut job = ScreenJob::new(&json!({}), false, 0.);
         let mut at = 0.;
         for attempt in 1..=5 {
-            assert!(matches!(job.tick(at, None, &[]), Step::Input(_)));
-            job.ack(false, at);
+            job.missing_target(at);
             if attempt < 5 {
                 assert!(matches!(job.tick(at, None, &[]), Step::Wait(_)));
                 at += f64::from(attempt * 2);
@@ -449,76 +507,195 @@ mod tests {
     }
 }
 
+/// Accept only a single Roblox private-server destination. Both forms used
+/// to launch it are rebuilt from validated fields, never from the clipboard.
+enum PrivateServer {
+    Place(String, String),
+    Share(String),
+}
+
+impl PrivateServer {
+    fn parse(value: &str) -> Option<Self> {
+        let value = value.trim();
+        let value = value
+            .strip_prefix('<')
+            .and_then(|s| s.strip_suffix('>'))
+            .unwrap_or(value);
+        if value.is_empty() || value.len() > 2048 {
+            return None;
+        }
+        // Some copy-link controls escape the entire URL. Never decode a query
+        // twice: a %26 inside a normal code must not become another parameter.
+        let decoded;
+        let value = if value
+            .get(..14)
+            .is_some_and(|s| s.eq_ignore_ascii_case("https%3a%2f%2f"))
+            && !value.contains(['?', '&', '#'])
+        {
+            decoded = reqwest::Url::parse(&format!("https://roblox.com/?url={value}"))
+                .ok()?
+                .query_pairs()
+                .next()?
+                .1
+                .into_owned();
+            decoded.as_str()
+        } else {
+            value
+        };
+        if value
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '<' | '>' | '\\'))
+        {
+            return None;
+        }
+        let value = value.replace("&amp;", "&");
+        let url = reqwest::Url::parse(&value).ok()?;
+        if !url.username().is_empty() || url.password().is_some() || url.port().is_some() {
+            return None;
+        }
+        let mut path = url.path().trim_matches('/');
+        let query = match url.scheme() {
+            "https" if matches!(url.host_str(), Some("roblox.com" | "www.roblox.com")) => {
+                if let Some((locale, rest)) = path.split_once('/') {
+                    let letters =
+                        |s: &str| s.len() == 2 && s.bytes().all(|c| c.is_ascii_alphabetic());
+                    if letters(locale)
+                        || locale
+                            .split_once('-')
+                            .is_some_and(|(a, b)| letters(a) && letters(b))
+                    {
+                        path = rest.trim_end_matches('/');
+                    }
+                }
+                url.query()?
+            }
+            "roblox" if url.host_str() == Some("navigation") && path == "share_links" => {
+                url.query()?
+            }
+            "roblox"
+                if value.starts_with("roblox://placeId=")
+                    && url.query().is_none()
+                    && path.is_empty() =>
+            {
+                value.strip_prefix("roblox://")?
+            }
+            _ => return None,
+        };
+        let pairs: Vec<_> = reqwest::Url::parse(&format!("https://roblox.com/?{query}"))
+            .ok()?
+            .query_pairs()
+            .into_owned()
+            .collect();
+        let field = |keys: &[&str]| -> Option<Option<&str>> {
+            let mut found = pairs
+                .iter()
+                .filter(|(key, _)| keys.iter().any(|k| key.eq_ignore_ascii_case(k)));
+            let first = found.next().map(|(_, value)| value.as_str());
+            found.next().is_none().then_some(first)
+        };
+        let code_ok = |value: &&str| {
+            (1..=128).contains(&value.len())
+                && value
+                    .bytes()
+                    .all(|ch| ch.is_ascii_alphanumeric() || ch == b'-' || ch == b'_')
+        };
+        let place = field(&["placeId"])?;
+        let private = field(&["privateServerLinkCode", "privateServerLink", "linkCode"])?;
+        let code = field(&["code"])?;
+        let kind = field(&["type"])?;
+        if matches!(path, "share" | "share_links" | "share-links") {
+            if place.is_some()
+                || private.is_some()
+                || kind.is_some_and(|k| !k.eq_ignore_ascii_case("server"))
+            {
+                return None;
+            }
+            return Some(Self::Share(code.filter(code_ok)?.into()));
+        }
+        let place = if path.is_empty() {
+            place?
+        } else {
+            let id = path.strip_prefix("games/")?.split('/').next()?;
+            if place.is_some_and(|p| p != id) {
+                return None;
+            }
+            id
+        };
+        if code.is_some()
+            || !(1..=20).contains(&place.len())
+            || !place.bytes().all(|c| c.is_ascii_digit())
+        {
+            return None;
+        }
+        Some(Self::Place(place.into(), private.filter(code_ok)?.into()))
+    }
+
+    fn deep_link(&self) -> String {
+        match self {
+            Self::Place(place, code) => format!("roblox://placeId={place}&linkCode={code}"),
+            Self::Share(code) => format!("roblox://navigation/share_links?code={code}&type=Server"),
+        }
+    }
+
+    #[cfg(any(target_os = "windows", test))]
+    fn web_link(&self) -> String {
+        match self {
+            Self::Place(place, code) => {
+                format!("https://www.roblox.com/games/{place}?privateServerLinkCode={code}")
+            }
+            Self::Share(code) => format!("https://www.roblox.com/share?code={code}&type=Server"),
+        }
+    }
+}
+
 pub(crate) fn roblox_deep_link(value: &str) -> Option<String> {
-    let url = reqwest::Url::parse(value.trim()).ok()?;
-    if !(matches!(url.scheme(), "https" | "roblox")
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.port().is_none())
-    {
-        return None;
+    Some(PrivateServer::parse(value)?.deep_link())
+}
+
+#[cfg(any(target_os = "windows", test))]
+pub(crate) fn open_private_link(
+    value: &str,
+    mut open: impl FnMut(&str) -> Result<(), String>,
+) -> Result<bool, String> {
+    let server = PrivateServer::parse(value).ok_or("비공개 서버 링크 형식을 확인하세요.")?;
+    if open(&server.deep_link()).is_ok() {
+        Ok(false)
+    } else {
+        open(&server.web_link())
+            .map_err(|_| "Roblox와 브라우저에서 비공개 서버 링크를 열지 못했습니다.")?;
+        Ok(true)
     }
-    if url.scheme() == "https" && !matches!(url.host_str(), Some("roblox.com" | "www.roblox.com")) {
-        return None;
+}
+
+#[test]
+fn launcher_uses_the_same_private_server_in_a_browser_only_if_the_handler_failed() {
+    for input in [
+        "roblox://placeId=123&linkCode=abc",
+        "roblox://navigation/share_links?code=abc_123&type=Server",
+    ] {
+        let mut attempts = Vec::new();
+        let browser = open_private_link(input, |uri| {
+            attempts.push(uri.to_string());
+            if uri.starts_with("https://www.roblox.com/") {
+                Ok(())
+            } else {
+                Err("unregistered".into())
+            }
+        });
+        assert_eq!(browser, Ok(true));
+        assert_eq!(attempts[0], input);
+        assert_eq!(roblox_deep_link(&attempts[1]).as_deref(), Some(input));
+        attempts.clear();
+        assert_eq!(
+            open_private_link(input, |uri| {
+                attempts.push(uri.to_string());
+                Ok(())
+            }),
+            Ok(false)
+        );
+        assert_eq!(attempts.len(), 1);
     }
-    let code_ok = |value: &str| {
-        (1..=128).contains(&value.len())
-            && value
-                .bytes()
-                .all(|ch| ch.is_ascii_alphanumeric() || ch == b'-' || ch == b'_')
-    };
-    // Roblox's placeId deep link puts the fields after :// without a query delimiter.
-    let query = url.query().or_else(|| {
-        value
-            .trim()
-            .strip_prefix("roblox://placeId=")
-            .and_then(|_| value.trim().strip_prefix("roblox://"))
-    })?;
-    let pairs: Vec<_> = reqwest::Url::parse(&format!("https://www.roblox.com/?{query}"))
-        .ok()?
-        .query_pairs()
-        .into_owned()
-        .collect();
-    let field = |key: &str| {
-        pairs
-            .iter()
-            .find(|(name, _)| name.eq_ignore_ascii_case(key))
-            .map(|(_, value)| value.as_str())
-    };
-    // Localized browser links may prefix the route with /ko or /en-us.
-    let path = url.path();
-    let path = path
-        .trim_start_matches('/')
-        .split_once('/')
-        .and_then(|(locale, rest)| {
-            let letters = |s: &str| s.len() == 2 && s.bytes().all(|c| c.is_ascii_alphabetic());
-            (letters(locale)
-                || locale
-                    .split_once('-')
-                    .is_some_and(|(a, b)| letters(a) && letters(b)))
-            .then_some(rest)
-        })
-        .unwrap_or_else(|| path.trim_start_matches('/'));
-    let place = field("placeId").or_else(|| {
-        path.strip_prefix("games/")
-            .and_then(|tail| tail.split('/').next())
-    });
-    if let (Some(place), Some(code)) = (
-        place.filter(|place| {
-            (1..=20).contains(&place.len()) && place.bytes().all(|ch| ch.is_ascii_digit())
-        }),
-        field("privateServerLinkCode")
-            .or_else(|| field("privateServerLink"))
-            .or_else(|| field("linkCode"))
-            .filter(|code| code_ok(code)),
-    ) {
-        return Some(format!("roblox://placeId={place}&linkCode={code}"));
-    }
-    matches!(path, "share" | "share/" | "share_links")
-        .then(|| field("code").filter(|code| code_ok(code)))
-        .flatten()
-        .filter(|_| field("type").is_none_or(|kind| kind.eq_ignore_ascii_case("server")))
-        .map(|code| format!("roblox://navigation/share_links?code={code}&type=Server"))
+    assert!(open_private_link("https://example.net", |_| panic!()).is_err());
 }
 
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]

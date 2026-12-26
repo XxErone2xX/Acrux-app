@@ -51,10 +51,11 @@ internal class RecordedHand(
         emit(x, y, jumping, (last - origin) / 1000)
     }
 
-    private fun released() {
-        val now = hand.nanos()
-        val at = touch().takeIf { it in last..now } ?: now
-        edge(0, 0, false, at)
+    private fun liftTime(start: Long, until: Long): Long =
+        touch().takeIf { it != 0L && it in start..until } ?: until
+
+    private fun released(until: Long = hand.nanos()) {
+        edge(0, 0, false, liftTime(last, until))
     }
 
     private fun cancelled(start: Long): Boolean {
@@ -70,7 +71,7 @@ internal class RecordedHand(
         if (!hand.fresh(dir, frac, jump, ms, keep)) return cancelled(start)
         refused = 0
         edge(dir?.get(0)?.sign?.toInt() ?: 0, dir?.get(1)?.sign?.toInt() ?: 0, jump, start)
-        if (!keep) released()
+        if (!keep) released(minOf(hand.nanos(), start + ms * 1_000_000L))
         return true
     }
 
@@ -78,11 +79,14 @@ internal class RecordedHand(
         val start = hand.nanos()
         if (!hand.cont(dir, ms, liftStick, liftJump)) return cancelled(start)
         refused = 0
-        if (dir != null && !liftStick) edge(dir[0].sign.toInt(), dir[1].sign.toInt(), jumping, start)
+        if (dir != null) edge(dir[0].sign.toInt(), dir[1].sign.toInt(), jumping, start)
         if (liftStick || liftJump) {
             val now = hand.nanos()
+            // A completed lift occurs at the end of the requested stroke.
+            // The callback can arrive later, especially on busy tablets.
+            val liftedAt = minOf(now, start + ms * 1_000_000L)
             edge(if (liftStick) 0 else x, if (liftStick) 0 else y, jumping && !liftJump,
-                touch().takeIf { it in start..now } ?: now)
+                liftTime(start, liftedAt))
         }
         return true
     }
@@ -113,9 +117,11 @@ internal object TileWalk {
                 val y = packet[i + 1]
                 val moving = x != 0 || y != 0
                 val wantJump = packet[i + 2] == 1
+                val nextStick = i + 4 < end && (packet[i + 4] != 0 || packet[i + 5] != 0)
+                val nextJump = i + 4 < end && packet[i + 6] == 1
                 val due = if (i == HEADER) origin else origin + packet[i - 1].toLong() * 1000L
                 val deadline = origin + packet[i + 3].toLong() * 1000L
-                if (!active() || !hand.ready(moving) || x !in -1..1 || y !in -1..1) return false
+                if (!active() || !hand.ready(moving) || x !in -1..1 || y !in -1..1 || packet[i+2] !in 0..1) return false
                 if (deadline <= due || hand.nanos() - due > MAX_LAG) return false
                 report((i - HEADER) / 4)
                 if (hand.nanos() - due > MAX_LAG) return false
@@ -153,22 +159,33 @@ internal object TileWalk {
                     val remaining = deadline - hand.nanos()
                     if (first && (remaining <= 0 || hand.nanos() - due > MAX_LAG)) return false
                     if (remaining <= 0) break
-                    val duration = ((remaining + MS / 2) / MS).coerceIn(1L, slice)
-                    val final = i + 4 == end && remaining <= duration * MS + MS / 2
+                    val leftMs = ((remaining + MS / 2) / MS).coerceAtLeast(1L)
+                    // Preserve the recorded 90 ms start and 60 ms turn. Split
+                    // holds evenly, leaving room for the previous callback so
+                    // it cannot swallow a very short final stroke.
+                    val duration = when {
+                        leftMs <= slice -> leftMs
+                        fresh || turn -> minOf(slice, leftMs - 2 * Pilot.MIN_MS)
+                        else -> minOf(slice, leftMs / 2)
+                    }
+                    // End outgoing fingers on this stroke. A fresh gesture
+                    // can only keep or release its fingers together.
+                    val boundary = remaining <= duration * MS + MS / 2
+                    val releaseAll = boundary && !nextStick && !nextJump
+                    val liftStick = if (fresh) releaseAll else boundary && !nextStick && moving
+                    val liftJump = if (fresh) releaseAll else boundary && !nextJump && wantJump
                     val ok = if (fresh) {
-                        hand.fresh(dir, 1.0, wantJump, duration, !final)
+                        hand.fresh(dir, 1.0, wantJump, duration, !releaseAll)
                     } else {
-                        // A final short turn must move the stick before
-                        // releasing it. Hand.cont ignores dir on lift.
-                        hand.cont(if (turn) dir else null, duration, final && !turn, final && !turn)
+                        hand.cont(if (turn) dir else null, duration, liftStick, liftJump)
                     }
                     if (!ok) return false
                     first = false
-                    stick = moving && !final
-                    jump = wantJump && !final
+                    stick = moving && !liftStick
+                    jump = wantJump && !liftJump
                     lastX = x
                     lastY = y
-                    if (final) break
+                    if (boundary) break
                 }
                 if (hand.nanos() - deadline > MAX_LAG) return false
             }

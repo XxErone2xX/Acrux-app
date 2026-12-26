@@ -102,6 +102,12 @@ final class Joy {
         GestureDescription.StrokeDescription stick, jumpF;
         double px, py, qx, qy;               // 조이스틱 손가락 · 점프 손가락 지금 자리
         boolean wig;
+        boolean obstructed;
+        private boolean clear(double x, double y) {
+            if (owner.safePoint((float) x, (float) y)) return true;
+            obstructed = true;
+            return false;
+        }
 
         @Override
         public boolean ready(boolean needStick) {
@@ -112,6 +118,7 @@ final class Joy {
         @Override
         public boolean fresh(double[] dir, double frac, boolean jump, long ms, boolean keep) {
             TapService t = TapService.Companion.getCurrent();
+            obstructed = false;
             if (t != owner || !ready(dir != null)) return false;
             ms = Math.max(1, ms);
             List<GestureDescription.StrokeDescription> g = new ArrayList<>();
@@ -123,12 +130,12 @@ final class Joy {
                 if (to == null) return false;
                 gx = to[0];
                 gy = to[1];
-                if (!t.safePoint((float) cx, (float) cy) || !t.safePoint((float) gx, (float) gy)) return false;
+                if (!clear(cx, cy) || !clear(gx, gy)) return false;
                 ns = new GestureDescription.StrokeDescription(line(cx, cy, gx, gy), 0, ms, keep);      // 가운데를 누르고 그 방향으로 끌기
                 g.add(ns);
             }
             if (jump) {
-                if (bx < 0 || by < 0 || bx + 2 >= display[0] || by >= display[1] || !t.safePoint(bx, by)) return false;
+                if (bx < 0 || by < 0 || bx + 2 >= display[0] || by >= display[1] || !clear(bx, by)) return false;
                 long st = dir != null ? Math.min(30, ms / 3) : 0;                                       // 조이스틱이 먼저 닿은 뒤
                 nj = new GestureDescription.StrokeDescription(line(bx, by, bx + 1, by), st, Math.max(1, ms - st), keep);
                 g.add(nj);
@@ -156,12 +163,13 @@ final class Joy {
             GestureDescription.StrokeDescription ns = null, nj = null;
             double nx = px, ny = py, mx = qx;
             if (stick != null) {
-                if (dir != null && !liftStick) {
+                // The last continued stroke can turn and lift at its end.
+                if (dir != null) {
                     double[] to = StickRange.goal(display, cx, cy, r, dir, 1);
                     if (to == null) return false;
                     nx = to[0];
                     ny = to[1];
-                    if (!owner.safePoint((float) nx, (float) ny)) return false;
+                    if (!clear(nx, ny)) return false;
                 } else {
                     nx = px + (wig ? -1 : 1);                                    // 그 자리 (1px 흔들기 · 이어지는 터치는 움직임이 있어야 함)
                 }

@@ -36,13 +36,20 @@ class LogService : Service() {
 
     private fun current() = worker === Thread.currentThread() && !Thread.currentThread().isInterrupted
     private fun waitFor(ms: Long): Boolean = try { Thread.sleep(ms); current() } catch (_: InterruptedException) { false }
+    private fun deliver(line: String, source: Int, snapshot: Boolean) {
+        if (Native.biomeLine(line, source, snapshot)) {
+            joinFrom = null
+            refresh(this)
+        }
+    }
+
     private fun watchFiles(owner: Thread) {
         val tail = Thread.currentThread()
         fun active() = worker === owner && files === tail && !tail.isInterrupted
         while (active()) {
             try {
                 Adb.shell(this, FILES, STREAM_MS, 20000) { line ->
-                    if (active()) Native.biomeLine(line, 2, false)
+                    if (active()) deliver(line, 2, false)
                 }
             } catch (_: Exception) { }
             if (!active()) return
@@ -62,16 +69,16 @@ class LogService : Service() {
                 continue
             }
             try {
-                val log = BiomeLog()
+                val log = BiomeLog(joinFrom)
                 Adb.shell(this, SNAPSHOT, 20000, log::restore)
                 if (!current()) return
-                for (line in log.snapshot()) Native.biomeLine(line, 1, true)
+                for (line in log.snapshot()) deliver(line, 1, true)
                 Native.biomeConnection(true, "감시 중")
                 val tail = Thread({ watchFiles(owner) }, "acrux-biome-files")
                 files = tail
                 tail.start()
                 Adb.shell(this, "logcat -v time -T " + log.start(), STREAM_MS, 120000) { line ->
-                    if (current() && log.live(line)) Native.biomeLine(line, 1, false)
+                    if (current() && log.live(line)) deliver(line, 1, false)
                 }
             } catch (_: Exception) { }
             finally {
@@ -150,6 +157,7 @@ class LogService : Service() {
         private const val SNAPSHOT = "logcat -d -v time 2>/dev/null | grep -a -e 'Joining game' -e BloxstrapRPC -e Client:Disconnect; logcat -d -v time 2>/dev/null | tail -n 1"
         // Empty lines tick Rust's held-notification timer even when Roblox emits no new log lines.
         private const val FILES = "p=; f=; trap '[ -n \"\$p\" ] && kill \$p 2>/dev/null' EXIT; while :; do l=\$(find /sdcard/Android/data/com.roblox.client -iname '*.log' 2>/dev/null); n=; [ -n \"\$l\" ] && n=\$(ls -t \$l 2>/dev/null | head -n 1); if [ -n \"\$n\" ] && [ \"\$n\" != \"\$f\" ]; then [ -n \"\$p\" ] && kill \$p 2>/dev/null; f=\"\$n\"; tail -n 0 -f \"\$f\" & p=\$!; fi; printf '\\n'; sleep 5; done"
+        @Volatile var joinFrom: String? = null
         @Volatile var adbState = "off"
         @Volatile var testOutput = ""
         @Volatile var testUntil = 0L
@@ -158,7 +166,10 @@ class LogService : Service() {
         @JvmStatic fun refresh(context: Context) {
             val enabled = Native.biomeIndicator() != Native.BIOME_OFF
             if (enabled) context.startForegroundService(Intent(context, LogService::class.java))
-            else if (testUntil == 0L) context.stopService(Intent(context, LogService::class.java))
+            else {
+                joinFrom = null
+                if (testUntil == 0L) context.stopService(Intent(context, LogService::class.java))
+            }
         }
         @JvmStatic fun tr(context: Context, text: String): String {
             val lang = context.getSharedPreferences("overlay", Context.MODE_PRIVATE).getString("lang", "ko")

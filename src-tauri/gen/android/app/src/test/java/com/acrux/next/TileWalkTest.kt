@@ -11,6 +11,7 @@ class TileWalkTest {
         var released = false
         var contact = 0L
         val events = mutableListOf<String>()
+        val lifts = mutableListOf<Triple<Long,Boolean,Boolean>>()
         override fun ready(stick: Boolean) = true
         override fun nanos() = ns
         override fun sleepUntil(nanos: Long) { ns = nanos }
@@ -21,10 +22,14 @@ class TileWalkTest {
             ns += ms * 1_000_000 + lag
             return ok
         }
-        override fun fresh(dir: DoubleArray?, frac: Double, jump: Boolean, ms: Long, keep: Boolean) =
-            send("start ${dir?.joinToString()} $jump", ms)
-        override fun cont(dir: DoubleArray?, ms: Long, liftStick: Boolean, liftJump: Boolean) =
-            send("continue ${dir?.joinToString()} $liftStick $liftJump", ms)
+        override fun fresh(dir: DoubleArray?, frac: Double, jump: Boolean, ms: Long, keep: Boolean): Boolean {
+            if (!keep) lifts.add(Triple(ns + ms*1_000_000L, dir!=null, jump))
+            return send("start ${dir?.joinToString()} $jump", ms)
+        }
+        override fun cont(dir: DoubleArray?, ms: Long, liftStick: Boolean, liftJump: Boolean): Boolean {
+            if (liftStick || liftJump) lifts.add(Triple(ns + ms*1_000_000L, liftStick, liftJump))
+            return send("continue ${dir?.joinToString()} $liftStick $liftJump", ms)
+        }
     }
 
     private fun packet(vararg steps: Int) =
@@ -77,9 +82,49 @@ class TileWalkTest {
         val hand = FakeHand()
         val path = packet(0,-1,1,200_000, 0,-1,0,350_000, 1,0,0,380_000)
         assertTrue(TileWalk.play(hand,path,{true},{}))
-        assertTrue(hand.events.any { it.endsWith("continue 1.0, 0.0 false false") })
-        assertTrue(hand.events.contains("200:continue null false true"))
+        assertTrue(hand.events.any { it.endsWith("continue 1.0, 0.0 true false") })
+        assertEquals(Triple(380_000_000L, true, false), hand.lifts.last())
+        assertTrue(hand.lifts.contains(Triple(200_000_000L, false, true)))
         assertTrue(hand.released)
+    }
+
+    @Test fun shortLegsKeepTheRecordedJoystickRampAndTurn() {
+        val hand = FakeHand()
+        val path = packet(0,-1,0,150_000, 1,0,0,240_000)
+        assertTrue(TileWalk.play(hand,path,{true},{}))
+        assertEquals(listOf("0","90","150","210"), hand.events.map { it.substringBefore(':') })
+        assertEquals(Triple(240_000_000L,true,false),hand.lifts.single())
+    }
+
+    @Test fun noContactIsNotAnInstantReleaseAtTheOrigin() {
+        val raw = FakeHand().apply { lag = 16_000_000L }
+        val recorded = mutableListOf<Long>()
+        val rec = RecordedHand(raw, { 0L }) { _, _, _, us -> recorded.add(us) }
+        assertTrue(rec.fresh(doubleArrayOf(1.0,0.0),1.0,false,90L,false))
+        rec.forget()
+        assertEquals(listOf(0L,90_000L),recorded)
+    }
+
+    @Test fun releaseTimeDoesNotIncludeCallbackDelayTwice() {
+        val raw = FakeHand().apply { lag = 18_000_000L }
+        val recorded = mutableListOf<Long>()
+        val rec = RecordedHand(raw, { 0L }) { _, _, _, us -> recorded.add(us) }
+        assertTrue(rec.fresh(doubleArrayOf(1.0,0.0),1.0,false,90L,true))
+        assertTrue(rec.cont(null,30L,true,false))
+        assertEquals(listOf(0L,138_000L),recorded)
+        assertEquals(156_000_000L,raw.ns)
+    }
+
+    @Test fun walkingAndJumpingLiftOnTheirOwnDeadlinesDespiteCallbackLag() {
+        for (lag in listOf(0L,7L,12L,16L,22L)) {
+            val hand = FakeHand().apply { this.lag = lag*1_000_000L }
+            val path = packet(0,-1,1,340_000, 0,-1,0,660_000, 0,0,0,760_000, 1,0,0,1_160_000)
+            assertTrue(TileWalk.play(hand,path,{true},{}))
+            assertEquals(Triple(340_000_000L,false,true),hand.lifts.first())
+            assertTrue(hand.lifts.contains(Triple(660_000_000L,true,false)))
+            assertEquals(Triple(1_160_000_000L,true,false),hand.lifts.last())
+            assertTrue(hand.released)
+        }
     }
 
     @Test fun interruptionsReleaseTheHandAndNeverSendLateGestures() {

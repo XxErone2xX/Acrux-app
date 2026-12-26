@@ -25,7 +25,7 @@ class OverlayOptions {
 class BiomeAction { var action = "refresh" }
 
 @InvokeArg
-class OpenUrlOptions { var url = "" }
+class OpenUrlOptions { var url = ""; var generation = 0 }
 
 @InvokeArg
 class ReportOptions { var action = ""; var enabled = false; var clip = true; var wifiOnly = true; var quality = 0; var fps = 0 }
@@ -243,10 +243,33 @@ class AndroidSetup(private val activity: Activity) : Plugin(activity) {
     }
 
     @Command
+    fun biomeJoin(invoke: Invoke) {
+        val args = invoke.parseArgs(OpenUrlOptions::class.java)
+        val url = Uri.parse(args.url)
+        if (url.scheme != "roblox") return invoke.reject("비공개 서버 링크를 확인하세요.")
+        activity.runOnUiThread {
+            try {
+                // Do not interrupt the current game or require the recovery service.
+                val from = BiomeLog.timestamp()
+                (TapService.current ?: activity).startActivity(
+                    Intent(Intent.ACTION_VIEW, url).setPackage("com.roblox.client")
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+                LogService.joinFrom = from
+                invoke.resolve()
+            } catch (_: RuntimeException) {
+                invoke.reject("Roblox 비공개 서버를 열지 못했습니다.")
+            }
+        }
+    }
+
+    @Command
     fun rejoin(invoke: Invoke) {
         val args = invoke.parseArgs(OpenUrlOptions::class.java)
         val tapper = TapService.current ?: return invoke.reject("접근성 권한이 필요합니다.")
+        fun cancelled() = !Native.inputCurrent(args.generation) || TapService.current !== tapper
         Thread {
+            if (cancelled()) return@Thread invoke.reject("서버 복귀가 취소됐습니다.")
             if (Adb.connected) {
                 try {
                     Adb.shell(activity, "am force-stop com.roblox.client", 5000) {}
@@ -256,6 +279,7 @@ class AndroidSetup(private val activity: Activity) : Plugin(activity) {
                 }
             }
             activity.runOnUiThread {
+                if (cancelled()) return@runOnUiThread invoke.reject("서버 복귀가 취소됐습니다.")
                 val view = Intent(Intent.ACTION_VIEW, Uri.parse(args.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 try {
                     try { tapper.startActivity(Intent(view).setPackage("com.roblox.client")) }
@@ -309,8 +333,8 @@ object Native {
     const val BIOME_OFF = 0
     const val BIOME_WATCHING = 2
     @JvmStatic external fun biomeIndicator(): Int
-    @JvmStatic external fun biomeToggle(): String?
-    @JvmStatic external fun biomeLine(line: String, source: Int, snapshot: Boolean)
+    @JvmStatic external fun biomeSet(enabled: Boolean): String?
+    @JvmStatic external fun biomeLine(line: String, source: Int, snapshot: Boolean): Boolean
     @JvmStatic external fun biomeConnection(ready: Boolean, message: String)
     @JvmStatic external fun reportEvents(after: Long, since: Long): String
     @JvmStatic external fun reportLog(since: Long): String

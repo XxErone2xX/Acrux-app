@@ -12,9 +12,22 @@ class RouteDriver(private val service: TapService) {
     @Volatile private var recorder: Thread? = null
     @Volatile private var finishing = false
 
-    fun beginRecord() {
-        if (pad != null || recorder?.isAlive == true) return
-        val generation = Native.generation()
+    private var padGeneration: Int? = null
+
+    fun isRecording(generation: Int): Boolean =
+        padGeneration == generation && pad != null && recorder?.isAlive == true
+
+    fun beginRecord(generation: Int): Boolean {
+        if (isRecording(generation)) return true
+        // A recently interrupted worker can still be releasing its gestures.
+        // Leave the overlay unarmed so its next refresh retries this start.
+        if (recorder?.isAlive == true) {
+            stop()
+            return false
+        }
+        pad?.hide()
+        pad = null
+        if (!Native.inputCurrent(generation) || Native.overlayPhase() != 3 || !service.gameVisible) return false
         val points = JSONObject(Native.navigation()).getJSONObject("positions")
         val center = points.getJSONArray("stick_center")
         val edge = points.getJSONArray("stick_edge")
@@ -29,12 +42,19 @@ class RouteDriver(private val service: TapService) {
         }
         val pilot = Pilot(hand)
         val input = RecPad(service)
-        pad = input
-        finishing = false
         input.show()
+        pad = input
+        padGeneration = generation
+        finishing = false
+        Native.platformLog("길 기록 패드가 열렸습니다.", 'd')
         recorder = Thread({
             try {
                 while (!Thread.currentThread().isInterrupted && Native.inputCurrent(generation)) {
+                    if (TapService.current !== service || !service.gameVisible) {
+                        // An old worker must not cancel the next recording.
+                        Native.inputRejected(generation, 5)
+                        break
+                    }
                     if (finishing) {
                         pilot.cancel()
                         if (!pilot.idle()) pilot.step()
@@ -72,7 +92,7 @@ class RouteDriver(private val service: TapService) {
                     }
                     if (!pilot.step()) Thread.sleep(8)
                     if (hand.refused >= 3) {
-                        Native.inputRejected(generation, 2)
+                        Native.inputRejected(generation, if (joy.obstructed) 1 else 2)
                         break
                     }
                 }
@@ -88,15 +108,17 @@ class RouteDriver(private val service: TapService) {
                     if (pad === input) {
                         input.hide()
                         pad = null
+                        padGeneration = null
                     }
                     if (recorder === worker) recorder = null
                 }
             }
         }, "acrux-route-record").also { it.start() }
+        return true
     }
 
-    fun arrive() {
-        if (finishing) return
+    fun arrive(generation: Int) {
+        if (finishing || !isRecording(generation) || !Native.inputCurrent(generation)) return
         pad?.pause(true) ?: return
         finishing = true
     }
@@ -106,5 +128,6 @@ class RouteDriver(private val service: TapService) {
         recorder?.interrupt()
         pad?.hide()
         pad = null
+        padGeneration = null
     }
 }

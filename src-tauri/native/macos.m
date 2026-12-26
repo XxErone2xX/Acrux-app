@@ -36,17 +36,27 @@ void acrux_update_notification(const char *text) {
 typedef struct { int32_t pid; uint32_t id; double x,y,w,h; } Target;
 bool acrux_window(Target *out, bool front) {
     @autoreleasepool {
-        NSRunningApplication *app = [NSRunningApplication runningApplicationsWithBundleIdentifier:@"com.roblox.RobloxPlayer"].firstObject;
-        if (!app || (front && !app.active)) return false;
-        NSArray *windows = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly|kCGWindowListExcludeDesktopElements,kCGNullWindowID));
+        NSArray<NSRunningApplication *> *players =
+            [NSRunningApplication runningApplicationsWithBundleIdentifier:@"com.roblox.RobloxPlayer"];
+        NSRunningApplication *app = nil;
+        for (NSRunningApplication *player in players) {
+            if (player.terminated) continue;
+            if (player.active) { app = player; break; }
+            if (!app && !front) app = player;
+        }
+        if (!app) return false;
+        NSArray *windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
+            kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID));
+        double best = 0;
         for (NSDictionary *info in windows) {
             if ([info[(id)kCGWindowOwnerPID] intValue] != app.processIdentifier || [info[(id)kCGWindowLayer] intValue]!=0) continue;
             CGRect r;
-            if (!CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)info[(id)kCGWindowBounds], &r) || r.size.width<160 || r.size.height<120) continue;
+            if (!CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)info[(id)kCGWindowBounds], &r)
+                || r.size.width<160 || r.size.height<120 || r.size.width*r.size.height <= best) continue;
             *out=(Target){app.processIdentifier,[info[(id)kCGWindowNumber] unsignedIntValue],r.origin.x,r.origin.y,r.size.width,r.size.height};
-            return true;
+            best = r.size.width*r.size.height;
         }
-        return false;
+        return best > 0;
     }
 }
 bool acrux_focus(int32_t pid) {
@@ -69,8 +79,9 @@ bool acrux_snapshot(Target target, uint8_t *rgba, size_t w,size_t h) {
         CGImageRef image=NULL;
         if (@available(macOS 14.0,*)) {
             static SCContentFilter *filter=nil;
-            static uint32_t last=0;
-            if (!filter || last!=target.id) {
+            static uint32_t last = 0;
+            static int32_t owner = 0;
+            if (!filter || last != target.id || owner != target.pid) {
                 dispatch_semaphore_t done=dispatch_semaphore_create(0);
                 __block SCWindow *found=nil;
                 [SCShareableContent getShareableContentExcludingDesktopWindows:YES onScreenWindowsOnly:YES completionHandler:^(SCShareableContent *content,NSError *error){
@@ -78,7 +89,10 @@ bool acrux_snapshot(Target target, uint8_t *rgba, size_t w,size_t h) {
                     dispatch_semaphore_signal(done);
                 }];
                 if(dispatch_semaphore_wait(done,dispatch_time(DISPATCH_TIME_NOW,2*NSEC_PER_SEC)) || !found)return false;
-                filter=[[SCContentFilter alloc] initWithDesktopIndependentWindow:found]; last=target.id;
+                filter = [[SCContentFilter alloc] initWithDesktopIndependentWindow:found];
+                if (!filter) return false;
+                last = target.id;
+                owner = target.pid;
             }
             SCStreamConfiguration *config=[SCStreamConfiguration new];
             config.width=w;config.height=h;config.showsCursor=NO;config.ignoreShadowsSingleWindow=YES;
@@ -109,9 +123,21 @@ void acrux_cursor(double *x,double *y){
 }
 bool acrux_pressed(uint16_t key){return CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState,key);}
 bool acrux_left(void){return CGEventSourceButtonState(kCGEventSourceStateCombinedSessionState,kCGMouseButtonLeft);}
-void acrux_key(int32_t pid,uint16_t key,bool down){
-    if (down && (!CGPreflightPostEventAccess() || ![NSRunningApplication runningApplicationWithProcessIdentifier:pid].active)) return;
-    CGEventRef e=CGEventCreateKeyboardEvent(NULL,key,down); if(e){CGEventPostToPid(pid,e);CFRelease(e);}
+static bool canType(int32_t pid) {
+    return CGPreflightPostEventAccess() &&
+        [NSRunningApplication runningApplicationWithProcessIdentifier:pid].active;
+}
+
+// Keep key-up possible even if Roblox loses focus while a key is down.
+bool acrux_key(int32_t pid, uint16_t key, bool down) {
+    @autoreleasepool {
+        if (down && !canType(pid)) return false;
+        CGEventRef event = CGEventCreateKeyboardEvent(NULL, key, down);
+        if (!event) return false;
+        CGEventPostToPid(pid, event);
+        CFRelease(event);
+        return true;
+    }
 }
 bool acrux_mouse(int32_t pid,int kind,double x,double y,int32_t deltaY){
     @autoreleasepool {
@@ -134,10 +160,34 @@ bool acrux_mouse(int32_t pid,int kind,double x,double y,int32_t deltaY){
         return true;
     }
 }
-void acrux_text(int32_t pid,const uint16_t *text,size_t n){
-    if (!CGPreflightPostEventAccess() || ![NSRunningApplication runningApplicationWithProcessIdentifier:pid].active) return;
-    CGEventRef e=CGEventCreateKeyboardEvent(NULL,0,true);
-    if(e){CGEventKeyboardSetUnicodeString(e,n,text);CGEventPostToPid(pid,e);CGEventSetType(e,kCGEventKeyUp);CGEventPostToPid(pid,e);CFRelease(e);}
+// Process-targeted modifier events are not the global keyboard state.
+// Set Cmd explicitly on both A events so search fields select existing text.
+bool acrux_select_all(int32_t pid) {
+    @autoreleasepool {
+        if (!canType(pid)) return false;
+        CGEventRef event = CGEventCreateKeyboardEvent(NULL, 0, true);
+        if (!event) return false;
+        CGEventSetFlags(event, kCGEventFlagMaskCommand);
+        CGEventPostToPid(pid, event);
+        CGEventSetType(event, kCGEventKeyUp);
+        CGEventPostToPid(pid, event);
+        CFRelease(event);
+        return true;
+    }
+}
+bool acrux_text(int32_t pid, const uint16_t *text, size_t n) {
+    @autoreleasepool {
+        if (!canType(pid) || n == 0 || n > 2) return false;
+        CGEventRef event = CGEventCreateKeyboardEvent(NULL, 0, true);
+        if (!event) return false;
+        CGEventSetFlags(event, 0);
+        CGEventKeyboardSetUnicodeString(event, n, text);
+        CGEventPostToPid(pid, event);
+        CGEventSetType(event, kCGEventKeyUp);
+        CGEventPostToPid(pid, event);
+        CFRelease(event);
+        return true;
+    }
 }
 char *acrux_read_text(const uint8_t *rgba,size_t w,size_t h){
     @autoreleasepool{

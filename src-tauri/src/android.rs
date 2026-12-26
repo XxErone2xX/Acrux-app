@@ -168,10 +168,26 @@ pub fn bring_game_forward() -> Result<Foreground, String> {
     Err("Roblox를 앞으로 가져오지 못했습니다.".into())
 }
 
-pub fn rejoin(url: &str) -> Result<(), String> {
+pub fn refresh_biome() -> Result<(), String> {
+    let app = APP.get().ok_or("Android 연결을 준비하지 못했습니다.")?;
+    setup(app, "biome", Some(serde_json::json!({"action": "refresh"})))
+        .map_err(|_| "바이옴 로그 감시 서비스를 시작하거나 중지하지 못했습니다.".to_owned())
+}
+
+pub fn join_game(url: &str) -> Result<(), String> {
     let app = APP.get().ok_or("Android 연결을 준비하지 못했습니다.")?;
     app.state::<PluginHandle<Wry>>()
-        .run_mobile_plugin::<()>("rejoin", serde_json::json!({"url": url}))
+        .run_mobile_plugin::<()>("biomeJoin", serde_json::json!({"url": url}))
+        .map_err(|_| "Roblox 비공개 서버를 열지 못했습니다.".to_string())
+}
+
+pub fn rejoin(url: &str, generation: i32) -> Result<(), String> {
+    let app = APP.get().ok_or("Android 연결을 준비하지 못했습니다.")?;
+    app.state::<PluginHandle<Wry>>()
+        .run_mobile_plugin::<()>(
+            "rejoin",
+            serde_json::json!({"url": url, "generation": generation}),
+        )
         .map_err(|error| error.to_string())
 }
 
@@ -202,9 +218,7 @@ extern "system" fn Java_com_acrux_next_Native_gestureAck(
     ok: jboolean,
 ) {
     let mut state = runtime();
-    if state.generation == generation
-        && (state.coordinator.has_job() || state.job.as_ref().is_some_and(crate::Job::walk_pending))
-    {
+    if state.generation == generation && (state.coordinator.has_job() || state.job.is_some()) {
         state.input_ack(ok != 0, crate::now());
     }
 }
@@ -213,7 +227,7 @@ extern "system" fn Java_com_acrux_next_Native_gestureAck(
 extern "system" fn Java_com_acrux_next_Native_capture(_: JNIEnv, _: JClass, ready: jboolean) {
     let mut state = runtime();
     state.capture = ready != 0;
-    if !state.capture {
+    if !state.capture && !state.standalone_route() {
         state.stop("화면 캡처가 종료됐습니다.");
     }
 }
@@ -317,6 +331,8 @@ extern "system" fn Java_com_acrux_next_Native_inputRejected(
             1 => "조작 창이 터치 위치를 가립니다. 창을 옮긴 뒤 다시 시작하세요.",
             2 => "Android가 터치 요청을 거부했습니다. 접근성 연결을 확인하세요.",
             3 => "터치 경로를 만들 수 없습니다. 조이스틱과 점프 위치를 확인하세요.",
+            4 => "길 기록 패드를 열지 못했습니다. 조작 창을 다시 켜 주세요.",
+            5 => "게임이 화면에서 벗어나 길 기록을 중지했습니다.",
             _ => "Android가 터치를 취소했습니다. 화면에서 손을 뗀 뒤 다시 시도하세요.",
         };
         state.stop(explanation);
@@ -346,7 +362,13 @@ extern "system" fn Java_com_acrux_next_Native_task(
     };
     let result = serde_json::from_value::<Task>(name.into())
         .map_err(|_| "알 수 없는 이동 작업입니다.".to_owned())
-        .and_then(|task| runtime().task(task).map_err(str::to_owned));
+        .and_then(|task| {
+            let mut state = runtime();
+            state.task(task).map_err(str::to_owned)?;
+            state.generation = state.generation.wrapping_add(1);
+            state.record();
+            Ok(())
+        });
     reply(&env, result)
 }
 
@@ -736,10 +758,14 @@ extern "system" fn Java_com_acrux_next_Native_biomeIndicator(_: JNIEnv, _: JClas
     crate::biome::indicator()
 }
 #[no_mangle]
-extern "system" fn Java_com_acrux_next_Native_biomeToggle(env: JNIEnv, _: JClass) -> jstring {
+extern "system" fn Java_com_acrux_next_Native_biomeSet(
+    env: JNIEnv,
+    _: JClass,
+    enabled: jboolean,
+) -> jstring {
     reply(
         &env,
-        crate::save_biome(crate::biome::Edit::Toggle).map(|_| ()),
+        crate::apply_biome(crate::biome::Edit::Enabled(enabled != 0)).map(|_| ()),
     )
 }
 #[no_mangle]
@@ -749,10 +775,11 @@ extern "system" fn Java_com_acrux_next_Native_biomeLine(
     line: JString,
     source: jint,
     snapshot: jboolean,
-) {
-    if let Ok(line) = env.get_string(&line) {
-        crate::biome::line(&String::from(line), source, snapshot != 0);
-    }
+) -> jboolean {
+    let Ok(line) = env.get_string(&line) else {
+        return 0;
+    };
+    crate::biome::line(&String::from(line), source, snapshot != 0) as jboolean
 }
 #[no_mangle]
 extern "system" fn Java_com_acrux_next_Native_biomeConnection(

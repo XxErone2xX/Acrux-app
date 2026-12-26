@@ -34,9 +34,10 @@ extern "C" {
     fn acrux_cursor(x: *mut f64, y: *mut f64);
     fn acrux_pressed(key: u16) -> bool;
     fn acrux_left() -> bool;
-    fn acrux_key(pid: i32, key: u16, down: bool);
+    fn acrux_key(pid: i32, key: u16, down: bool) -> bool;
     fn acrux_mouse(pid: i32, kind: i32, x: f64, y: f64, delta_y: i32) -> bool;
-    fn acrux_text(pid: i32, text: *const u16, n: usize);
+    fn acrux_select_all(pid: i32) -> bool;
+    fn acrux_text(pid: i32, text: *const u16, n: usize) -> bool;
 }
 pub fn request_notifications() {
     unsafe { acrux_notification_permission() }
@@ -111,7 +112,7 @@ pub fn check_route_input() -> Result<(), &'static str> {
 fn active_permissions() -> Result<(), &'static str> {
     let input_only = {
         let state = runtime();
-        !state.coordinator.active() && state.job.as_ref().is_some_and(|j| j.input_only())
+        state.standalone_route()
     };
     if input_only {
         check_route_input()
@@ -122,6 +123,11 @@ fn active_permissions() -> Result<(), &'static str> {
 
 pub fn focus_game() -> Result<(), String> {
     active_permissions()?;
+    activate_game()
+}
+
+pub fn focus_route() -> Result<(), String> {
+    check_route_input()?;
     activate_game()
 }
 
@@ -145,6 +151,7 @@ fn activate_game() -> Result<(), String> {
     }
     Err("Roblox 창을 활성화하지 못했습니다.".into())
 }
+// The preview and the worker share a single ScreenCaptureKit filter.
 static CAPTURE: Mutex<()> = Mutex::new(());
 fn capture(w: Window, pixels: &mut Vec<u8>) -> Result<(), String> {
     let _guard = CAPTURE
@@ -175,7 +182,7 @@ pub fn open_game() -> Result<(), String> {
     }
     open("roblox://placeId=15532962292")
 }
-fn open(url: &str) -> Result<(), String> {
+pub(crate) fn open(url: &str) -> Result<(), String> {
     let result = std::process::Command::new("/usr/bin/open")
         .arg(url)
         .status()
@@ -259,6 +266,7 @@ impl Input {
         runtime().input_current(self.generation)
             && window(true).is_some_and(|w| {
                 w.id == self.window.id
+                    && w.pid == self.window.pid
                     && w.x == self.window.x
                     && w.y == self.window.y
                     && w.w == self.window.w
@@ -282,16 +290,13 @@ impl Input {
         let Some(k) = code(v) else {
             return false;
         };
+        if (down && !self.valid()) || !unsafe { acrux_key(self.window.pid, k, down) } {
+            return false;
+        }
         if down {
-            if !self.valid() {
-                return false;
-            }
             self.held.insert(k);
         } else {
             self.held.remove(&k);
-        }
-        unsafe {
-            acrux_key(self.window.pid, k, down);
         }
         true
     }
@@ -318,10 +323,8 @@ impl Input {
             return false;
         }
         let ok = self.wait(ms);
-        unsafe {
-            acrux_mouse(self.window.pid, kind + 1, x, y, 0);
-        }
-        ok
+        let released = unsafe { acrux_mouse(self.window.pid, kind + 1, x, y, 0) };
+        ok && released
     }
     fn send(&mut self, input: GameInput) -> bool {
         if !self.valid() {
@@ -334,28 +337,39 @@ impl Input {
                 tap.duration.as_millis() as u32,
             ),
             GameInput::Text { text, submit } => {
-                let v: Vec<_> = text.encode_utf16().collect();
-                // Replace the selected game's focused text field.
-                unsafe {
-                    acrux_key(self.window.pid, 55, true);
-                    acrux_key(self.window.pid, 0, true);
-                    acrux_key(self.window.pid, 0, false);
-                    acrux_key(self.window.pid, 55, false);
-                }
-                if !self.valid() {
+                if text.contains('/')
+                    || text.chars().any(char::is_control)
+                    || text.encode_utf16().count() > 8192
+                    || !unsafe { acrux_select_all(self.window.pid) }
+                    || !self.wait(35)
+                    || !self.key(0x08, true)
+                    || !self.key(0x08, false)
+                    || !self.wait(25)
+                {
                     return false;
                 }
-                unsafe {
-                    acrux_text(self.window.pid, v.as_ptr(), v.len());
+                let started = Instant::now();
+                for ch in text.chars() {
+                    let mut buffer = [0; 2];
+                    let units = ch.encode_utf16(&mut buffer);
+                    if started.elapsed() > Duration::from_secs(12)
+                        || !self.valid()
+                        || !unsafe { acrux_text(self.window.pid, units.as_ptr(), units.len()) }
+                        || !self.wait(15)
+                    {
+                        return false;
+                    }
                 }
                 !submit || (self.key(0x0d, true) && self.key(0x0d, false))
             }
             GameInput::Motion(motion) => match motion {
                 Motion::Tap(p, ms) => self.click(p, false, ms),
                 Motion::Keys(keys, ms) => {
-                    let ok = keys.iter().all(|k| self.key(*k, true)) && self.wait(ms);
+                    let mut ok = keys.iter().all(|k| self.key(*k, true)) && self.wait(ms);
                     for k in keys.iter().rev() {
-                        self.key(*k, false);
+                        if code(*k).is_some_and(|k| self.held.contains(&k)) {
+                            ok &= self.key(*k, false);
+                        }
                     }
                     ok
                 }
@@ -396,6 +410,7 @@ pub fn start() -> io::Result<()> {
             let mut arrive = false;
             let mut skip = false;
             let mut last_access = Instant::now();
+            let mut failed_captures = 0;
             loop {
                 if let Some(done) = crate::background::quit_request() {
                     if let Some(mut last) = stateful.take() {
@@ -417,7 +432,7 @@ pub fn start() -> io::Result<()> {
                 if stateful.as_ref().is_some_and(|s| {
                     s.generation != generation
                         || !phase.active()
-                        || w.is_none_or(|w| w.id != s.window.id)
+                        || w.is_none_or(|w| w.id != s.window.id || w.pid != s.window.pid)
                 }) {
                     if let Some(mut last) = stateful.take() {
                         last.release();
@@ -450,34 +465,55 @@ pub fn start() -> io::Result<()> {
                         continue;
                     }
                 }
-                if finish && runtime().arrive_desktop() {
-                    continue;
-                }
                 let Some(w) = w else {
                     runtime().no_target();
                     thread::sleep(Duration::from_millis(100));
                     continue;
                 };
-                let (mut command, needs, generation) = {
+                let (mut command, needs, mut generation) = {
                     let mut s = runtime();
                     if s.job.as_ref().is_some_and(|j| j.desktop_recording()) {
-                        let keys: Vec<_> = [0x57, 0x41, 0x53, 0x44, 0x20]
-                            .into_iter()
-                            .filter(|v| unsafe { acrux_pressed(code(*v).unwrap()) })
-                            .collect();
+                        let keys = [0x57, 0x41, 0x53, 0x44, 0x20].map(|v|
+                            if unsafe { acrux_pressed(code(v).unwrap()) } { v } else { 0 });
+                        // F6 and key-up often land in the same poll.
                         s.record_desktop_sample(&keys, crate::now());
+                        if finish && s.arrive_desktop() { continue; }
                     }
                     let cmd = s.headless_navigation((w.w as usize, w.h as usize));
                     (cmd, s.needs_frame(), s.generation)
                 };
                 if command.is_none() && needs {
-                    if capture(w, &mut pixels).is_ok() {
-                        if let Some(frame) = Frame::from_snapshot(&pixels) {
-                            command = crate::desktop_frame(&frame);
+                    match capture(w, &mut pixels) {
+                        Ok(()) => {
+                            failed_captures = 0;
+                            if !runtime().input_current(generation) || !window(true).is_some_and(|next|
+                                    next.id == w.id && next.pid == w.pid && next.x == w.x && next.y == w.y && next.w == w.w && next.h == w.h) {
+                                continue;
+                            }
+                            if let Some(frame) = Frame::from_snapshot(&pixels) {
+                                if let Some((input, current)) = crate::desktop_frame(&frame, generation) {
+                                    command = Some(input);
+                                    generation = current;
+                                }
+                            }
                         }
-                    } else {
-                        runtime().no_target();
+                        Err(reason) => {
+                            failed_captures += 1;
+                            let mut state = runtime();
+                            if state.input_current(generation) {
+                                if failed_captures == 1 { state.push_log(reason); }
+                                if failed_captures >= 3 {
+                                    state.stop("macOS 게임 화면을 읽지 못했습니다. 화면 기록 권한과 Roblox 창을 확인하세요.");
+                                    state.record();
+                                }
+                            }
+                            drop(state);
+                            thread::sleep(Duration::from_millis(100));
+                            continue;
+                        }
                     }
+                } else {
+                    failed_captures = 0;
                 }
                 if let Some(cmd) = command {
                     let state = stateful.get_or_insert_with(|| Input {

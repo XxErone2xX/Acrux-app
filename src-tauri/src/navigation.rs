@@ -486,6 +486,7 @@ pub struct Job {
     pub action: Task,
     pub started: bool,
     pub ready_at: f64,
+    after_input: Option<f64>,
     pub deadline: f64,
     pub recording_at: Option<f64>,
     steps: VecDeque<Step>,
@@ -507,6 +508,7 @@ impl Job {
             geometry: None,
             started: false,
             ready_at: now,
+            after_input: None,
             deadline: now + 30.0,
             recording_at: None,
             steps: VecDeque::new(),
@@ -627,6 +629,14 @@ impl Job {
     pub fn walk_log(&self, index: usize) -> Option<String> {
         let plan = self.walking.as_ref()?;
         Some(plan.get(index)?.log(index + 1, plan.len()))
+    }
+
+    // Dispatch, overlay relocation and Accessibility callbacks can be late.
+    // The spawn wait starts after confirmation actually reaches the game.
+    pub fn input_delivered(&mut self, at: f64) {
+        if let Some(after) = self.after_input.take() {
+            self.ready_at = self.ready_at.max(at + after);
+        }
     }
 
     pub fn walk_finished(&mut self) {
@@ -768,6 +778,7 @@ impl Job {
                     }
                     _ => None,
                 };
+                self.after_input = Some(after);
                 self.ready_at = now + motion.seconds() + after;
                 Tick::Input(motion)
             }
@@ -1185,12 +1196,31 @@ pub struct DesktopSetup {
 }
 
 impl Navigation {
+    /// A spawn route never clicks a sale button. A partial setup in the
+    /// fishing tab must not block recording or an unrelated F3 action.
+    pub fn routes(config: &serde_json::Value) -> Result<Self, &'static str> {
+        let defaults = Options::default();
+        Self::desktop(DesktopSetup {
+            movement: serde_json::from_value(config["move"].clone())
+                .map_err(|_| "이동 설정을 확인하세요.")?,
+            positions: BTreeMap::new(),
+            sell_max: defaults.sell_max,
+            sell_delay: defaults.sell_delay,
+        })
+    }
+
+    pub fn for_run(config: &serde_json::Value) -> Result<Self, &'static str> {
+        if config["mfish"]["enabled"] == true {
+            Self::from_saved(config)
+        } else {
+            Self::routes(config)
+        }
+    }
+
     pub fn from_saved(config: &serde_json::Value) -> Result<Self, &'static str> {
         let fish = &config["mfish"];
         let mut positions = serde_json::Map::new();
-        for key in ["dialog_pos"] {
-            positions.insert(key.into(), config["base"][key].clone());
-        }
+        positions.insert("dialog_pos".into(), config["base"]["dialog_pos"].clone());
         for key in &SELL[1..] {
             positions.insert((*key).into(), fish[*key].clone());
         }
@@ -1296,6 +1326,68 @@ mod tests {
         ));
         let all = job.sale.as_ref().unwrap().all;
         assert!((all.0 - 0.26).abs() < 1e-6 && (all.1 - 0.66).abs() < 1e-6);
+    }
+
+    #[test]
+    fn late_reset_delivery_does_not_shorten_spawn_wait_or_lose_a_recording() {
+        for task in [Task::RecordSell, Task::RecordFish] {
+            let mut state = crate::Runtime {
+                input: true,
+                ..Default::default()
+            };
+            for key in RESET {
+                state.navigation.set_point(key, Point(0.25, 0.35)).unwrap();
+            }
+            state
+                .navigation
+                .set_point("stick_center", Point(0.15, 0.85))
+                .unwrap();
+            state
+                .navigation
+                .set_point("stick_edge", Point(0.22, 0.85))
+                .unwrap();
+            state.task(task).unwrap();
+            assert!(!state.capture && state.standalone_route());
+            let dims = (2560, 1600);
+            for delay in [0.8, 0.8, state.navigation.options.reset_wait] {
+                let job = state.job.as_mut().unwrap();
+                let sent = job.ready_at;
+                assert!(matches!(
+                    job.tick_without_frame(sent, dims),
+                    Tick::Input(Motion::Tap(..))
+                ));
+                let delivered = sent + 0.32;
+                state.input_ack(true, delivered);
+                state.input_ack(true, delivered + 0.02);
+                let job = state.job.as_mut().unwrap();
+                assert!((job.ready_at - delivered - delay).abs() < 1e-6);
+                assert!(matches!(
+                    job.tick_without_frame(job.ready_at - 0.01, dims),
+                    Tick::Wait
+                ));
+                assert!(job.recording_at.is_none());
+            }
+            let job = state.job.as_mut().unwrap();
+            assert!(matches!(
+                job.tick_without_frame(job.ready_at, dims),
+                Tick::Wait
+            ));
+            assert!(job.recording_at.is_some());
+            let start = job.recording_at.unwrap();
+            job.record_input(
+                Input {
+                    x: 0,
+                    y: -1,
+                    jump: false,
+                },
+                10_000,
+            );
+            job.record_input(Input::default(), 510_000);
+            assert_eq!(
+                job.finish_record(start + 1.).unwrap().plan(100.).unwrap()[0].end_us,
+                500_000
+            );
+        }
     }
 
     #[test]
@@ -1591,6 +1683,8 @@ mod tests {
         state.settings = Some(path.clone());
         state.save_arrival().unwrap();
         assert_eq!(state.routes_version, 1);
+        assert!(state.navigation.desktop_move_place(1, 0.).is_ok());
+        assert!(state.navigation.desktop_move_place(0, 0.).is_ok());
         assert!(state.settings_error.is_none());
         assert!(state.job.is_none());
         assert!(!state.arrive_desktop());

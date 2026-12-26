@@ -969,19 +969,18 @@ fn worker() {
                         runtime().stop("게임 입력을 완료하지 못해 중지했습니다.");
                     }
                 }
-                let capture = {
+                let (capture, capture_generation) = {
                     let state = runtime();
-                    state.needs_frame()
+                    (state.needs_frame(), state.generation)
                 };
                 if capture {
                     match desktop.capture(target) {
                         Ok(bytes) => {
                             if let Some(frame) = Frame::from_snapshot(&bytes) {
-                                let (command, command_generation) = {
-                                    let command = crate::desktop_frame(&frame);
-                                    (command, runtime().generation)
-                                };
-                                if let (Some(command), Some(input)) = (command, input.as_mut()) {
+                                if let (Some((command, command_generation)), Some(input)) = (
+                                    crate::desktop_frame(&frame, capture_generation),
+                                    input.as_mut(),
+                                ) {
                                     let completed = perform(
                                         &desktop,
                                         input,
@@ -1061,8 +1060,11 @@ fn sober_command(desktop: &Desktop, url: &str) -> std::process::Command {
 }
 
 pub fn rejoin(url: &str, generation: i32) -> Result<(), String> {
-    use std::process::{Command, Stdio};
+    use std::process::Command;
     let desktop = Desktop::new()?;
+    if runtime().generation != generation {
+        return Err("서버 복귀가 취소됐습니다.".into());
+    }
     if game_available() {
         let result = Command::new("flatpak")
             .args(["kill", "org.vinegarhq.Sober"])
@@ -1075,7 +1077,16 @@ pub fn rejoin(url: &str, generation: i32) -> Result<(), String> {
     if runtime().generation != generation {
         return Err("서버 복귀가 취소됐습니다.".into());
     }
-    sober_command(&desktop, url)
+    launch(&desktop, url)
+}
+
+pub fn join_game(url: &str) -> Result<(), String> {
+    launch(&Desktop::new()?, url)
+}
+
+fn launch(desktop: &Desktop, url: &str) -> Result<(), String> {
+    use std::process::Stdio;
+    sober_command(desktop, url)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

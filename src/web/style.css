@@ -354,6 +354,14 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); }
 .dim-line { color: var(--faint); font-size: 11px; }
 .card.note p.dim-line { color: var(--faint); font-size: 11px; margin-top: 6px; }
 .form .row.col-row input { margin-top: 6px; font-family: Consolas, monospace; font-size: 12px; }
+.top-right .switch[hidden], #mgBiomeStop[hidden] { display: none; }
+.bio-actions:not([hidden]) { display: flex; gap: 6px; }
+.bio-actions .btn { min-width: 62px; }
+#bioMonitorHelp:not(.dim-line) { color: var(--fg); margin-top: 8px; font-size: 12px; line-height: 1.5; word-break: keep-all; }
+.bio-actions .btn:disabled, .main-tile[data-main="biome"] .mt-go:disabled {
+  opacity: .42; cursor: default; pointer-events: none; filter: none;
+}
+.main-tile.on[data-main="biome"] #mgBiome:disabled { background-size: 0 100%; color: var(--k); }
 .bio-hist { display: flex; flex-direction: column; gap: 4px; }
 .bio-row { display: flex; gap: 12px; align-items: center; padding: 6px 10px; background: var(--bg); font-size: 13px; }
 .bio-row .t { color: var(--faint); font-family: Consolas, monospace; font-size: 12px; }

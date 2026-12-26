@@ -67,10 +67,15 @@ final class RecPad {
         keyView = new KeyView(owner, b);
         int jr = b * 3 / 4;
         jumpView = new JumpView(owner, b, jr);
-        add(owner, keyView, (int) (W * 0.32) - b * 3 / 2, (int) (H * 0.65) - b * 3 / 2, b * 3, b * 3);
-        int js = jumpSize(b, jr);
-        int top = jumpTop(b, jr);
-        add(owner, jumpView, (int) (W * 0.66) - jr, (int) (H * 0.65) - top, js, top + js - jr);
+        try {
+            add(owner, keyView, (int) (W * 0.32) - b * 3 / 2, (int) (H * 0.65) - b * 3 / 2, b * 3, b * 3);
+            int js = jumpSize(b, jr);
+            int top = jumpTop(b, jr);
+            add(owner, jumpView, (int) (W * 0.66) - jr, (int) (H * 0.65) - top, js, top + js - jr);
+        } catch (RuntimeException error) {
+            hide();
+            throw error;
+        }
     }
 
     public void pause(boolean value) {
@@ -110,11 +115,7 @@ final class RecPad {
         p.gravity = Gravity.TOP | Gravity.START;
         p.x = x;
         p.y = y;
-        try {
-            t.addPad(view, p);
-        } catch (RuntimeException e) {
-            Native.platformLog("기록용 패드를 못 띄움: " + e, 'r');
-        }
+        t.addPad(view, p);
     }
 
     /** 점프 동그라미 가운데의 창 안 높이 (위쪽 [점프 W] 동그라미가 들어갈 자리) */

@@ -82,6 +82,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .ok { color: var(--green); }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 #language .buttons { gap: 6px; }
+#biome-status .buttons { margin-bottom: 10px; }
+#biome-status .button { min-width: 76px; }
+#biome-status .muted { line-height: 1.55; word-break: keep-all; }
 .chip, .button { white-space: nowrap; font-weight: 700; }
 .button { border: 0; padding: 9px 16px; background: var(--field); font-size: 14px; }
 .button.muted { color: var(--fg); }

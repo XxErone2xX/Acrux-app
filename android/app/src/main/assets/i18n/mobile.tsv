@@ -1261,3 +1261,16 @@ Roblox 화면 캡처 중	Capturing Roblox	Roblox の画面をキャプチャ中
 캡처 종료	End capture	キャプチャ終了
 게임 입력을 먼저 준비하세요.	Enable game input first.	ゲーム入力を有効にしてください。
 스폰 타일 경로를 저장했습니다.	Saved the tile route from spawn.	スポーンからのタイル経路を保存しました。
+시작할 때 이 서버에 입장하고 알림에 링크를 표시합니다. 비워 두면 현재 서버를 감시합니다.	Start joins this server and includes its link in alerts. Leave blank to monitor your current server.	開始時にこのサーバーに参加し、通知にリンクを表示します。空欄の場合は現在のサーバーを監視します。
+서버 이탈로 전체 매크로 정지	All macros stopped after leaving the server	サーバー退出により全マクロを停止しました
+바이옴 설정의 비공개 서버 링크를 확인하세요.	Check the private server link in biome settings.	バイオーム設定のプライベートサーバーリンクを確認してください。
+Roblox 비공개 서버를 열지 못했습니다.	Could not open the Roblox private server.	Roblox のプライベートサーバーを開けませんでした。
+바이옴 감시 중 서버 이탈 · 전체 매크로와 자동 복귀 정지	Left the monitored server · All macros and automatic rejoin stopped	監視中のサーバーを退出 · 全マクロと自動復帰を停止しました
+서버 복귀가 취소됐습니다.	Rejoin cancelled.	サーバーへの復帰をキャンセルしました。
+비공개 서버 작업이 진행 중입니다.	A private server operation is in progress.	プライベートサーバーの操作中です。
+비공개 서버로 복귀 중입니다.	Rejoining the private server.	プライベートサーバーに復帰中です。
+길 기록 패드가 열렸습니다.	Route recording controls opened.	ルート記録パッドを開きました。
+길 기록 패드를 열지 못했습니다. 조작 창을 다시 켜 주세요.	Could not open route recording controls. Reopen the overlay.	ルート記録パッドを開けません。操作パネルを開き直してください。
+바이옴 로그 감시 서비스를 시작하거나 중지하지 못했습니다.	Could not start or stop the biome log service.	バイオームログ監視サービスの開始または停止に失敗しました。
+서버 이탈이 확인되면 모든 매크로와 자동 복귀가 멈춥니다. 등록된 웹후크마다 macro stop을 한 번 보냅니다.	A confirmed disconnect stops all macros and automatic rejoin. Each configured webhook receives one macro stop alert.	サーバーからの退出を確認すると全マクロと自動復帰が停止し、登録した各ウェブフックに macro stop を1回送信します。
+게임이 화면에서 벗어나 길 기록을 중지했습니다.	Route recording stopped because the game left the foreground.	ゲームが前面から外れたため、ルートの記録を停止しました。

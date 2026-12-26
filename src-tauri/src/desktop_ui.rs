@@ -417,9 +417,10 @@ pub fn watch_disconnect() {
                     seen = false;
                     missing = None;
                     state.crash_until = None;
+                    let generation = state.generation;
                     drop(state);
-                    let result = crate::return_private_server();
-                    if result["ok"] != true {
+                    let result = crate::begin_return(false, Some(generation));
+                    if result["ok"] != true && result["why"] != "cancelled" {
                         runtime()
                             .push_log("게임 종료 후 비공개 서버로 복귀하지 못했습니다.".into());
                     }

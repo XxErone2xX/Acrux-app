@@ -70,6 +70,7 @@ let biome: BiomeStatus = { settings: defaultBiome, current: null, watching: fals
 let transport = { connection: "off", testOutput: "", testUntil: 0, access: "off" };
 let online: { online: number | null; share: boolean } = { online: null, share: true };
 let busy = false;
+let biomeWrite: Promise<boolean> | undefined;
 let request = 0;
 let toastTimer = 0;
 
@@ -319,7 +320,9 @@ function settings() {
 function biomePage() {
   const cfg = biome.settings;
   return card("biome-status", "바이옴 매크로", '<p id="biome-state" class="readout"></p>'
-    + toggle("바이옴 매크로 켜기", 'data-biome="enabled"', cfg.enabled))
+    + '<div class="buttons">' + button("시작", "biome:start", "accent", "biome-start")
+    + button("정지", "biome:stop", "danger", "biome-stop") + "</div>"
+    + text("서버 이탈이 확인되면 모든 매크로와 자동 복귀가 멈춥니다. 등록된 웹후크마다 macro stop을 한 번 보냅니다.", 12))
   + card("wireless", "무선 디버깅 연결",
     text("로블록스 로그로 바이옴을 읽으려면 로그를 읽을 권한이 필요해요. 안드로이드의 무선 디버깅 기능으로 Acrux 가 이 폰에 직접 연결해요 [ 안드로이드 11 이상, 와이파이 필요 ]")
     + '<p id="adb-state" class="readout"></p>'
@@ -332,6 +335,7 @@ function biomePage() {
     + `<textarea data-biome="webhooks" rows="2" spellcheck="false" aria-label="${tr("디스코드 웹후크")}" placeholder="https://discord.com/api/webhooks/…">${escape(cfg.webhooks.join("\n"))}</textarea>`
     + text("비공개 서버 링크", 13, "fg")
     + `<input class="wide" data-biome="psLink" type="url" aria-label="${tr("비공개 서버 링크")}" placeholder="https://www.roblox.com/share?code=…" value="${escape(cfg.psLink)}">`
+    + text("시작할 때 이 서버에 입장하고 알림에 링크를 표시합니다. 비워 두면 현재 서버를 감시합니다.", 12)
     + toggle("레어 바이옴 @everyone [ GLITCHED, DREAMSPACE, CYBERSPACE ]", 'data-biome="everyone"', cfg.everyone)
     + toggle("안전 모드", 'data-biome="safeMode"', cfg.safeMode)
     + text("서버 ID 가 1분 이상 그대로일 때만 바이옴 알림을 보내요 · 다른 사람 서버에 잠깐 들어갔을 때 알림이 안 가게 · 미니 UI 의 안내를 누르면 타이머 건너뛰기", 12)
@@ -435,8 +439,9 @@ function applyStatus() {
   setText("biome-test-button", t(transport.testUntil > Date.now() ? "테스트 중…" : "테스트 시작 (90초)"));
   const testButton = document.getElementById("biome-test-button") as HTMLButtonElement | null;
   if (testButton) testButton.disabled = transport.testUntil > Date.now();
+  syncBiomeControls();
   for (const field of document.querySelectorAll<HTMLInputElement>("input[data-biome]")) {
-    if (field.type === "checkbox") field.checked = !!biome.settings[field.dataset.biome as "enabled" | "everyone" | "safeMode"];
+    if (field.type === "checkbox") field.checked = !!biome.settings[field.dataset.biome as "everyone" | "safeMode"];
   }
   if (page === "log") void invoke<string[]>("fishing_log").then(lines =>
     setText("records", lines.length ? lines.map(t).join("\n") : t("아직 기록 없음"))).catch(() => {});
@@ -452,7 +457,7 @@ async function syncOverlay(reset = false) {
 }
 
 async function refresh() {
-  if (document.hidden || busy) return;
+  if (document.hidden || busy || biomeWrite) return;
   const ticket = ++request;
   try {
     const next = await status();
@@ -648,6 +653,13 @@ function showGuideAction(step: Step) {
   document.getElementById("guide-action-state")?.classList.toggle("ok", ready(step));
 }
 
+function syncBiomeControls() {
+  const start = document.querySelector<HTMLButtonElement>("#biome-start");
+  const stop = document.querySelector<HTMLButtonElement>("#biome-stop");
+  if (start) start.disabled = busy || biome.settings.enabled;
+  if (stop) stop.disabled = busy || !biome.settings.enabled;
+}
+
 async function perform(action: string) {
   const [name, arg] = action.split(":");
   if (name === "tab") return select(arg as Page);
@@ -658,9 +670,14 @@ async function perform(action: string) {
   if (name === "guide-skip") return moveGuide(1, true);
   if (name === "guide-close") return closeGuide();
 
+  if (name === "biome" && biomeWrite) {
+    const saved = await biomeWrite;
+    if (!saved && arg === "start") return;
+  }
   if (busy) return;
   busy = true;
   ++request;
+  if (name === "biome") syncBiomeControls();
   const previous = { ...overlay };
   try {
     if (name === "lang" || name === "toggle-ui" || name === "reset-overlay") {
@@ -681,7 +698,11 @@ async function perform(action: string) {
       discord = await discordState();
       applyDiscord();
     } else if (name === "biome") {
-      await setup("biome", { action: arg });
+      if (arg === "start" || arg === "stop") {
+        biome = await saveBiome("enabled", arg === "start");
+      } else {
+        await setup("biome", { action: arg });
+      }
     } else if (name === "webhook-test") {
       await invoke("biome_test");
       message("테스트 전송 대기열에 추가됨");
@@ -724,6 +745,7 @@ async function perform(action: string) {
     message(String(error));
   } finally {
     busy = false;
+    syncBiomeControls();
     void refresh();
   }
 }
@@ -789,16 +811,23 @@ document.addEventListener("change", async event => {
     return;
   }
   if (input.dataset.biome) {
-    busy = true;
+    // A pasted link is committed on blur immediately before the Start click.
+    const field = input.dataset.biome;
+    const value = field === "webhooks" ? input.value.split(/[\s,]+/).filter(Boolean)
+      : input.type === "checkbox" ? input.checked : input.value.trim();
     ++request;
-    try {
-      const field = input.dataset.biome;
-      const value = field === "webhooks" ? input.value.split(/[\s,]+/).filter(Boolean)
-        : input.type === "checkbox" ? input.checked : input.value.trim();
-      biome = await saveBiome(field, value);
-      await setup("biome", { action: "refresh" });
-    } catch (error) { message(String(error)); }
-    finally { busy = false; void refresh(); }
+    const write = (biomeWrite ?? Promise.resolve(true)).then(async () => {
+      try {
+        biome = await saveBiome(field, value);
+        return true;
+      } catch (error) { message(String(error)); return false; }
+    });
+    biomeWrite = write;
+    await write;
+    if (biomeWrite === write) {
+      biomeWrite = undefined;
+      void refresh();
+    }
   } else if (movement) {
     busy = true;
     ++request;

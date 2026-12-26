@@ -593,18 +593,24 @@ async function writePending() {
 let saveFails = 0;
 // 기다리는 저장을 지금 바로 보냄 (서버가 방금 바꾼 설정을 써야 할 때)
 async function flushSave() {
-  if (!saveTimer) return saving;
-  clearTimeout(saveTimer);
-  return sendSave();
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    sendSave();
+  }
+  const current = saving;
+  const result = await current;
+  // A rejected form was restored. Do not poison every later action.
+  if (result === false && saving === current && !saveTimer) saving = Promise.resolve();
+  return result;
 }
 
 // The desktop host can release this WebView while the native session runs.
+if (window.acruxDesktopApi) window.addEventListener('blur', () => {
+  if (saveTimer && !saveFails) void flushSave();
+});
 if (window.acruxDesktopApi) window.acruxFlushSettings = async () => {
   do {
     if (await flushSave() === false) {
-      // A rejected form has already been restored. Let a later close proceed
-      // once the user has seen the error. Transport failures keep their retry.
-      if (!saveTimer) saving = Promise.resolve();
       return false;
     }
   } while (saveTimer);
@@ -648,7 +654,22 @@ function setTile(k, on, btnText) {
   if (t.classList.contains('on') !== !!on) t.classList.toggle('on', !!on);
   setText(t.querySelector('.mt-go'), btnText || (on ? '끄기' : '시작'));
 }
-$('mgBiome').addEventListener('click', () => setBioEnabled(!bio().enabled));
+// The bundled desktop client has explicit commands. Keep the released
+// WebView's existing switch and save protocol intact.
+const BIO_LINK_HELP = '시작할 때 이 서버에 입장하고 알림에 링크를 표시합니다. 비워 두면 현재 서버를 감시합니다.';
+const BIO_EXIT_HELP = '서버 이탈이 확인되면 모든 매크로와 자동 복귀가 멈춥니다. 등록된 웹후크마다 macro stop을 한 번 보냅니다.';
+let bioBusy = false;
+if (window.acruxDesktopApi) {
+  $('bioEnabled').parentElement.hidden = true;
+  $('bioActions').hidden = $('mgBiomeStop').hidden = false;
+  $('bioLinkHelp').textContent = BIO_LINK_HELP;
+  $('bioMonitorHelp').classList.remove('dim-line');
+  $('bioMonitorHelp').textContent = $('bioExitHelp').textContent = BIO_EXIT_HELP;
+  for (const id of ['mgBiome', 'bioStart']) $(id).addEventListener('click', () => setBioEnabled(true));
+  for (const id of ['mgBiomeStop', 'bioStop']) $(id).addEventListener('click', () => setBioEnabled(false));
+} else {
+  $('mgBiome').addEventListener('click', () => setBioEnabled(!bio().enabled));
+}
 let macroClickAt = 0;                        // 화면에서 누른 직후엔 서버 값으로 되돌리지 않음 (저장이 늦게 갈 수 있음)
 $('mgMacro').addEventListener('click', () => {
   const on = !config.macro_on;
@@ -683,7 +704,7 @@ const macroFeatures = () => FEATS.filter(k => featCfg(k).enabled).length;
 let lastBio = null, lastMpop = null, lastMfish = null, lastMitem = null, lastMmerch = null, lastMcraft = null, lastMmatch = null, lastMblood = null;
 function syncMainTiles() {
   const bOn = !!bio().enabled;
-  setTile('biome', bOn);
+  setTile('biome', bOn, window.acruxDesktopApi ? '시작' : undefined);
   const cur = lastBio && lastBio.current;
   setText($('mtBiome'), bOn ? `작동 중 · ${cur ? bioName(cur) : '바이옴 확인 중'}`
     : (bio().player ? '꺼짐' : '꺼짐 · 플레이어 이름 필요'));
@@ -1457,6 +1478,8 @@ function setFeature(k, on, quiet) {
   const c = featCfg(k);
   c.enabled = !!on;
   queueSave({ [k]: JSON.parse(JSON.stringify(c)) });
+  // F3 reads native settings independently of the WebView.
+  if (window.acruxDesktopApi && !quiet) void flushSave();
   if (k === 'mfish' && !on) api('mfish_stop');
   if (k === 'mmerch' && !on) api('mmerch_stop');
   if (k === 'mcraft' && !on) api('mcraft_stop');
@@ -1471,6 +1494,7 @@ function setFeature(k, on, quiet) {
 }
 function setAllFeatures(on) {
   FEATS.forEach(k => setFeature(k, on, true));
+  if (window.acruxDesktopApi) void flushSave();
   toast(on ? '기능 전부 켜짐' : '기능 전부 꺼짐');
 }
 document.addEventListener('change', e => {
@@ -2401,19 +2425,28 @@ $('retFromBiome').addEventListener('click', () => {
   if (!l) return toast('바이옴 매크로 설정에 브섭 링크가 없음');
   ret().ps_link = l; fillRet(); saveRet(); toast('브섭 링크 가져옴'); Tutorial.refresh();
 });
+let retPending = false;
 $('retTest').addEventListener('click', async () => {
-  if (await flushSave() === false) return;
-  const r = await api('ret_test');
-  toast(r.error || (r.manual
-    ? '내 서버 링크를 열었습니다. Play와 Skip 위치가 지정되지 않아 직접 입장해야 합니다.'
-    : '로블록스 종료 → 내 서버 접속 → Play'));
+  if (retPending) return;
+  retPending = true;
+  $('retTest').disabled = true;
+  try {
+    if (await flushSave() === false) return;
+    const r = await api('ret_test');
+    toast(r.error || (r.manual
+      ? '내 서버 링크를 열었습니다. Play와 Skip 위치가 지정되지 않아 직접 입장해야 합니다.'
+      : '로블록스 종료 → 내 서버 접속 → Play'));
+  } finally {
+    retPending = false;
+    $('retTest').disabled = false;
+  }
 });
 function updateRet(st) {
   st = Mods.pipe('ret', st);                       // 모드가 상태를 덧붙임 (모드 일이 도는 중)
   const run = !!(st && st.running);
   document.querySelectorAll('[data-ret-dot]').forEach(d => setData(d, 's', run ? 'flux' : ''));
   document.querySelectorAll('[data-ret-state]').forEach(t => setText(t, run ? (st.msg || '복귀 중') : '대기'));
-  $('retTest').disabled = run;
+  $('retTest').disabled = retPending || run;
 }
 
 // ---------------------------------------------------------------- 바이옴 매크로
@@ -2421,7 +2454,7 @@ const bio = () => (config.biome ||= { enabled: false, player: '', ps_link: '', w
 // 덜 희귀한 것 → 희귀한 것 (멘션 설정에는 거꾸로: 희귀한 것부터)
 const BIOME_LIST = ['WINDY', 'SNOWY', 'RAINY', 'SANDSTORM', 'HELL', 'STARFALL', 'HEAVEN', 'CORRUPTION', 'NULL',
                     'GLITCHED', 'DREAMSPACE', 'CYBERSPACE', 'LOSTFOREST', 'SINGULARITY', 'RADIANTFOREST',
-                    'PUMPKINMOON', 'GRAVEYARD', 'BLOODRAIN'];      // 끝의 셋: 할로윈 이벤트
+                    'PUMPKINMOON', 'GRAVEYARD', 'BLOODRAIN', ...(window.acruxDesktopApi ? ['AURORA'] : [])];
 const saveBio = () => queueSave({ biome: JSON.parse(JSON.stringify(bio())) });
 const RARE = ['GLITCHED', 'DREAMSPACE', 'CYBERSPACE'];
 
@@ -2441,17 +2474,36 @@ function fillBiome() {
 function syncBioToggles() {
   const on = !!bio().enabled;
   $('bioEnabled').checked = on;
+  if (window.acruxDesktopApi) {
+    $('mgBiome').disabled = $('bioStart').disabled = bioBusy || on;
+    $('mgBiomeStop').disabled = $('bioStop').disabled = bioBusy || !on;
+  }
   document.querySelectorAll('[data-toggle="biome"]').forEach(i => { i.checked = on; });
   if (config) syncMainTiles();
 }
-function setBioEnabled(on) {
+async function setBioEnabled(on) {
+  if (window.acruxDesktopApi && (bioBusy || on === !!bio().enabled)) return;
   if (on && !bio().player) {
     syncBioToggles();                       // 플레이어 이름이 없으면 켜지 않고 설정 튜토리얼로
     toast('플레이어 이름을 먼저 입력해주세요');
     if (!Tutorial.isOpen()) Tutorial.start('biome');
     return;
   }
-  bio().enabled = on; syncBioToggles(); saveBio();
+  if (window.acruxDesktopApi) {
+    bioBusy = true;
+    syncBioToggles();
+    try {
+      if (on && await flushSave() === false) return;
+      const result = await api('biome_control', { enabled: on });
+      if (result.error) { toast(result.error); return; }
+      bio().enabled = result.enabled;
+    } finally {
+      bioBusy = false;
+      syncBioToggles();
+    }
+  } else {
+    bio().enabled = on; syncBioToggles(); saveBio();
+  }
   toast('바이옴 매크로 ' + (on ? '켜짐' : '꺼짐'));
 }
 
@@ -2513,6 +2565,10 @@ $('bioTest').addEventListener('click', async () => {
 let lastBioHist = '';
 function updateBiome(st) {
   if (!st) return;
+  if (window.acruxDesktopApi && !bioBusy && typeof st.enabled === 'boolean' && bio().enabled !== st.enabled) {
+    bio().enabled = st.enabled;
+    syncBioToggles();
+  }
   const cur = st.current;
   setText($('biomeNow'), cur ? `바이옴: ${bioName(cur)}` : '바이옴 인식 안 됨');
   setData($('biomeDot'), 's', cur ? (RARE.includes(cur) ? 'rare' : 'flux') : '');
@@ -2594,7 +2650,8 @@ const Tutorial = (() => {
              <p class="dim">게임 속 닉네임과 같아야 바이옴을 감지합니다. 필수 항목입니다.</p>`,
       target: () => $('bioPlayer').closest('.row'), input: true, requires: () => !!bio().player, needs: 'side' },
     { title: '브섭 링크를 입력해주세요',
-      body: `<p>바이옴 알림에 함께 표시할 <b>비공개 서버 링크</b>를 붙여넣어주세요.</p>
+      body: window.acruxDesktopApi ? '<p>' + BIO_LINK_HELP + '</p>' :
+            `<p>바이옴 알림에 함께 표시할 <b>비공개 서버 링크</b>를 붙여넣어주세요.</p>
              <p class="dim">선택 항목입니다. 필요 없으면 이 단계를 건너뛰어주세요.</p>`,
       target: () => $('bioPs').closest('.row'), input: true, optional: true, needs: 'side' },
     { id: 'hookSide', ...secStep(biomePage, 'bio-hooks', '디스코드 웹후크'),
@@ -2608,7 +2665,9 @@ const Tutorial = (() => {
              <p class="dim">튜토리얼이 끝난 뒤 위쪽 [테스트 전송]으로 확인할 수 있습니다. 선택 항목입니다.</p>`,
       target: () => biomePage().querySelector('.sec[data-sec="bio-hooks"] .card.form'), input: true, optional: true, needs: 'hookSide' },
     { id: 'done', title: '설정이 완료되었습니다',
-      body: `<p>바이옴 매크로 설정이 끝났습니다.</p>
+      body: window.acruxDesktopApi
+        ? '<p>메인 화면이나 바이옴 설정에서 <b>시작</b>을 누르세요. 감시 중에는 <b>정지</b>만 누를 수 있습니다.</p><p class="dim">' + BIO_EXIT_HELP + '</p>'
+        : `<p>바이옴 매크로 설정이 끝났습니다.</p>
              <p>메인 화면 <b>바이옴 매크로</b>의 <b>시작</b> 버튼이나, 설정 화면 위쪽 스위치를 켜면 알림을 보냅니다.</p>
              <p class="dim">프로그램을 켤 때마다 꺼진 상태로 시작합니다.</p>` },
   ];

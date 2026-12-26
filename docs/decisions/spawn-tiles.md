@@ -6,7 +6,7 @@ authority: source
 summary: 스폰을 원점으로 이동 입력의 거리와 방향을 타일 좌표에 누적한다. 경로 기록과 이동은 화면 대조 없이 실행한다.
 owners: [src-tauri/src/trail.rs, src-tauri/src/trail/desktop.rs, src-tauri/src/navigation.rs, src-tauri/src/mobile_routes.rs, src-tauri/src/lib.rs, src-tauri/src/android.rs, src-tauri/gen/android/app/src/main/java/com/acrux/next/TileWalk.kt]
 tags: [alpha, navigation, tiles]
-related: [spec-fishing, spec-app, spec-acceptance, tasks, verify-tablet-tracking, verify-spawn-input]
+related: [spec-fishing, spec-app, spec-acceptance, tasks, verify-tablet-tracking, verify-spawn-input, verify-alpha-114-fixes]
 ---
 
 # D-004 스폰에서 시작하는 타일 이동
@@ -32,6 +32,8 @@ related: [spec-fishing, spec-app, spec-acceptance, tasks, verify-tablet-tracking
 3. 재생 시 매 끝점의 좌표 차로 방향과 거리를 복원한다. 이동 거리 보정은 50~150%이며 기본 100%다. 누적 이동 시간에 보정을 곱하고 제자리 대기를 더해 각 구간 종료 시각을 정한다. 이동 중 점프는 보정된 구간과 함께 실행하고 제자리 점프와 중간 대기는 원래 길이를 유지한다.
 4. [PC 입력](../../src-tauri/src/trail/desktop.rs)은 바뀐 키만 누르거나 놓는다. [Android 입력](../../src-tauri/gen/android/app/src/main/java/com/acrux/next/TileWalk.kt)은 조이스틱과 점프 손가락을 구분하고 남은 시간만큼만 터치를 잇는다. 시작 시각 하나를 기준으로 다음 마감을 계산해 이전 구간 처리 시간을 매번 더하지 않는다.
 5. 입력 드라이버가 완료를 알린 뒤 다음 단계로 넘어간다. 도중 정지, 게임 전환, 입력 실패, 화면 크기 변경, 심한 지연 시 남은 입력을 중단한다. 이동 중 Android는 캡처 버퍼를 분리한다. 낚시·상점 등 화면 판정 단계에 돌아가면 캡처를 다시 사용한다.
+
+[12월 26일 보완](../verification/alpha-114-fixes.md#길-기록과-재생)에서는 재설정 입력의 완료 시각부터 다음 대기 시간을 보장한다. PC에서 이미 지나간 8ms 이하의 중간 키 상태는 앞뒤가 서로 다른 이동이고 각각 키 하나씩만 바뀌며 점프가 같을 때 한 구간만 건너뛸 수 있다. 50ms를 넘는 지연, 연속 누락, 별도 방향이나 점프 누락은 이동을 중단한다. Android는 손가락을 떼는 시각과 응답을 받은 시각을 나눠 기록한다. 회전이 끝나는 구간에서도 조이스틱과 점프를 각각 해제한다.
 
 ## 한계와 검증
 

@@ -77,7 +77,17 @@ function desktop(options = {}) {
       },
       macroAction: (action, payload = {}, generation) => invoke('macro_action', { action, payload, generation }),
     },
-    './biome': { biomeStatus: async () => { if (options.biomeError) throw new Error(options.biomeError); return { settings: {}, history: [], current: null, owner: '', watching: false }; } },
+    './biome': {
+      biomeStatus: async () => {
+        if (options.biomeError) throw new Error(options.biomeError);
+        return { settings: { enabled: options.monitor ?? false }, history: [], current: null, owner: '', watching: false };
+      },
+      saveBiome: async (field, value) => {
+        calls.push(['save_biome', { field, value }]);
+        options.monitor = value;
+        return { settings: { enabled: value } };
+      },
+    },
   };
   const focus = new Set();
   const window = { dispatchEvent: event => errors.push(event.detail),
@@ -304,7 +314,7 @@ test('native save rejection restores failed form values while preserving a newer
   const app = fs.readFileSync(path.join(__dirname, '../src/web/app.js'), 'utf8');
   const fragment = app.slice(app.indexOf('let saving = Promise.resolve()'), app.indexOf('// ---------------------------------------------------------------- 로그'));
   const renders = [], context = {
-    window: { acruxDesktopApi() {} }, config: { mfish: { bite_max: 9999 }, mitem: { enabled: true } },
+    window: { acruxDesktopApi() {}, addEventListener() {} }, config: { mfish: { bite_max: 9999 }, mitem: { enabled: true } },
     pending: { mfish: { bite_max: 9999 } }, saveTimer: null, LOCAL_KEYS: ['mfish','mitem'],
     api: async () => ({ config: { mfish: { bite_max: 60 }, mitem: { enabled: false } }, error: '범위 오류' }),
     toast() {}, renderSummary() {}, renderMpos() {}, rerenderMove() {}, setTimeout() {}, clearTimeout() {},
@@ -469,7 +479,7 @@ test('editing live settings and saving after an F7 stop never restart the spawn 
 
 test('rejoin awaits the debounced form save and does not open an old link on failure', async () => {
   const app = fs.readFileSync(path.join(__dirname, '../src/web/app.js'), 'utf8');
-  const fragment = app.slice(app.indexOf("$('retTest').addEventListener"), app.indexOf('function updateRet('));
+  const fragment = app.slice(app.indexOf("let retPending ="), app.indexOf('function updateRet('));
   const calls = [];
   let click, finish;
   const context = {
@@ -484,6 +494,7 @@ test('rejoin awaits the debounced form save and does not open an old link on fai
   finish(false); await failed;
   assert.deepEqual(calls, []);
   const saved = click();
+  await click();
   assert.deepEqual(calls, []);
   finish(true); await saved;
   assert.equal(calls[0], 'ret_test');
@@ -497,4 +508,27 @@ test('F3 start failure is displayed once even if the log request is repeated', a
   await app.api('poll', {});
   await app.api('poll', {});
   assert.deepEqual(app.errors, [msg]);
+});
+
+test('biome start awaits a pending link edit and a native exit stays off on the next poll', async () => {
+  let resume;
+  const options = { saveWait: new Promise(resolve => { resume = resolve; }) };
+  const app = desktop(options);
+  await app.api('state', {});
+  const edit = app.api('set_config', { patch: { biome: { ...defaults.biome, player: 'Name', ps_link: 'https://roblox.com/share?code=demo' } } });
+  const start = app.api('biome_control', { enabled: true });
+  await flush();
+  const actions = () => app.calls.filter(([kind]) => kind === 'save_biome').map(([, data]) => data.value);
+  assert.deepEqual(actions(), []);
+  resume();
+  await edit;
+  assert.equal((await start).enabled, true);
+  assert.equal((await app.api('poll', {})).biome.enabled, true);
+  options.monitor = false;
+  assert.equal((await app.api('poll', {})).biome.enabled, false);
+  await app.api('set_config', { patch: { online_share: true } });
+  assert.deepEqual(actions(), [true]);
+  assert.equal(app.stored().biome.enabled, false);
+  await app.api('biome_control', { enabled: false });
+  assert.deepEqual(actions(), [true, false]);
 });

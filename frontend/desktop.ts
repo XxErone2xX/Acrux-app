@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { cancelDiscord, discordState, linkDiscord, unlinkDiscord } from "./discord";
-import { biomeStatus } from "./biome";
+import { biomeStatus, saveBiome } from "./biome";
 import defaults from "./desktop-defaults.json";
 import { control, macroAction, status, type FeatureName, type Status, type Tuning } from "./engine";
 
@@ -46,6 +46,7 @@ function load(): Config {
 }
 
 const config = load();
+let biomeRevision = 0;
 const saved = () => ({ config: structuredClone(config) });
 const persist = () => localStorage.setItem(key, JSON.stringify({ ...config, macro_on: false }));
 const stopped = ["stopped", "중지됨"];
@@ -154,7 +155,7 @@ async function configureDesktop() {
 }
 
 async function moveTask(task: string) {
-  await configureDesktop();
+  await configSaves;
   await invoke("desktop_task", { task });
   return { ok: true };
 }
@@ -551,6 +552,7 @@ async function request(name: string, payload: Bag) {
           reportError(line.msg);
         }
       }
+      const revision = biomeRevision;
       const [biome, online] = await Promise.allSettled([biomeStatus(), invoke<{ online: number | null }>("online_status")]);
       updateConnection(s);
       applyStatus(s);
@@ -560,10 +562,11 @@ async function request(name: string, payload: Bag) {
         measuring: s.recording ? { place: s.recording.place, since: Date.now() / 1000 - s.recording.elapsed } : null,
       };
       const stats = (value: Status["stats"]) => ({ fish_success: value.success, fish_junk: value.junk, fish_fail: value.fail, fish_full: value.full });
-      const bio = biome.status === "fulfilled" ? biome.value : undefined;
+      const bio = biome.status === "fulfilled" && revision === biomeRevision ? biome.value : undefined;
+      if (bio) (config.biome as Bag).enabled = bio.settings.enabled;
       return {
         biome: bio ? {
-          current: bio.current, history: bio.history, owner: bio.owner, log: bio.watching,
+          enabled: bio.settings.enabled, current: bio.current, history: bio.history, owner: bio.owner, log: bio.watching,
           job: bio.job, safe: bio.safe, safe_left: bio.safeLeft, held: bio.held,
         } : null,
         online: online.status === "fulfilled" ? online.value.online : null, online_on: online.status === "fulfilled",
@@ -583,9 +586,10 @@ async function request(name: string, payload: Bag) {
     case "discord_logout": return unlinkDiscord();
     case "ret_test": {
       await configSaves;
-      const result = await invoke<{ ok: boolean; why: string; manual?: boolean }>("desktop_return_private");
+      const result = await invoke<{ ok: boolean; why: string; message?: string; manual?: boolean }>("desktop_return_private");
       const errors: Record<string, string> = {
         no_link: "복귀에 사용할 Roblox 비공개 서버 링크를 입력하세요.",
+        launch: result.message || "Roblox를 열지 못했습니다.",
         busy: "실행 중인 작업이 끝난 뒤 다시 시도하세요.",
         returning: "이미 비공개 서버로 복귀 중입니다.",
       };
@@ -596,6 +600,15 @@ async function request(name: string, payload: Bag) {
     }
     case "game_view":
       await showGameFrame(); return { ok: true };
+    case "biome_control": {
+      if (typeof payload.enabled !== "boolean") throw new Error("바이옴 설정을 확인하세요.");
+      if (payload.enabled) await configSaves;
+      const result = await saveBiome("enabled", payload.enabled);
+      ++biomeRevision;
+      (config.biome as Bag).enabled = result.settings.enabled;
+      persist();
+      return { enabled: result.settings.enabled };
+    }
     case "webhook_test":
       await invoke("biome_test");
       return { queued: true };
@@ -634,11 +647,11 @@ async function request(name: string, payload: Bag) {
       return { mfish: { ...config.mfish }, done: "낚시 대기 창 · 미니게임 창" };
     }
     case "move_place":
-      await configSaves; await loadNativeConfig(); await configureDesktop();
+      await configSaves; await loadNativeConfig();
       await invoke("desktop_move_place", { place: Number(payload.place) });
       return { ok: true };
     case "move_record":
-      await configSaves; await loadNativeConfig(); await configureDesktop();
+      await configSaves; await loadNativeConfig();
       await invoke("desktop_record", { place: Number(payload.place) });
       return { ok: true };
     case "move_route_clear": {

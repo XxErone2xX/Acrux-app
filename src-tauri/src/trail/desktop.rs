@@ -29,6 +29,31 @@ pub(crate) fn drive(
     )
 }
 
+// A 4 ms keyboard poll can sample both (or neither) of two keys as
+// the player turns. When that transient state is already over, switch
+// directly to the intended chord without sending an extra late input.
+fn expired_transition(plan: &[Segment], index: usize) -> bool {
+    if index == 0 || index + 1 >= plan.len() {
+        return false;
+    }
+    let before = plan[index - 1];
+    let current = plan[index];
+    let next = plan[index + 1].input;
+    let mid = current.input;
+    let prev = before.input;
+    // Each physical direction key changes one axis by one. A transition
+    // contains exactly the release and press, not a third direction.
+    let one_key = |a: super::Input, b: super::Input| a.x.abs_diff(b.x) + a.y.abs_diff(b.y) == 1;
+    current.end_us.saturating_sub(before.end_us) <= 8_000
+        && prev.moving()
+        && next.moving()
+        && prev != next
+        && prev.jump == mid.jump
+        && mid.jump == next.jump
+        && one_key(prev, mid)
+        && one_key(mid, next)
+}
+
 fn run(
     plan: &[Segment],
     mut valid: impl FnMut() -> bool,
@@ -39,6 +64,7 @@ fn run(
 ) -> bool {
     let mut held = [false; 5];
     let mut origin = None;
+    let mut skipped = false;
     let mut success = !plan.is_empty();
     'walking: for (index, seg) in plan.iter().enumerate() {
         if !valid() {
@@ -53,7 +79,17 @@ fn run(
             start + Duration::from_micros(plan[index - 1].end_us.into())
         };
         let late = |at: Duration| at >= until || at.saturating_sub(due) > STALL;
-        if late(now()) {
+        let at = now();
+        if !skipped
+            && at >= until
+            && at.saturating_sub(due) <= STALL
+            && expired_transition(plan, index)
+        {
+            skipped = true;
+            continue;
+        }
+        skipped = false;
+        if late(at) {
             // Never burst through missed turns after a process stall.
             success = false;
             break;
@@ -178,6 +214,75 @@ mod tests {
             ));
             assert_eq!(edges, [(0x57, true), (0x57, false)]);
         }
+    }
+
+    #[test]
+    fn delayed_poll_can_cross_a_single_sample_overlap_but_never_a_jump() {
+        for (bridge, ok) in [
+            (&[0x57, 0x44][..], true),
+            (&[][..], true),
+            (&[0x20][..], false),
+            (&[0x41][..], false),
+        ] {
+            let mut rec = Recording::default();
+            for (at, keys) in [
+                (0, &[0x57][..]),
+                (200_000, bridge),
+                (204_000, &[0x44][..]),
+                (400_000, &[][..]),
+            ] {
+                rec.sample(Input::keys(keys), at);
+            }
+            let plan = rec.finish().unwrap().plan(100.).unwrap();
+            let clock = Cell::new(Duration::ZERO);
+            let mut keys = vec![];
+            let finished = run(
+                &plan,
+                || {
+                    if clock.get().as_micros() == 200_000 {
+                        clock.set(Duration::from_micros(205_000));
+                    }
+                    true
+                },
+                |vk, down| {
+                    keys.push((clock.get().as_micros(), vk, down));
+                    true
+                },
+                || clock.get(),
+                |duration| clock.set(clock.get() + duration),
+                |_, _| {},
+            );
+            assert_eq!(finished, ok, "{bridge:?}");
+            if ok {
+                assert_eq!(
+                    keys,
+                    [
+                        (0, 0x57, true),
+                        (205_000, 0x57, false),
+                        (205_000, 0x44, true),
+                        (400_000, 0x44, false)
+                    ]
+                );
+            } else {
+                assert_eq!(keys, [(0, 0x57, true), (205_000, 0x57, false)]);
+            }
+        }
+    }
+
+    #[test]
+    fn only_an_intermediate_key_release_or_overlap_may_expire() {
+        let bridge = |start: &[u16], mid: &[u16], next: &[u16]| {
+            let mut rec = Recording::default();
+            rec.sample(Input::keys(start), 0);
+            rec.sample(Input::keys(mid), 200_000);
+            rec.sample(Input::keys(next), 204_000);
+            rec.sample(Input::default(), 400_000);
+            expired_transition(&rec.finish().unwrap().plan(100.).unwrap(), 1)
+        };
+        // WA → W → WD is a release then a press. WA → WD → SD
+        // passes through an independent direction and must never be lost.
+        assert!(bridge(&[0x57, 0x41], &[0x57], &[0x57, 0x44]));
+        assert!(!bridge(&[0x57, 0x41], &[0x57, 0x44], &[0x53, 0x44]));
     }
 
     #[test]

@@ -6,7 +6,7 @@ authority: source
 summary: 알파 설치, 자동 업데이트, 빌드 및 이식 이력을 설명한다.
 owners: [.github/workflows/alpha.yml, src-tauri/src/updates.rs]
 tags: [alpha]
-related: [current-now]
+related: [current-now, verify-alpha-114-fixes]
 ---
 
 # Acrux 알파 (Tauri)
@@ -93,6 +93,14 @@ Windows·Android는 #113부터, Mac·Linux는 [알파 #114](verification/spawn-i
 이동 완료는 입력이 끝났다는 뜻입니다. 재설정 실패, 벽에 걸린 상황이나 실제 도착은 감지하지 못합니다. 매번 다른 방향이나 다른 곳에서 멈춘다면 출발 방향과 속도 효과를 먼저 확인하고 장애물에서 여유를 둔 경로로 다시 기록하세요. 낚시·상점의 화면 확인은 이동이 끝난 뒤 진행합니다.
 
 [스폰 좌표와 이동 거리 계산](decisions/spawn-tiles.md) · [검사 범위](verification/spawn-input.md)
+
+### 바이옴 감시 시작과 정지
+
+[12월 26일 로컬 변경](verification/alpha-114-fixes.md)은 공개 알파 #114에 포함되지 않았습니다. PC 홈·바이옴 설정 또는 Android 앱·조작 창에서 **시작**과 **정지**를 따로 누릅니다. PC에서는 플레이어 이름을 먼저 입력하세요. 바이옴 설정에 비공개 서버 링크를 넣으면 시작할 때 해당 링크를 엽니다. 비워 두면 현재 게임을 감시합니다.
+
+- **정지**를 직접 누르면 바이옴 감시만 끕니다.
+- 감시 중 현재 서버에서 나간 것이 로그로 확인되면 **모든 매크로와 자동 복귀가 멈춥니다**. 등록한 웹후크마다 멘션 없이 `macro stop`을 한 번 보냅니다. 웹후크가 없어도 정지합니다.
+- 오로라 감지와 [바이옴별 시작·종료 색상](spec/connections.md#bio-02-웹후크멘션안전-모드)을 추가했습니다.
 
 ### 화면과 빌드
 

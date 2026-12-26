@@ -26,18 +26,19 @@ use windows_sys::Win32::{
     UI::Shell::ShellExecuteW,
     UI::{
         Input::KeyboardAndMouse::{
-            GetAsyncKeyState, MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD,
-            INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE,
-            KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN,
-            MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP,
-            MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT, VK_ESCAPE, VK_F3, VK_F6, VK_F7, VK_LBUTTON,
+            GetAsyncKeyState, GetKeyboardLayout, MapVirtualKeyExW, MapVirtualKeyW, SendInput,
+            INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
+            KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC,
+            MAPVK_VSC_TO_VK_EX, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
+            MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK,
+            MOUSEINPUT, VK_ESCAPE, VK_F3, VK_F6, VK_F7, VK_LBUTTON,
         },
         WindowsAndMessaging::{
-            FindWindowExW, GetAncestor, GetClassNameW, GetClientRect, GetCursorPos,
-            GetForegroundWindow, GetSystemMetrics, GetWindowThreadProcessId, IsIconic,
-            IsWindowVisible, PostMessageW, SetForegroundWindow, ShowWindow, WindowFromPoint,
-            GA_ROOT, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
-            SW_RESTORE, SW_SHOWNORMAL, WM_CLOSE,
+            FindWindowExW, GetAncestor, GetClientRect, GetCursorPos, GetForegroundWindow,
+            GetSystemMetrics, GetWindowThreadProcessId, IsIconic, IsWindowVisible, PostMessageW,
+            SetForegroundWindow, ShowWindow, WindowFromPoint, GA_ROOT, SM_CXVIRTUALSCREEN,
+            SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SW_RESTORE, SW_SHOWNORMAL,
+            WM_CLOSE,
         },
     },
 };
@@ -166,8 +167,7 @@ fn worker() {
             .is_some_and(|job| job.desktop_recording());
         if recording {
             if geometry.is_some() {
-                let keys =
-                    [0x57, 0x41, 0x53, 0x44, 0x20].map(|key| if pressed(key) { key } else { 0 });
+                let keys = movement_sample(hwnd);
                 runtime().record_desktop_sample(&keys, crate::now());
             }
             let arrived = pressed(VK_F6);
@@ -210,12 +210,14 @@ fn worker() {
             {
                 surface = Surface::new(source.0, w, h);
             }
-            input = surface
+            if let Some((command, current)) = surface
                 .as_mut()
                 .and_then(|s| s.capture(source.0, origin))
-                .and_then(|frame| crate::desktop_frame(&frame));
-            // Observation may complete a job or yield fishing before producing input.
-            generation = runtime().generation;
+                .and_then(|frame| crate::desktop_frame(&frame, generation))
+            {
+                input = Some(command);
+                generation = current;
+            }
         }
         if let Some(input) = input {
             if !runtime().input_current(generation) {
@@ -277,35 +279,43 @@ fn game_executable(name: &str) -> bool {
         .any(|candidate| name.eq_ignore_ascii_case(candidate))
 }
 
-// main's window choice: prefer a visible game client over small auxiliary windows.
+// Some clients change the title after joining. Search by client class as
+// well, and do not wait on invisible helper windows when closing a session.
+fn player_pid(window: HWND) -> Option<u32> {
+    if window.is_null() || unsafe { IsWindowVisible(window) } == 0 {
+        return None;
+    }
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(window, &mut pid) };
+    (pid != 0 && game_process(pid)).then_some(pid)
+}
+
 fn game_window() -> Option<HWND> {
+    use std::ptr::null;
+    let class: Vec<u16> = "WINDOWSCLIENT\0".encode_utf16().collect();
     let title: Vec<u16> = "Roblox\0".encode_utf16().collect();
-    let mut window = null_mut();
+    let foreground = unsafe { GetForegroundWindow() };
     let mut best = None;
-    for _ in 0..64 {
-        window = unsafe { FindWindowExW(null_mut(), window, std::ptr::null(), title.as_ptr()) };
-        if window.is_null() {
+    for (class_filter, title_filter) in [(class.as_ptr(), null()), (null(), title.as_ptr())] {
+        let mut window = null_mut();
+        for _ in 0..64 {
+            window = unsafe { FindWindowExW(null_mut(), window, class_filter, title_filter) };
+            if window.is_null() {
+                break;
+            }
+            if player_pid(window).is_none() {
+                continue;
+            }
+            let Some((_, width, height)) = client(window) else {
+                continue;
+            };
+            let score = (window == foreground, i64::from(width) * i64::from(height));
+            if best.as_ref().is_none_or(|(old, _)| score > *old) {
+                best = Some((score, window));
+            }
+        }
+        if best.is_some() {
             break;
-        }
-        let mut pid = 0;
-        unsafe { GetWindowThreadProcessId(window, &mut pid) };
-        if pid == 0 || !game_process(pid) {
-            continue;
-        }
-        let Some((_, width, height)) = client(window) else {
-            continue;
-        };
-        let mut class = [0u16; 64];
-        let len = unsafe { GetClassNameW(window, class.as_mut_ptr(), class.len() as i32) };
-        let is_client =
-            len > 0 && String::from_utf16_lossy(&class[..len as usize]) == "WINDOWSCLIENT";
-        let score = (
-            unsafe { IsWindowVisible(window) } != 0,
-            is_client,
-            i64::from(width) * i64::from(height),
-        );
-        if best.as_ref().is_none_or(|(old, _)| score > *old) {
-            best = Some((score, window));
         }
     }
     best.map(|(_, window)| window)
@@ -357,22 +367,44 @@ pub fn open_url(url: &str) -> Result<(), String> {
 }
 
 pub fn rejoin(url: &str, generation: i32) -> Result<(), String> {
-    if let Some(window) = game_window() {
+    let check = || {
+        if runtime().generation != generation {
+            Err("서버 복귀가 취소됐습니다.".to_owned())
+        } else {
+            Ok(())
+        }
+    };
+    check()?;
+    if let Some((window, pid)) = game_window().and_then(|w| player_pid(w).map(|pid| (w, pid))) {
+        runtime().push_log("서버 복귀 · Roblox 창 종료 대기".into());
+        check()?;
         if unsafe { PostMessageW(window, WM_CLOSE, 0, 0) } == 0 {
             return Err("Roblox 창을 닫지 못했습니다.".into());
         }
-        let until = Instant::now() + Duration::from_secs(5);
-        while game_available() && Instant::now() < until {
+        let until = Instant::now() + Duration::from_secs(10);
+        while player_pid(window) == Some(pid) {
+            check()?;
+            if Instant::now() >= until {
+                return Err(
+                    "Roblox 창이 닫히지 않았습니다. 게임을 종료한 뒤 다시 시도하세요.".into(),
+                );
+            }
             thread::sleep(Duration::from_millis(100));
         }
-        if game_available() {
-            return Err("Roblox 창이 닫히지 않았습니다.".into());
-        }
     }
-    if runtime().generation != generation {
-        return Err("서버 복귀가 취소됐습니다.".into());
+    check()?;
+    runtime().push_log("서버 복귀 · 비공개 서버 열기".into());
+    let browser = crate::server_check::open_private_link(url, |destination| {
+        check()?;
+        open_url(destination)
+    })?;
+    check()?;
+    if browser {
+        runtime().push_log(
+            "Roblox 실행 연결을 사용할 수 없어 브라우저로 열었습니다. 입장을 확인하세요.".into(),
+        );
     }
-    open_url(url)
+    Ok(())
 }
 
 /// Capture only the real foreground client's pixels, never another app covering it.
@@ -560,8 +592,39 @@ fn chat_key(key: u16, scan: u16) -> bool {
     matches!(key, 0xbf | 0x6f) || scan & 0xff == 0x35
 }
 
+// Roblox movement uses the physical keys. Do not translate a recorded
+// direction through a possibly different keyboard layout in the worker.
+fn game_scan(key: u16) -> Option<u16> {
+    Some(match key {
+        0x57 => 0x11, // W
+        0x41 => 0x1e, // A
+        0x53 => 0x1f, // S
+        0x44 => 0x20, // D
+        0x20 => 0x39, // Space
+        0x1b => 0x01, // Esc
+        0x52 => 0x13, // R
+        0x0d => 0x1c, // Enter
+        _ => return None,
+    })
+}
+
+fn movement_sample(hwnd: HWND) -> [u16; 5] {
+    let tid = unsafe { GetWindowThreadProcessId(hwnd, null_mut()) };
+    let layout = unsafe { GetKeyboardLayout(tid) };
+    [0x57, 0x41, 0x53, 0x44, 0x20].map(|key| {
+        let scan = game_scan(key).unwrap();
+        let mapped = unsafe { MapVirtualKeyExW(scan.into(), MAPVK_VSC_TO_VK_EX, layout) } as u16;
+        if mapped != 0 && !chat_key(mapped, scan) && pressed(mapped) {
+            key
+        } else {
+            0
+        }
+    })
+}
+
 fn key_input(key: u16, release: bool) -> bool {
-    let scan = unsafe { MapVirtualKeyW(u32::from(key), MAPVK_VK_TO_VSC) } as u16;
+    let scan = game_scan(key)
+        .unwrap_or_else(|| unsafe { MapVirtualKeyW(u32::from(key), MAPVK_VK_TO_VSC) } as u16);
     if scan == 0 {
         return false;
     }
@@ -615,9 +678,9 @@ fn unicode_input(unit: u16, release: bool) -> bool {
 
 /// Replace the already-focused search/amount field; never append to its old text.
 fn replace_text(hwnd: HWND, text: &str, submit: bool, generation: i32) -> bool {
-    if text.trim_start().starts_with('/')
+    if text.contains('/')
+        || text.chars().any(char::is_control)
         || text.encode_utf16().count() > 8192
-        || text.contains('\0')
         || !keep_input(hwnd, generation)
     {
         return false;
@@ -893,6 +956,18 @@ impl Drop for Surface {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn movement_and_reset_scans_never_include_chat_or_repeat_a_key() {
+        let mut seen = std::collections::HashSet::new();
+        for vk in [0x57, 0x41, 0x53, 0x44, 0x20, 0x1b, 0x52, 0x0d] {
+            let sc = game_scan(vk).unwrap();
+            assert!(seen.insert(sc));
+            assert!(!chat_key(vk, sc));
+        }
+        assert_eq!(game_scan(0x57), Some(0x11));
+        assert_eq!(game_scan(0x20), Some(0x39));
+    }
 
     #[test]
     fn chat_guard_keeps_movement_zoom_and_reset_keys() {

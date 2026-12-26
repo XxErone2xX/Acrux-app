@@ -28,6 +28,7 @@ const TARGETS: &[&str] = &[
     "PUMPKINMOON",
     "GRAVEYARD",
     "BLOODRAIN",
+    "AURORA",
 ];
 const RARE: &[&str] = &["GLITCHED", "DREAMSPACE", "CYBERSPACE"];
 const SAFE_SECONDS: u64 = 60;
@@ -90,6 +91,22 @@ impl Settings {
         self
     }
 
+    pub fn start_link(&self, was_enabled: bool) -> Result<Option<String>, String> {
+        if was_enabled || !self.enabled {
+            return Ok(None);
+        }
+        #[cfg(desktop)]
+        if self.player.trim().trim_start_matches('@').trim().is_empty() {
+            return Err("플레이어 이름을 먼저 입력해주세요".into());
+        }
+        if self.ps_link.trim().is_empty() {
+            return Ok(None);
+        }
+        crate::server_check::roblox_deep_link(&self.ps_link)
+            .map(Some)
+            .ok_or_else(|| "바이옴 설정의 비공개 서버 링크를 확인하세요.".into())
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         if self.webhooks.len() > 32
             || self
@@ -115,9 +132,6 @@ pub enum Edit {
     PsLink(String),
     Everyone(bool),
     SafeMode(bool),
-    #[cfg(target_os = "android")]
-    #[serde(skip)]
-    Toggle,
 }
 impl Edit {
     pub fn apply(self, mut settings: Settings) -> Settings {
@@ -127,8 +141,6 @@ impl Edit {
             Self::PsLink(value) => settings.ps_link = value,
             Self::Everyone(value) => settings.everyone = value,
             Self::SafeMode(value) => settings.safe_mode = value,
-            #[cfg(target_os = "android")]
-            Self::Toggle => settings.enabled = !settings.enabled,
         }
         settings.normalized()
     }
@@ -156,6 +168,9 @@ struct State {
     message: String,
     primary: i32,
     disconnected: bool,
+    join_source: i32,
+    #[cfg(desktop)]
+    launch_cursor: Option<(std::path::PathBuf, u64)>,
     session: Arc<()>,
     #[cfg(test)]
     outbox: Vec<Delivery>,
@@ -178,6 +193,9 @@ impl Default for State {
             message: "꺼짐".into(),
             primary: 0,
             disconnected: false,
+            join_source: 0,
+            #[cfg(desktop)]
+            launch_cursor: None,
             session: Arc::new(()),
             #[cfg(test)]
             outbox: Vec::new(),
@@ -263,20 +281,40 @@ pub fn load(settings: Settings) {
 pub fn configure(settings: Settings) {
     lock().configure(settings);
 }
-#[cfg(target_os = "android")]
-pub fn connection(watching: bool, message: String) {
-    lock().connection(watching, message);
+#[cfg(desktop)]
+pub fn start_after(settings: Settings, cursor: Option<(std::path::PathBuf, u64)>) {
+    let mut state = lock();
+    state.configure(settings);
+    state.launch_cursor = cursor;
 }
 #[cfg(target_os = "android")]
-pub fn line(line: &str, source: i32, snapshot: bool) {
+pub fn connection(watching: bool, message: String) {
+    let mut state = lock();
+    // A late service shutdown must not replace the reason for stopping.
+    if state.settings.enabled {
+        state.connection(watching, message);
+    }
+}
+#[cfg(target_os = "android")]
+pub fn line(line: &str, source: i32, snapshot: bool) -> bool {
+    // Use the same lock order as settings writes. Never seek the runtime
+    // mutex while holding the monitor mutex.
+    let mut runtime = (!snapshot && line.contains("Client:Disconnect")).then(crate::runtime);
     let mut state = lock();
     if !state.settings.enabled || (!snapshot && !state.watching) {
-        return;
+        return false;
     }
-    state.ingest(line, source, snapshot);
+    if state.ingest(line, source, snapshot) {
+        drop(state);
+        if let Some(runtime) = runtime.as_mut() {
+            runtime.stop_on_biome_exit();
+        }
+        return true;
+    }
     if !snapshot {
         state.release_held();
     }
+    false
 }
 pub fn skip_safe() -> bool {
     let mut state = lock();
@@ -303,6 +341,7 @@ impl State {
         self.job_since = None;
         self.primary = 0;
         self.disconnected = true;
+        self.join_source = 0;
     }
 
     fn connection(&mut self, watching: bool, message: String) {
@@ -316,6 +355,11 @@ impl State {
     fn configure(&mut self, settings: Settings) {
         let settings = settings.normalized();
         let changed = self.settings.enabled != settings.enabled;
+        if changed && settings.enabled && !settings.ps_link.trim().is_empty() {
+            // A deliberate launch can first produce the previous game's exit.
+            // Only the next join can arm this monitor.
+            self.end_session();
+        }
         if self.settings.player != settings.player {
             self.end_session();
             self.owner.clear();
@@ -397,22 +441,32 @@ impl State {
         self.announced = Some(name);
     }
 
-    fn ingest(&mut self, line: &str, source: i32, snapshot: bool) {
-        // Auxiliary logs can trail the selected stream. A conflicting exit is
-        // reason to withhold alerts, never to announce a disconnect on its own.
-        if !snapshot && self.primary != 0 && self.primary != source {
-            if line.contains("Client:Disconnect") {
-                self.end_session();
+    // Returns true only for the live, verified exit that disables this run.
+    fn ingest(&mut self, line: &str, source: i32, snapshot: bool) -> bool {
+        let exit = line.contains("Client:Disconnect");
+        // The secondary log may lag. Revoke pending mentions but keep the
+        // primary session armed so its real exit can still stop the macro.
+        let stream = if self.primary != 0 {
+            self.primary
+        } else if exit {
+            self.join_source
+        } else {
+            0
+        };
+        if !snapshot && stream != 0 && stream != source {
+            if exit {
+                self.cancel_alerts();
             }
-            return;
+            return false;
         }
         if let Some(join) = JOIN.captures(line) {
             let job = join[1].to_ascii_lowercase();
             if !snapshot && self.job.as_deref() == Some(job.as_str()) {
-                return;
+                return false;
             }
             self.end_session();
             self.disconnected = false;
+            self.join_source = source;
             self.job_since = Some(Instant::now());
             if self.settings.safe_mode {
                 self.log(format!(
@@ -421,40 +475,46 @@ impl State {
                 ));
             }
             self.job = Some(job);
-            return;
+            return false;
         }
-        if line.contains("Client:Disconnect") {
-            let notify = !snapshot && self.can_notify() && self.safe_left() == 0;
-            if !snapshot && !self.disconnected {
-                self.log("로블록스 접속 끊김".into());
-            }
+        if exit {
+            let stop = !snapshot
+                && !self.disconnected
+                && self.settings.enabled
+                && self.watching
+                && (self.owner == "ok" || cfg!(target_os = "android"))
+                && self.job.is_some();
             self.end_session();
-            if notify {
-                self.send(
-                    self.embed(
-                        "> ## Player has left the game (Disconnected/Left)".into(),
-                        0xff0000,
-                    ),
-                    true,
-                );
+            if stop {
+                // Safe mode delays biome mentions, never a stop. This one
+                // delivery must outlive cancellation of the old alerts.
+                self.settings.enabled = false;
+                if cfg!(target_os = "android") {
+                    self.watching = false;
+                }
+                self.message = "서버 이탈로 전체 매크로 정지".into();
+                self.log(self.message.clone());
+                let mut payload = self.embed("macro stop".into(), 0xff0000);
+                payload["allowed_mentions"] = json!({"parse":[]});
+                self.send(payload, false);
             }
-            return;
+            return stop;
         }
         if self.disconnected {
-            return;
+            return false;
         }
         let Some(name) = parse(line) else {
-            return;
+            return false;
         };
         if snapshot {
             // Restore display only. No history trigger, webhook, timer or mention.
             self.cancel_alerts();
             self.current = Some(name);
-            return;
+            return false;
         }
         self.primary = source;
         if self.current.as_deref() == Some(&name) {
-            return;
+            return false;
         }
         self.held = None;
         let previous = self.current.replace(name.clone());
@@ -470,13 +530,13 @@ impl State {
         ));
         let announced = self.announced.take();
         if !self.can_notify() {
-            return;
+            return false;
         }
         if let Some(previous) = previous.filter(|name| announced.as_ref() == Some(name)) {
             self.send(self.biome(&previous, false), true);
         }
         if !TARGETS.contains(&name.as_str()) {
-            return;
+            return false;
         }
         let left = self.safe_left();
         if left > 0 {
@@ -489,6 +549,7 @@ impl State {
         } else {
             self.start_alert(name);
         }
+        false
     }
 
     fn log(&mut self, message: String) {
@@ -508,7 +569,7 @@ impl State {
                 show(name),
                 Utc::now().timestamp()
             ),
-            0xffffff,
+            color(name),
         );
         let seconds = self.since.elapsed().as_secs();
         let mut fields = vec![
@@ -546,7 +607,10 @@ impl State {
             payload,
             session: scoped.then(|| Arc::downgrade(&self.session)),
         };
-        for hook in self.settings.webhooks.iter().filter(|url| !url.is_empty()) {
+        for (index, hook) in self.settings.webhooks.iter().enumerate() {
+            if hook.is_empty() || self.settings.webhooks[..index].contains(hook) {
+                continue;
+            }
             #[cfg(not(test))]
             enqueue(hook, delivery.clone());
             #[cfg(test)]
@@ -557,6 +621,21 @@ impl State {
         }
     }
 }
+fn color(name: &str) -> u32 {
+    match name {
+        "NULL" => 0x000000,
+        "CORRUPTION" => 0x4b0082,
+        "LOSTFOREST" => 0x006400,
+        "SANDSTORM" => 0xd2b48c,
+        "HELL" => 0x8b0000,
+        "HEAVEN" => 0xfffacd,
+        "CYBERSPACE" => 0x7fffd4,
+        "GLITCHED" => 0xadff2f,
+        "DREAMSPACE" => 0xffb6c1,
+        _ => 0xffffff,
+    }
+}
+
 fn show(name: &str) -> &str {
     match name {
         "LOSTFOREST" => "LOST FOREST",
@@ -786,12 +865,23 @@ pub fn watch_desktop() {
         let mut player = String::new();
         let mut owner: Option<bool> = None;
         let mut initial = Vec::new();
+        let mut floor = None;
         let user = Regex::new(
             r#"(?i)Players\.([^.']+)\.PlayerGui:WaitForChild\((?:"|\\")TutorialCursor(?:"|\\")\)"#,
         )
         .unwrap();
         loop {
-            let config = settings();
+            let config = {
+                let mut state = lock();
+                if let Some(cursor) = state.launch_cursor.take() {
+                    file = None;
+                    floor = Some(cursor);
+                }
+                if !state.settings.enabled {
+                    floor = None;
+                }
+                state.settings.clone()
+            };
             let requested = config.player.trim().trim_start_matches('@').trim();
             if player != requested {
                 player = requested.to_owned();
@@ -821,6 +911,14 @@ pub fn watch_desktop() {
                 reader.seek(SeekFrom::Start(previous))?;
                 let mut bytes = Vec::new();
                 reader.read_to_end(&mut bytes)?;
+                // The player name can precede a manual launch in the same
+                // log. Read it, but do not re-arm from that old server.
+                let skip = floor
+                    .as_ref()
+                    .filter(|(old, size)| fresh && old == &path && *size <= bytes.len() as u64)
+                    .map_or(0, |(_, size)| {
+                        String::from_utf8_lossy(&bytes[..*size as usize]).len()
+                    });
                 file = Some((path, previous + bytes.len() as u64));
                 pending.push_str(&String::from_utf8_lossy(&bytes));
                 let consumed = pending.rfind('\n').map_or(0, |i| i + 1);
@@ -833,8 +931,12 @@ pub fn watch_desktop() {
                         owner = Some(name.eq_ignore_ascii_case(&player));
                     }
                 }
+                let mut runtime = (!fresh
+                    && owner == Some(true)
+                    && pending[..consumed].contains("Client:Disconnect"))
+                .then(crate::runtime);
                 let mut state = lock();
-                if state.settings.player != config.player {
+                if state.settings.player != config.player || state.launch_cursor.is_some() {
                     file = None;
                     return Ok(());
                 }
@@ -845,11 +947,15 @@ pub fn watch_desktop() {
                 }
                 .into();
                 state.connection(true, "감시 중".into());
-                let events = lines.filter(|entry| {
-                    entry.contains("Joining game")
-                        || entry.contains("Client:Disconnect")
-                        || entry.contains("BloxstrapRPC")
-                });
+                let events = pending
+                    .get(skip..consumed)
+                    .unwrap_or("")
+                    .lines()
+                    .filter(|entry| {
+                        entry.contains("Joining game")
+                            || entry.contains("Client:Disconnect")
+                            || entry.contains("BloxstrapRPC")
+                    });
                 if fresh || owner != Some(true) {
                     // Keep just the latest session boundary and its most recent RPC.
                     for entry in events {
@@ -879,7 +985,14 @@ pub fn watch_desktop() {
                     // A join and disconnect can be part of the same read. Do not
                     // pre-scan joins or release a pending alert midway through it.
                     for entry in events {
-                        state.ingest(entry, 1, false);
+                        if state.ingest(entry, 1, false) {
+                            drop(state);
+                            if let Some(runtime) = runtime.as_mut() {
+                                runtime.stop_on_biome_exit();
+                            }
+                            pending.drain(..consumed);
+                            return Ok(());
+                        }
                     }
                 }
                 if owner == Some(true) {
@@ -1009,6 +1122,123 @@ mod tests {
     }
 
     #[test]
+    fn only_a_manual_start_with_a_link_requests_the_biome_server() {
+        let mut settings = Settings {
+            player: "name".into(),
+            enabled: true,
+            ..Default::default()
+        };
+        assert!(settings.start_link(false).unwrap().is_none());
+        settings.ps_link = "https://www.roblox.com/share?code=Abc&type=Server".into();
+        assert_eq!(
+            settings.start_link(false).unwrap().as_deref(),
+            Some("roblox://navigation/share_links?code=Abc&type=Server")
+        );
+        assert!(settings.start_link(true).unwrap().is_none());
+        settings.ps_link = "https://example.net/?code=Abc".into();
+        assert!(settings.start_link(false).is_err());
+        settings.enabled = false;
+        assert!(settings.start_link(true).unwrap().is_none());
+    }
+
+    #[test]
+    fn deliberate_join_ignores_the_previous_server_and_stale_alerts() {
+        let mut state = watching();
+        toggle(&mut state, false);
+        state.settings.ps_link = "https://roblox.com/share?code=join".into();
+        toggle(&mut state, true);
+        assert!(state.job.is_none());
+        assert!(!state.ingest(LEFT, 1, false));
+        assert!(!state.ingest(RAIN, 1, false));
+        assert!(state.settings.enabled && state.current.is_none());
+        state.ingest(SERVER_B, 1, false);
+        assert!(state.ingest(LEFT, 1, false));
+        assert!(!state.settings.enabled);
+    }
+
+    #[test]
+    fn verified_disconnect_stops_once_even_while_safe_or_without_webhooks() {
+        for hooks in [vec![], vec!["one", "one", "two"]] {
+            let mut state = watching();
+            state.settings.webhooks = hooks.iter().map(|s| s.to_string()).collect();
+            state.ingest(RARE_LINE, 1, false);
+            assert!(state.safe_left() > 0);
+            assert!(!state.ingest(LEFT, 2, false));
+            assert!(state.ingest(LEFT, 1, false));
+            assert!(!state.settings.enabled);
+            assert!(!state.ingest(LEFT, 1, false));
+            state.ingest(SERVER_B, 1, false);
+            assert!(!state.ingest(LEFT, 1, false));
+            elapse(&mut state, 65);
+            assert_eq!(state.outbox.len(), if hooks.is_empty() { 0 } else { 2 });
+            for delivery in &state.outbox {
+                assert!(delivery.current());
+                assert_eq!(delivery.payload["embeds"][0]["description"], "macro stop");
+                assert!(delivery.payload.get("content").is_none());
+                assert_eq!(delivery.payload["allowed_mentions"]["parse"], json!([]));
+            }
+        }
+    }
+
+    #[test]
+    fn losing_a_log_or_reading_an_old_or_unverified_exit_does_not_stop() {
+        for cause in ["log", "snapshot", "other", "unknown", "disabled", "second"] {
+            let mut state = watching();
+            match cause {
+                "log" => state.connection(false, String::new()),
+                "other" => state.owner = "other".into(),
+                "unknown" => state.job = None,
+                "disabled" => state.settings.enabled = false,
+                _ => {}
+            }
+            assert!(
+                !state.ingest(
+                    LEFT,
+                    if cause == "second" { 2 } else { 1 },
+                    cause == "snapshot"
+                ),
+                "{cause}"
+            );
+            assert!(state.outbox.is_empty());
+        }
+    }
+
+    #[test]
+    fn aurora_and_color_palette_apply_to_both_edges() {
+        let mut state = watching();
+        elapse(&mut state, 61);
+        state.ingest(
+            r#"[BloxstrapRPC] {\"largeImage\":{\"hoverText\":\"The Aurora\"}}"#,
+            1,
+            false,
+        );
+        assert_eq!(state.current.as_deref(), Some("AURORA"));
+        assert_eq!(alerts(&state).len(), 1);
+        assert_eq!(alerts(&state)[0]["content"], "");
+        for (name, color) in [
+            ("AURORA", 0xffffff),
+            ("WINDY", 0xffffff),
+            ("NULL", 0x000000),
+            ("CORRUPTION", 0x4b0082),
+            ("LOSTFOREST", 0x006400),
+            ("SANDSTORM", 0xd2b48c),
+            ("HELL", 0x8b0000),
+            ("HEAVEN", 0xfffacd),
+            ("CYBERSPACE", 0x7fffd4),
+            ("GLITCHED", 0xadff2f),
+            ("DREAMSPACE", 0xffb6c1),
+        ] {
+            for started in [true, false] {
+                assert_eq!(
+                    state.biome(name, started)["embeds"][0]["color"],
+                    color,
+                    "{name}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn live_start_released_once_and_only_announced_biomes_end() {
         let mut state = watching();
         state.ingest(RARE_LINE, 1, false);
@@ -1042,8 +1272,12 @@ mod tests {
             state.ingest(RARE_LINE, 1, false);
             assert!(state.held.is_some());
             match mode {
-                "left" => state.ingest(LEFT, 1, false),
-                "new" => state.ingest(SERVER_B, 1, false),
+                "left" => {
+                    state.ingest(LEFT, 1, false);
+                }
+                "new" => {
+                    state.ingest(SERVER_B, 1, false);
+                }
                 "rejoin" => {
                     state.ingest(LEFT, 1, false);
                     state.ingest(SERVER_A, 1, false);
@@ -1057,7 +1291,9 @@ mod tests {
                     player: "new".into(),
                     ..state.settings.clone()
                 }),
-                "source" => state.ingest(LEFT, 2, false),
+                "source" => {
+                    state.ingest(LEFT, 2, false);
+                }
                 "other" => state.owner = "other".into(),
                 _ => unreachable!(),
             }
@@ -1085,6 +1321,8 @@ mod tests {
             state.ingest(RARE_LINE, 2, false);
             assert!(state.disconnected && state.job.is_none() && state.current.is_none());
             assert_eq!(state.outbox.len(), before);
+            assert!(!state.settings.enabled);
+            toggle(&mut state, true);
             state.ingest(SERVER_A, 1, false);
             state.ingest(RARE_LINE, 1, false);
             assert_eq!(alerts(&state).is_empty(), safe_mode);
