@@ -119,7 +119,7 @@
       ],
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "22575bbf81044d8db01e2a6dcabe93f85ecfcf53db01b482e7d0217b8fed70ea",
+      "sha256": "543afc5257b025e2a3ffc7cbe5a5ee03a94c1915fdb29fc59ec47ebcbbf51278",
       "outbound": [
         "D-001",
         "D-004",
@@ -494,7 +494,7 @@
       ],
       "path": "docs/next.md",
       "title": "Acrux 알파 (Tauri)",
-      "sha256": "10f4041c2fe98f4bfd43484900ebde488e0529e3d08aa5694bf5994f5ed4a80e",
+      "sha256": "6cf6dccc250d5b1ac17e15cf469a43e83f5be0d87e5ef969677810b14dea49d0",
       "outbound": [
         "D-004",
         "current-now",
@@ -664,7 +664,7 @@
       ],
       "path": "docs/spec/app.md",
       "title": "앱과 공통 동작",
-      "sha256": "325dee340ceb6ace85590e45fc42cb07a75832655111ec9a8cc04bf0223b21c2",
+      "sha256": "a4891414b30bf1d54298b2b50ad3fc49ac2d3c65e01d67248c2737fb55502734",
       "outbound": [
         "D-003",
         "D-004",
@@ -780,7 +780,7 @@
       ],
       "path": "docs/spec/fishing.md",
       "title": "낚시·이동·판매",
-      "sha256": "df60edb2bba442edb75616892ad38c401aa2b00a94fab83471c928b43a8144af",
+      "sha256": "8d72f2be596b4ca2f9be528d627d48a6712903e8bd7820997a711970dcf0697c",
       "outbound": [
         "D-004",
         "alpha-guide",
@@ -1598,13 +1598,14 @@
       ],
       "path": "docs/verification/route-learning.md",
       "title": "스폰 경로의 화면 보정과 도착 기록 검사",
-      "sha256": "6ce6e0bac8684be270dfcbfb221bcbac4ca2bd828002eac9ced2cd6f6b11d856",
+      "sha256": "a92933abaacd2503e298ace5ff99a37e96fdc4bd5f6b63cc0136c54ade71df2b",
       "outbound": [
         "D-004",
         "current-now",
         "spec-acceptance",
         "spec-fishing",
-        "tasks"
+        "tasks",
+        "verify-window-input"
       ],
       "inbound": [
         "D-004",
@@ -1775,7 +1776,7 @@
       "type": "history",
       "status": "historical",
       "authority": "historical",
-      "summary": "알파 #116 이후 PC 창 전용 캡처와 조작의 격리, 취소 및 실기기 확인 범위",
+      "summary": "알파 #117의 PC 창 전용 조작과 플랫폼별 배포, Linux 업데이트 및 실기기 확인 범위",
       "owners": [
         "src-tauri/src/game_window.rs",
         "src-tauri/src/game_window_test.rs",
@@ -1802,7 +1803,7 @@
       ],
       "path": "docs/verification/window-input.md",
       "title": "PC에서 가려진 Roblox 창의 캡처와 입력 검사",
-      "sha256": "12a63bac046ffa618305486ec702e47393aa7e343f687a26e37666efb4190a07",
+      "sha256": "b96cb41c7a18146bd408707d47df73313cf460b4e4de9225f9f7bba71822959d",
       "outbound": [
         "alpha-guide",
         "current-now",
@@ -1815,7 +1816,8 @@
         "alpha-guide",
         "current-now",
         "spec-app",
-        "tasks"
+        "tasks",
+        "verify-route-learning"
       ]
     }
   ]

@@ -26,7 +26,7 @@
       "id": "current-now",
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "22575bbf81044d8db01e2a6dcabe93f85ecfcf53db01b482e7d0217b8fed70ea",
+      "sha256": "543afc5257b025e2a3ffc7cbe5a5ee03a94c1915fdb29fc59ec47ebcbbf51278",
       "status": "active",
       "requirement_refs": []
     },
@@ -144,7 +144,7 @@
       "id": "alpha-guide",
       "path": "docs/next.md",
       "title": "Acrux 알파 (Tauri)",
-      "sha256": "10f4041c2fe98f4bfd43484900ebde488e0529e3d08aa5694bf5994f5ed4a80e",
+      "sha256": "6cf6dccc250d5b1ac17e15cf469a43e83f5be0d87e5ef969677810b14dea49d0",
       "status": "active",
       "requirement_refs": []
     },
@@ -214,7 +214,7 @@
       "id": "spec-app",
       "path": "docs/spec/app.md",
       "title": "앱과 공통 동작",
-      "sha256": "325dee340ceb6ace85590e45fc42cb07a75832655111ec9a8cc04bf0223b21c2",
+      "sha256": "a4891414b30bf1d54298b2b50ad3fc49ac2d3c65e01d67248c2737fb55502734",
       "status": "active",
       "requirement_refs": [
         "APP-01",
@@ -264,7 +264,7 @@
       "id": "spec-fishing",
       "path": "docs/spec/fishing.md",
       "title": "낚시·이동·판매",
-      "sha256": "df60edb2bba442edb75616892ad38c401aa2b00a94fab83471c928b43a8144af",
+      "sha256": "8d72f2be596b4ca2f9be528d627d48a6712903e8bd7820997a711970dcf0697c",
       "status": "active",
       "requirement_refs": [
         "APP-07",
@@ -536,7 +536,7 @@
       "id": "verify-route-learning",
       "path": "docs/verification/route-learning.md",
       "title": "스폰 경로의 화면 보정과 도착 기록 검사",
-      "sha256": "6ce6e0bac8684be270dfcbfb221bcbac4ca2bd828002eac9ced2cd6f6b11d856",
+      "sha256": "a92933abaacd2503e298ace5ff99a37e96fdc4bd5f6b63cc0136c54ade71df2b",
       "status": "historical",
       "requirement_refs": [
         "APP-02",
@@ -603,12 +603,15 @@
       "id": "verify-window-input",
       "path": "docs/verification/window-input.md",
       "title": "PC에서 가려진 Roblox 창의 캡처와 입력 검사",
-      "sha256": "12a63bac046ffa618305486ec702e47393aa7e343f687a26e37666efb4190a07",
+      "sha256": "b96cb41c7a18146bd408707d47df73313cf460b4e4de9225f9f7bba71822959d",
       "status": "historical",
       "requirement_refs": [
         "APP-02",
         "APP-03",
-        "APP-10"
+        "APP-06",
+        "APP-10",
+        "MOVE-01",
+        "MOVE-02"
       ]
     }
   ],
@@ -3136,6 +3139,20 @@
       "line": 22,
       "requirements": [
         "APP-02",
+        "APP-06",
+        "MOVE-01",
+        "MOVE-02"
+      ],
+      "build": "알파 #117 · 배포",
+      "verified": "플랫폼별 공개 파일과 업데이트 서명, Linux #116 → #117 자동 업데이트와 오프라인 재실행, 가려진 모의 창에서 F3·F7 확인",
+      "pending": "실제 Roblox의 창 전용 입력 수신, Windows·macOS 기기 업데이트, Android 설치 확인",
+      "evidence": "[배포 확인](#배포-확인)"
+    },
+    {
+      "path": "docs/verification/window-input.md",
+      "line": 23,
+      "requirements": [
+        "APP-02",
         "APP-10"
       ],
       "build": "dev · Linux Xvfb + XComposite",
@@ -3145,7 +3162,7 @@
     },
     {
       "path": "docs/verification/window-input.md",
-      "line": 23,
+      "line": 24,
       "requirements": [
         "APP-02"
       ],
@@ -3156,7 +3173,7 @@
     },
     {
       "path": "docs/verification/window-input.md",
-      "line": 24,
+      "line": 25,
       "requirements": [
         "APP-02"
       ],
@@ -3167,7 +3184,7 @@
     },
     {
       "path": "docs/verification/window-input.md",
-      "line": 25,
+      "line": 26,
       "requirements": [
         "APP-02"
       ],
@@ -3178,7 +3195,7 @@
     },
     {
       "path": "docs/verification/window-input.md",
-      "line": 26,
+      "line": 27,
       "requirements": [
         "APP-02",
         "APP-03"
