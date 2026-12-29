@@ -6,7 +6,7 @@ authority: source
 summary: 알파 설치, 자동 업데이트, 빌드 및 이식 이력을 설명한다.
 owners: [.github/workflows/alpha.yml, src-tauri/src/updates.rs]
 tags: [alpha]
-related: [current-now, verify-alpha-114-fixes]
+related: [current-now, verify-alpha-114-fixes, verify-alpha-115-fixes]
 ---
 
 # Acrux 알파 (Tauri)
@@ -21,7 +21,7 @@ related: [current-now, verify-alpha-114-fixes]
 
 ## 받기
 
-[알파 #115 플랫폼별 다운로드](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-bbb7045ee9f320807e692191e88a2a56eb95d1ec) · [업데이트와 설정 유지 검사](verification/alpha-114-fixes.md#배포-확인)
+[알파 #116 플랫폼별 다운로드](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-2cf1b4fd1f28f5589ad4ac33bbb9db987f470990) · [업데이트와 설정 유지 검사](verification/alpha-115-fixes.md#배포-확인)
 
 - [Acrux-Alpha.apk](https://github.com/XxErone2xX/Acrux-app/releases/download/alpha/Acrux-Alpha.apk) — Android (arm64) · 패키지 `com.acrux.next` (정식 앱과 따로 깔림)
 - [Acrux-Alpha.exe](https://github.com/XxErone2xX/Acrux-app/releases/download/alpha/Acrux-Alpha.exe) — Windows
@@ -62,7 +62,8 @@ tar -xzf Acrux-linux-x86_64.tar.gz &&
 위 표에서 해당 기기의 파일을 한 개만 받으세요. 정식판과 알파는 각각 설치하고 업데이트합니다. 기존 PC용 Python 모드는 알파에서 불러올 수 없습니다. PC 알파 #103 이하는 새 알파를 한 번 직접 설치해야 합니다.
 
 - **빌드 확인**  PC는 창 상단의 Acrux macro 옆, Android는 홈 상단이나 설정 → 업데이트의 버전 옆에서 `#번호`를 확인하세요. 제보할 때 기기, 운영체제, 빌드 번호와 마지막으로 표시된 단계를 알려 주세요.
-- **업데이트**  일반 설정은 유지됩니다. #112 이하에서 만든 길은 업데이트 후 목적지별로 한 번씩 다시 기록하세요. #113·#114에서 기록한 길은 #115에서도 그대로 사용할 수 있습니다.
+- **업데이트**  기존 설정과 #113~115에서 기록한 길은 #116에서도 유지됩니다. #112 이하에서 만든 길은 업데이트 후 목적지별로 한 번씩 다시 기록하세요.
+- **낚시 보정**  [알파 #116](verification/alpha-115-fixes.md#snowy-한-판-재검사)에서는 기존 값으로 먼저 실행해 보세요. 자동으로 저장한 릴링 영역이 대기 창의 위치나 크기와 맞지 않으면 다시 계산합니다. 직접 지정한 영역은 유지됩니다.
 - **Mac**  게임 연결 → **macOS 권한**에서 실행 중인 앱의 상태를 확인하세요. 화면 기록을 허용하면 게임 화면과 위치를 확인할 수 있습니다. 자동 입력에는 손쉬운 사용도 필요합니다. 시스템 설정과 표시가 다르면 **Finder에서 앱 보기**로 실행 중인 사본을 확인하고 그 앱의 권한을 검토하세요. 필요하면 앱을 완전히 종료하고 다시 엽니다. 권한을 확인한 뒤 원하는 작업을 직접 다시 시작하세요.
 - **Android**  접근성 설정에서 **Acrux Mobile Alpha**를 확인하세요. 홈은 정식판만 켜진 상태, 알파의 연결 대기와 연결 완료를 구분합니다. Android가 접근성을 제한하면 앱 정보에서 OS 안내를 확인하세요. 앱은 권한을 스스로 변경하지 않습니다.
 

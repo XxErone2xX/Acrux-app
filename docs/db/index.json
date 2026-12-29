@@ -26,7 +26,7 @@
       "id": "current-now",
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "fc7f2024bf5d5ce312425a9d040f4d12ca99655ebdc66a5d44115c7f0840f7e6",
+      "sha256": "8f62f900061918d0b33b3ee25b059b752a3f6f4fbb25b0187eba7568a137bff3",
       "status": "active",
       "requirement_refs": []
     },
@@ -144,7 +144,7 @@
       "id": "alpha-guide",
       "path": "docs/next.md",
       "title": "Acrux 알파 (Tauri)",
-      "sha256": "32f417dd5dc9eb7bea0fb391da4a7fb2875aba1914ba48ca659f49848602ab17",
+      "sha256": "d8bdab6fb6176ad1bf199aa3f064d42214ab97c749e96bb80d77fefc4fd5c85c",
       "status": "active",
       "requirement_refs": []
     },
@@ -281,7 +281,7 @@
       "id": "tasks",
       "path": "docs/tasks/README.md",
       "title": "후속 검증 작업",
-      "sha256": "88cfba0dee88d921155d013ab0686bd9d8986686dd6b9190567763d7935061d2",
+      "sha256": "4f64ee6fa950dd9805cc8c4816fb3e7ee6c1156d79b16d408e5611ffaac31f89",
       "status": "active",
       "requirement_refs": [
         "API-01",
@@ -442,11 +442,12 @@
       "id": "verify-alpha-115-fixes",
       "path": "docs/verification/alpha-115-fixes.md",
       "title": "알파 #115 이후 낚시와 길 기록 패치 검사",
-      "sha256": "f44fd8534d023f2386d9e8a75703bdff77a6d8d8fa800de1793a77cd36867386",
+      "sha256": "5b3db7ee3b2dd1a596d9f5633293118d86a9371f81da319e2f255e69c27407bd",
       "status": "historical",
       "requirement_refs": [
         "APP-02",
         "APP-05",
+        "APP-06",
         "FISH-01",
         "FISH-02",
         "FISH-03",
@@ -2357,6 +2358,19 @@
       "path": "docs/verification/alpha-115-fixes.md",
       "line": 22,
       "requirements": [
+        "APP-06",
+        "FISH-01",
+        "MOVE-01"
+      ],
+      "build": "알파 #116 · 배포",
+      "verified": "공개 파일과 업데이트 서명, Linux #115 → #116 전환과 오프라인 재실행 후 보정값·스폰 경로 유지",
+      "pending": "Windows·macOS의 실제 업데이트 전환, Android의 설치 승인과 연속 낚시",
+      "evidence": "[배포 확인](#배포-확인)"
+    },
+    {
+      "path": "docs/verification/alpha-115-fixes.md",
+      "line": 23,
+      "requirements": [
         "FISH-01",
         "FISH-02"
       ],
@@ -2367,7 +2381,7 @@
     },
     {
       "path": "docs/verification/alpha-115-fixes.md",
-      "line": 23,
+      "line": 24,
       "requirements": [
         "FISH-02",
         "FISH-03"
@@ -2379,7 +2393,7 @@
     },
     {
       "path": "docs/verification/alpha-115-fixes.md",
-      "line": 24,
+      "line": 25,
       "requirements": [
         "MOVE-01",
         "APP-02",
@@ -2392,7 +2406,7 @@
     },
     {
       "path": "docs/verification/alpha-115-fixes.md",
-      "line": 25,
+      "line": 26,
       "requirements": [
         "APP-02",
         "APP-05",
@@ -2407,7 +2421,7 @@
     },
     {
       "path": "docs/verification/alpha-115-fixes.md",
-      "line": 26,
+      "line": 27,
       "requirements": [
         "MOVE-01",
         "APP-02",
@@ -2420,7 +2434,7 @@
     },
     {
       "path": "docs/verification/alpha-115-fixes.md",
-      "line": 27,
+      "line": 28,
       "requirements": [
         "FISH-01",
         "FISH-02"
@@ -2432,7 +2446,7 @@
     },
     {
       "path": "docs/verification/alpha-115-fixes.md",
-      "line": 28,
+      "line": 29,
       "requirements": [
         "FISH-01",
         "FISH-02",
@@ -2445,7 +2459,7 @@
     },
     {
       "path": "docs/verification/alpha-115-fixes.md",
-      "line": 29,
+      "line": 30,
       "requirements": [
         "APP-02",
         "APP-05"
@@ -2457,7 +2471,7 @@
     },
     {
       "path": "docs/verification/alpha-115-fixes.md",
-      "line": 30,
+      "line": 31,
       "requirements": [
         "FISH-01",
         "FISH-02",

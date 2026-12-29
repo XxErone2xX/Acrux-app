@@ -3,9 +3,9 @@ id: verify-alpha-115-fixes
 type: history
 status: historical
 authority: historical
-summary: 알파 115 이후 로컬 패치에서 Android 길 기록 실패 처리를 검사하고 갤럭시 S25의 Snowy에서 낚시 한 판의 투척부터 결과창 자동 닫기까지 확인했다.
+summary: "알파 #116의 낚시와 Android 길 기록 패치, 갤럭시 S25의 Snowy 한 판, 플랫폼별 배포와 Linux 자동 업데이트를 검사했다."
 owners: [src-tauri/src/vision.rs, src-tauri/src/fishing.rs, src-tauri/src/android.rs, src-tauri/gen/android/app/src/main/java/com/acrux/next/Joy.java, src-tauri/gen/android/app/src/main/java/com/acrux/next/TileWalk.kt, src-tauri/gen/android/app/src/main/java/com/acrux/next/RouteDriver.kt, src-tauri/gen/android/app/src/main/java/com/acrux/next/TapService.kt, src-tauri/gen/android/app/src/main/java/com/acrux/next/MainActivity.kt, src-tauri/gen/android/app/src/main/java/com/acrux/next/CaptureService.kt, src-tauri/gen/android/app/src/test/java/com/acrux/next/TileWalkTest.kt, android/app/src/main/assets/i18n/mobile.tsv]
-tags: [alpha, feedback, verification, fishing, navigation]
+tags: [alpha, feedback, verification, fishing, navigation, release]
 related: [current-now, tasks, feedback-alpha-115, spec-fishing, spec-acceptance]
 ---
 
@@ -13,12 +13,13 @@ related: [current-now, tasks, feedback-alpha-115, spec-fishing, spec-acceptance]
 
 저자: Shebern_Park / Maintainer
 
-2026년 12월 29일 Arch Linux에서 [알파 #115 공지 이후 제보](alpha-115-feedback.md) 중 화면과 모의 입력으로 재현한 부분을 수정했다. 비교 기준은 배포본 `bbb7045`와 같은 소스다. 변경 후 결과는 `dev` 작업 폴더와 갤럭시 S25에 설치한 로컬 알파에서 확인했다. 정식판은 검사하지 않았다.
+2026년 12월 29일 Arch Linux에서 [알파 #115 공지 이후 제보](alpha-115-feedback.md) 중 화면과 모의 입력으로 재현한 부분을 수정했다. 비교 기준은 배포본 `bbb7045`와 같은 소스다. 게임 동작은 갤럭시 S25에 설치한 로컬 알파에서 확인했다. 공개 알파 #116의 파일과 업데이트 검사는 [배포 확인](#배포-확인)에 정리했다. 정식판은 검사하지 않았다.
 
 ## 확인한 결과
 
 | 빌드 | 관련 기능 | 확인한 내용 | 남은 확인 | 근거 |
 | --- | --- | --- | --- | --- |
+| 알파 #116 · 배포 | APP-06, FISH-01, MOVE-01 | 공개 파일과 업데이트 서명, Linux #115 → #116 전환과 오프라인 재실행 후 보정값·스폰 경로 유지 | Windows·macOS의 실제 업데이트 전환, Android의 설치 승인과 연속 낚시 | [배포 확인](#배포-확인) |
 | 로컬 알파 · Arch Linux | FISH-01, FISH-02 | WP-022. 새 보정과 같은 묶음의 보정값으로 Fish 15장 모두 버튼 안쪽에 투척을 요청했다. | 제보 기기의 실제 클릭 수신과 Exit 전환 | [투척 검사](#투척-검사) |
 | 로컬 알파 · Arch Linux | FISH-02, FISH-03 | WP-022. 결과 12장에서 제목과 닫기 위치를 찾았다. 구성한 순서 12개의 집계도 일치했다. | 실제 쓰레기 결과, 다른 배율의 외곽 창 | [결과창 검사](#결과창-검사) |
 | 로컬 알파 · Android ARM64 및 JVM | MOVE-01, APP-02, APP-05 | WP-009. 실패한 연장 요청에서 응답 지연이 이동과 점프에 더해지지 않았다. | 제보 기기의 중단 단계와 Android 응답 | [Android 길 기록](#android-길-기록) |
@@ -123,9 +124,21 @@ Sol’s RNG에 입장한 뒤 Roblox 메뉴를 덮던 Acrux 창을 오른쪽으�
 
 입력 횟수는 앱이 요청한 건수다. 게임이 개별 터치를 몇 번 수신했는지는 확인할 수 없다. [테스트 종료 처리](../../src-tauri/src/fishing.rs#L789)는 일반 실행 통계를 누적하기 전에 끝난다. 한 판으로는 연속 실행 집계나 일반 환경 대비 미스율 변화를 판단할 수 없다.
 
-## 빌드와 테스트
+## 로컬 빌드와 테스트
 
 - Linux Rust 테스트 139개 통과, 별도 측정 2개 제외. 형식 검사와 Windows x64 MSVC 대상 테스트 코드 컴파일 검사를 통과했다.
 - 릴링 영역 선택, 저장된 영역 복구·수동 설정 유지, Exit 위 배경 오인 검사 세 개가 수정 전에 실패하고 수정 후 통과했다. 기기에서 Rust 테스트 29개가 통과했다. 기존 87장의 정지 화면 검사와 12개 구성 순서 결과도 수정 전과 일치했다.
 - macOS ARM64 대상은 공통 낚시·타일·영상 처리 코드를 불러오는 로컬 검사 프로그램의 타입만 검사했다. 네이티브 앱 빌드와 실행은 확인하지 않았다.
 - Android ARM64 Rust 디버그 라이브러리와 로컬 서명의 릴리스 APK를 빌드했다. Gradle의 ARM64 릴리스 단위 테스트 31개가 통과했다. 그중 21개를 갤럭시에서 다시 실행했다.
+
+## 배포 확인
+
+2026년 12월 29일 09시 28분(한국 시간)에 `dev`의 [2cf1b4f](https://github.com/XxErone2xX/Acrux-app/commit/2cf1b4fd1f28f5589ad4ac33bbb9db987f470990)를 [알파 #116](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-2cf1b4fd1f28f5589ad4ac33bbb9db987f470990)으로 공개했다. [빌드와 게시](https://github.com/XxErone2xX/Acrux-app/actions/runs/52414178532) 일곱 작업과 [문서 검사](https://github.com/XxErone2xX/Acrux-app/actions/runs/52414178518)가 통과했다. 정식판은 변경하지 않았다.
+
+- 공개 페이지와 파일 7개의 다운로드를 확인했다. 모든 파일이 `SHA256SUMS`와 일치했고 소스 압축본의 파일 178개가 배포 커밋과 일치했다. 공용 Windows·Android 다운로드는 커밋별 배포 파일과 같았다. 세 버전 파일이 모두 #116과 `2cf1b4f`를 가리켰다. PC 세 플랫폼에서 업데이트 정보의 Ed25519 서명, 내려받은 파일의 크기와 해시, 실행 파일의 해시를 확인했다.
+- Windows에서 Rust 테스트 139개, macOS에서 134개가 통과했다. 별도 측정은 각각 2개씩 제외했다. macOS 15 Intel 빌드 머신에서 통합 앱의 arm64·x86_64 구성을 확인했다. 임시 서명한 앱을 열고 5초 뒤 프로세스가 실행 중인지 확인했다. Apple Silicon 기기에서의 실행은 검사하지 않았다.
+- Android ARM64 릴리스 단위 테스트와 APK 서명 검사가 통과했다. 공개 APK는 `com.acrux.next` 버전 코드 `1000116`이다. 서명 인증서와 요청 권한은 공개 #115와 같았다. Kotlin의 네이티브 메서드 34개가 모두 ARM64 라이브러리에 있었다. 갤럭시 S25에서 낚시를 검사한 로컬 APK는 서명이 달라 공개판으로 덮어쓰지 않았다.
+- Linux DEB·RPM·tar.gz의 실행 파일은 배포 형식을 표시하는 3바이트만 달랐다. Arch Linux x86_64에서 Xvfb와 별도 D-Bus 세션을 열고 공개 #115를 다시 실행해 #116으로 자동 업데이트했다. 업데이트 서버 연결을 차단한 상태에서 #115를 다시 열어도 저장된 #116이 실행됐다. 두 경우 모두 실행 중인 파일의 해시와 업데이트 정보가 공개본과 일치했다.
+- 임시 프로필에 수동 낚시 보정값, 입질 대기 52초, 입력 간격 53ms, 직진·대각선 점프·대기·우측 이동이 포함된 스폰 경로를 저장했다. #115와 두 차례의 #116에서 백그라운드 전환·창 복귀·정지·완전 종료를 확인했다. 경로와 보정값, 리셋 후 대기 4.25초, 여유 시간 0.6초, 이동 거리 보정 108%가 유지됐다. 실제 게임에서의 도착 오차는 검사하지 않았다.
+
+09시 29분 두 테스터 채널에 한국어 임베드로 한 번씩 공지했다. 게시물의 전체 멘션, 패치 내용과 플랫폼별 링크를 다시 읽어 확인했다.

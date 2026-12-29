@@ -115,7 +115,7 @@
       ],
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "fc7f2024bf5d5ce312425a9d040f4d12ca99655ebdc66a5d44115c7f0840f7e6",
+      "sha256": "8f62f900061918d0b33b3ee25b059b752a3f6f4fbb25b0187eba7568a137bff3",
       "outbound": [
         "D-001",
         "D-004",
@@ -469,16 +469,18 @@
       ],
       "related": [
         "current-now",
-        "verify-alpha-114-fixes"
+        "verify-alpha-114-fixes",
+        "verify-alpha-115-fixes"
       ],
       "path": "docs/next.md",
       "title": "Acrux 알파 (Tauri)",
-      "sha256": "32f417dd5dc9eb7bea0fb391da4a7fb2875aba1914ba48ca659f49848602ab17",
+      "sha256": "d8bdab6fb6176ad1bf199aa3f064d42214ab97c749e96bb80d77fefc4fd5c85c",
       "outbound": [
         "D-004",
         "current-now",
         "spec-connections",
         "verify-alpha-114-fixes",
+        "verify-alpha-115-fixes",
         "verify-background",
         "verify-spawn-input"
       ],
@@ -793,7 +795,7 @@
       ],
       "path": "docs/tasks/README.md",
       "title": "후속 검증 작업",
-      "sha256": "88cfba0dee88d921155d013ab0686bd9d8986686dd6b9190567763d7935061d2",
+      "sha256": "4f64ee6fa950dd9805cc8c4816fb3e7ee6c1156d79b16d408e5611ffaac31f89",
       "outbound": [
         "alpha-guide",
         "current-now",
@@ -1236,7 +1238,7 @@
       "type": "history",
       "status": "historical",
       "authority": "historical",
-      "summary": "알파 115 이후 로컬 패치에서 Android 길 기록 실패 처리를 검사하고 갤럭시 S25의 Snowy에서 낚시 한 판의 투척부터 결과창 자동 닫기까지 확인했다.",
+      "summary": "알파 #116의 낚시와 Android 길 기록 패치, 갤럭시 S25의 Snowy 한 판, 플랫폼별 배포와 Linux 자동 업데이트를 검사했다.",
       "owners": [
         "src-tauri/src/vision.rs",
         "src-tauri/src/fishing.rs",
@@ -1255,7 +1257,8 @@
         "feedback",
         "verification",
         "fishing",
-        "navigation"
+        "navigation",
+        "release"
       ],
       "related": [
         "current-now",
@@ -1266,7 +1269,7 @@
       ],
       "path": "docs/verification/alpha-115-fixes.md",
       "title": "알파 #115 이후 낚시와 길 기록 패치 검사",
-      "sha256": "f44fd8534d023f2386d9e8a75703bdff77a6d8d8fa800de1793a77cd36867386",
+      "sha256": "5b3db7ee3b2dd1a596d9f5633293118d86a9371f81da319e2f255e69c27407bd",
       "outbound": [
         "current-now",
         "feedback-alpha-115",
@@ -1275,6 +1278,7 @@
         "tasks"
       ],
       "inbound": [
+        "alpha-guide",
         "current-now",
         "feedback-alpha-115",
         "tasks"

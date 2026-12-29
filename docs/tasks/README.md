@@ -17,7 +17,7 @@ related: [verify-alpha-104, feedback-alpha-2026-12-19, feedback-alpha-107, verif
 
 ## 이번 피드백의 우선순위
 
-[12월 29일 조사](../verification/alpha-115-feedback.md)에서는 직접 보고된 증상 세 가지와 감지 의심·방향 문의를 구분했다. 실제 빌드 번호와 기기, 증상이 발생하기 직전 단계를 먼저 확인한다.
+[12월 29일 조사](../verification/alpha-115-feedback.md)에서는 직접 보고된 증상 세 가지와 감지 의심·방향 문의를 구분했다. [알파 #116](../verification/alpha-115-fixes.md#배포-확인)에서 낚시와 Android 길 기록을 수정했다. 제보 기기에서 재검사할 때는 빌드 번호와 증상이 발생하기 직전 단계를 먼저 확인한다.
 
 | 순서 | 대상 | 먼저 확인할 내용 |
 | --- | --- | --- |
