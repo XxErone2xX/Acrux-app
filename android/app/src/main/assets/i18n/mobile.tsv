@@ -1,6 +1,6 @@
 # 모바일 전용 번역 — android/tools/mobile_i18n.py 에서 만듦 (거기서 고칠 것)
 스폰과 이동 거리	Spawn and travel distance	スポーンと移動距離
-스폰을 원점으로 방향 전환과 점프를 기록합니다. 지형이나 도착 여부는 화면으로 판정하지 않습니다.	Record turns and jumps from spawn. The app does not check terrain or arrival on screen.	スポーンを原点に方向転換とジャンプを記録します。画面から地形や到着を判定することはありません。
+스폰을 원점으로 방향 전환과 점프를 기록합니다. 화면은 이동 시간을 보정하는 데만 쓰며, 길이 막혀 보여도 계속 이동합니다.	Record turns and jumps from spawn. Screen matching only adjusts timing. Movement continues even if the path looks blocked.	スポーンを原点に方向転換とジャンプを記録します。画面は歩行時間の補正にのみ使い、道が塞がって見えても移動を続けます。
 스폰에서 1초간 걸은 거리를 8칸으로 기록합니다. 지형으로 저장한 이전 길은 한 번 다시 기록하세요. 다른 설정은 유지됩니다.	One second of walking from spawn counts as 8 tiles. Re-record older terrain-based routes once. Other settings are kept.	スポーンから1秒間歩く距離を8マスとして記録します。以前の地形ベースの経路は一度だけ記録し直してください。他の設定は引き継がれます。
 이동 거리 보정 (%)	Travel distance (%)	移動距離の補正（%）
 짧게 가면 높이고 지나치면 낮추세요. 중간 대기 시간은 그대로입니다.	Increase if you stop short, decrease if you overshoot. Waits along the way stay the same.	手前で止まる場合は値を上げ、通り過ぎる場合は下げてください。途中の待ち時間は変わりません。
@@ -19,6 +19,7 @@
 길 기록 중이 아닙니다.	No route is being recorded.	経路を記録していません。
 판매 후 낚시 장소 경로를 실행했습니다.	Ran the route to the fishing spot after selling.	売却後に釣り場への経路を実行しました。
 스폰 경로 · {0}구간	Spawn route · {0} segments	スポーン経路・{0}区間
+스폰 기준 타일 이동 · 화면 보정	Tile route from spawn · Visual correction	スポーンからタイル移動中・画面補正
 스폰 기준 타일 이동 · 화면 캡처 대기	Tile route from spawn · Screen capture on standby	スポーンからタイル移動中・画面キャプチャは待機中
 스폰 타일 기록 중 · 패드로 이동한 뒤 [도착]을 누르세요.	Recording from spawn · Move with the pad, then tap [Arrived].	スポーンから記録中・パッドで移動し、［到着］を押してください。
 같은 방향과 이동 속도로 출발하는 기기에 스폰 경로를 복사할 수 있습니다.	Copy a route to another device with the same starting direction and movement speed.	出発時の向きと移動速度が同じ端末に経路をコピーできます。
@@ -26,7 +27,7 @@
 목적지에서 ■로 멈춘 뒤 [도착]을 누르세요. 이전 지형 경로는 한 번 다시 기록하세요.	At your destination, stop with ■ and tap [Arrived]. Re-record old terrain-based routes once.	目的地で■を押して停止し、［到着］を押してください。古い地形ベースの経路は一度記録し直してください。
 스폰 재설정 후 패드가 나타나면 직접 걸어가세요. 목적지에서 ■로 멈춘 뒤 [도착]을 누르세요.	Walk using the pad that appears after resetting to spawn. Stop with ■ and tap [Arrived] at the destination.	スポーンに戻ったら表示されるパッドで歩きます。目的地で■を押して停止し、［到着］を押してください。
 [정지]는 저장하지 않고 기록을 취소합니다. 재생할 때는 기록할 때와 같은 방향과 이동 속도를 유지하세요.	[Stop] cancels recording without saving. Start in the same direction and at the same movement speed for playback.	［停止］で保存せずに記録を取り消します。再生時は記録時と同じ向きと速度で出発してください。
-스폰을 원점으로 방향 전환과 점프를 기록합니다. 지형이나 도착 여부는 화면으로 판정하지 않습니다.\n\n조이스틱 → 스폰 재설정 버튼 → 낚시 장소 길 순서로 설정합니다.	Record turns and jumps from spawn. The app does not check terrain or arrival on screen.\n\nSet up the joystick, reset buttons, and fishing route in that order.	スポーンを原点に方向転換とジャンプを記録します。画面から地形や到着を判定することはありません。\n\nジョイスティック、リセットボタン、釣り場への経路の順に設定してください。
+스폰을 원점으로 방향 전환과 점프를 기록합니다. 화면은 이동 시간을 보정하는 데만 쓰며, 길이 막혀 보여도 계속 이동합니다.\n\n조이스틱 → 스폰 재설정 버튼 → 낚시 장소 길 순서로 설정합니다.	Record turns and jumps from spawn. Screen matching only adjusts timing. Movement continues even if the path looks blocked.\n\nSet up the joystick, reset buttons, and fishing route in that order.	スポーンを原点に方向転換とジャンプを記録します。画面は歩行時間の補正にのみ使い、道が塞がって見えても移動を続けます。\n\nジョイスティック、リセットボタン、釣り場への経路の順に設定してください。
 ⚙ → [길] → 낚시 장소 '길 기록' 을 눌러 주세요.\n\n스폰 재설정 후 패드가 나타나면 직접 걸어가세요. 기록 중에 카메라를 돌리지 마세요.\n· W A S D 탭 = 켜기 · 다시 탭 = 끄기 · 모서리 = 대각선 · ■ = 멈춤\n· 점프 탭 = 한 번 · [홀드] = 계속 누름\n\n■로 멈춘 뒤 [도착]으로 저장하세요. [정지]는 기록을 취소합니다.	⚙ → [Routes] → [Record route] for the fishing spot.\n\nWhen the pad appears at spawn, walk without rotating the camera.\n· Tap W, A, S or D to toggle. Corners move diagonally. ■ stops movement.\n· Tap Jump once or use [Hold] to keep jumping.\n\nStop with ■ and tap [Arrived] to save. [Stop] cancels recording.	⚙ → ［経路］→ 釣り場の［経路を記録］を押してください。\n\nスポーンでパッドが表示されたら、カメラを回さずに歩きます。\n· W A S Dで移動のオンとオフを切り替えます。角で斜め移動、■で停止します。\n· ジャンプはタップで1回、［ホールド］で連続ジャンプです。\n\n■で止まり、［到着］で保存します。［停止］で記録を取り消します。
 캐릭터를 재설정한 뒤 탑뷰에서 주변 지형을 확인합니다. 화면을 16px 마이너 타일과 8×8 단위의 메이저 타일로 나눠 이동할 때마다 길을 다시 찾습니다.	After respawning, Acrux reads the terrain from above. It finds a new path after each step using 16px tiles grouped into blocks of 8×8.	リスポーン後、真上から地形を読み取ります。16pxの小タイルを8×8個にまとめ、移動のたびに経路を再計算します。
 Acrux 창 ⚙ → [길] → [길 기록]에서 화면에 보이는 바닥은 [목적지 타일]로 선택하세요. 화면 밖이면 직접 걸어서 [도착]을 누르세요. 이전 버전의 길은 다시 지정해야 합니다.	Open ⚙ → Routes → Record. Select a visible ground tile with [Destination tile] or walk there and tap [Arrived]. Set older routes again.	⚙ → 経路 → 記録を開きます。見える地面は［目的地のタイル］で指定し、画面外なら歩いて［到着］を押します。旧経路は再設定してください。

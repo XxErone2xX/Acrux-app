@@ -313,6 +313,49 @@
     },
     {
       "path": "docs/tasks/README.md",
+      "line": 83,
+      "requirements": [
+        "MOVE-01",
+        "FISH-01",
+        "SELL-01"
+      ],
+      "id": "WP-023",
+      "status": "active",
+      "depends_on": [],
+      "entry": "같은 기기·경로·속도·시작 방향으로 원본과 지름길을 비교하고 각 경로의 성공 표본을 직접 지정",
+      "deliverable": "[지름길과 화면 보정 실기기 비교](../verification/route-learning.md#실기기에서-확인할-항목)",
+      "exit": "화면 보정을 끄고 지름길 유무에 따른 도착률과 시간을 먼저 비교한다. 경로를 고정한 뒤 `fixed-v2`에서 화면 표시가 겹치거나 캡처 간격이 흔들리는 경우를 포함해 화면 보정 유무에 따른 도착·자동 표시·미확인·중단 횟수와 입력 지연을 비교한다. 화면 유실 시에도 계속 걷고 결과 입력과 공유 동의가 이동 계획과 보정량을 바꾸지 않는지 확인한다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 84,
+      "requirements": [
+        "MOVE-02",
+        "MOVE-01"
+      ],
+      "id": "WP-024",
+      "status": "active",
+      "depends_on": [],
+      "entry": "스폰 방향과 속도, 층이 같은 평지·낮은 턱·높은 벽 사례 확보",
+      "deliverable": "[타일 높이 검증](../verification/route-learning.md#타일-높이)과 방향별 검증 목록",
+      "exit": "PC와 Android에서 같은 방향의 실제 걷기·점프·착지 결과를 반복 확인한다. 반대 방향과 층이 겹치는 위치를 구분한다. 한 번의 실패와 화면 변화만으로는 확정하지 않는다. 검증한 구간만 공통 목록에 넣고 형식·점프 시각·원본 복귀를 다시 검사한다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 85,
+      "requirements": [
+        "APP-02",
+        "APP-10"
+      ],
+      "id": "WP-025",
+      "status": "active",
+      "depends_on": [],
+      "entry": "Windows·macOS의 Roblox 또는 Linux의 X11·XWayland Sober와 별도 편집기",
+      "deliverable": "[PC 창 전용 입력 실기기 검사](../verification/window-input.md#실기기에서-확인할-항목)",
+      "exit": "가려진 상태에서 게임 화면과 투척·이동 결과를 확인한다. 편집기에 키와 클릭이 전달되지 않고 포인터가 유지되며 F7·최소화·종료 때 중지되는지 기록한다. 게임에서 입력을 무시하면 환경과 동작을 구분해 남긴다."
+    },
+    {
+      "path": "docs/tasks/README.md",
       "line": 62,
       "requirements": [
         "APP-06"

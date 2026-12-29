@@ -4,9 +4,9 @@ type: current
 status: active
 authority: derived
 summary: 알파 배포 기준과 아직 확인해야 할 환경을 구분한다.
-owners: [docs/next.md, docs/verification/alpha-104.md, docs/verification/alpha-107.md, docs/tasks/README.md, docs/verification/alpha-feedback-2026-12-19.md, docs/verification/alpha-107-feedback.md, docs/verification/biome-sessions.md, docs/verification/device-input.md, docs/verification/alpha-109-feedback.md, docs/verification/route-arrival.md, docs/verification/alpha-110-feedback.md, docs/verification/runtime-cost.md, docs/verification/tablet-tracking.md, docs/verification/background.md, docs/verification/spawn-input.md, docs/verification/alpha-114-feedback.md, docs/verification/alpha-114-fixes.md, docs/verification/alpha-115-feedback.md, docs/verification/alpha-115-fixes.md]
+owners: [docs/next.md, docs/verification/alpha-104.md, docs/verification/alpha-107.md, docs/tasks/README.md, docs/verification/alpha-feedback-2026-12-19.md, docs/verification/alpha-107-feedback.md, docs/verification/biome-sessions.md, docs/verification/device-input.md, docs/verification/alpha-109-feedback.md, docs/verification/route-arrival.md, docs/verification/alpha-110-feedback.md, docs/verification/runtime-cost.md, docs/verification/tablet-tracking.md, docs/verification/background.md, docs/verification/spawn-input.md, docs/verification/alpha-114-feedback.md, docs/verification/alpha-114-fixes.md, docs/verification/alpha-115-feedback.md, docs/verification/alpha-115-fixes.md, docs/verification/route-learning.md, docs/verification/window-input.md]
 tags: [dev, alpha]
-related: [verify-biome-sessions, verify-device-input, verify-spawn-input, feedback-alpha-114, D-004, verify-alpha-114-fixes, feedback-alpha-115, verify-alpha-115-fixes]
+related: [verify-biome-sessions, verify-device-input, verify-spawn-input, feedback-alpha-114, D-004, verify-alpha-114-fixes, feedback-alpha-115, verify-alpha-115-fixes, verify-route-learning, verify-window-input]
 ---
 
 # 현재 개발 상태
@@ -14,6 +14,14 @@ related: [verify-biome-sessions, verify-device-input, verify-spawn-input, feedba
 저자: Shebern_Park / Maintainer
 
 현재 알파 배포본은 2026년 12월 29일 `dev`에서 빌드한 [#116 · 2cf1b4f](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-2cf1b4fd1f28f5589ad4ac33bbb9db987f470990)이다. [배포 확인](../verification/alpha-115-fixes.md#배포-확인)에서 플랫폼별 검사 결과를 볼 수 있다.
+
+**배포 전 dev · PC 창 전용 조작**  [Roblox 백그라운드 실행](../next.md#다른-앱을-쓰면서-roblox-조작하기-pc-실험-기능)은 사용자가 켜면 다른 앱으로 가린 게임 창의 캡처와 입력을 시도한다. 기본값은 꺼짐이며 모바일에는 추가하지 않았다. [Linux 가상 화면 확인](../verification/window-input.md)과 실제 Roblox 반응을 확인하는 WP-025를 구분한다.
+
+**배포 전 dev · 타일 높이**  [스폰 기준 방향별 높이](../decisions/spawn-tiles.md#방향별-타일-높이)를 평지 0, 점프 가능 1, 점프 불가 2로 구분한다. 이동 기록과 화면으로 만든 후보는 결과가 확정되면 기기에서 볼 수 있다. 좌표 공유에는 별도 동의가 필요하다. [공통 목록](../../src-tauri/src/trail/terrain/verified.json)에 실측 검증된 항목은 아직 없다. [모의 검사](../verification/route-learning.md#타일-높이)와 실제 지형 검증 WP-024를 구분한다.
+
+**배포 전 dev · 지름길**  PC와 Android에서 [되돌아간 거리와 가까운 직각 모퉁이](../decisions/spawn-tiles.md#지름길-시도)를 줄여 걷는다. 기본은 켜짐이다. 원래 길은 보존하며 지름길 시도와 화면 보정을 따로 끌 수 있다. 예상 단축 시간과 실제 도착은 따로 기록한다. 실기기에서 턱과 벽을 지날 수 있는지는 확인 전이다.
+
+**배포 전 dev · 이동 기록**  [스폰 경로의 화면 보정과 결과 수집](../decisions/spawn-tiles.md#화면-보정과-결과-수집)에 `fixed-v2`를 사용한다. 화면 두 장에서 같은 위치의 변화가 같은 순서로 나타날 때만 걷는 시간을 조정한다. 사용자가 화면 기준을 지정한 뒤에도 성공·실패 표시는 보정량을 바꾸지 않는다. 결과 공유에 따로 동의하면 이후 이동의 확정 결과 요약만 Acrux 서버로 전송한다. [로컬 검사](../verification/route-learning.md)에서는 합성 화면과 시험 영상으로 시간 오차를 비교했고 두 버전의 결과 수신을 확인했다. 실제 도착률은 WP-023에서 비교한다.
 
 **12월 29일 피드백**  [#115 공지 이후 조사](../verification/alpha-115-feedback.md)에서 Android 길 기록 중단과 Snowy의 Fish 미클릭·미스 증가를 구분했다. 빌드 번호는 미상이다. [다음 검증](../tasks/README.md#이번-피드백의-우선순위)에서는 Android 터치 거부가 발생한 단계와 투척 전후를 우선 확인한다. 바이옴 감지와 출발 방향은 별도 확인 항목이다.
 

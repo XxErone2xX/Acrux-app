@@ -821,10 +821,10 @@ pub(crate) fn watch_join(generation: i32, cursor: Option<(std::path::PathBuf, u6
         }
         if !focused && crate::desktop::game_available() {
             focused = true;
-            if let Err(error) = crate::desktop::focus_game() {
+            if let Err(error) = crate::game_window::prepare(false) {
                 let mut state = crate::runtime();
                 if state.generation == generation && crate::now() < state.returning_until {
-                    state.push_log(format!("Roblox를 직접 앞으로 가져와 주세요. {error}"));
+                    state.push_log(format!("Roblox 연결 확인 · {error}"));
                 }
             }
         }

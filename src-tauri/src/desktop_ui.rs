@@ -230,7 +230,7 @@ pub(crate) fn desktop_play_test() -> Result<(), String> {
                 return Err(format!("{label} 버튼 위치를 먼저 지정하세요."));
             }
         }
-        crate::desktop::focus_game()?;
+        crate::game_window::prepare(true)?;
         let mut state = runtime();
         if state.phase().active() || state.coordinator.running {
             return Err("실행 중인 작업을 먼저 중지하세요.".into());

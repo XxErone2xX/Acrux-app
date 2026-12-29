@@ -1,4 +1,6 @@
 use crate::ocr::Word;
+use crate::trail::learning::Goal;
+use crate::trail::shortcut::Shortcut;
 use crate::vision::{Frame, Point, Rect};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
@@ -211,6 +213,7 @@ impl Navigation {
         &self,
         route: Option<&TileRoute>,
         steps: &mut VecDeque<Step>,
+        goal: Goal,
     ) -> Result<(), &'static str> {
         let path = route.ok_or("스폰에서 출발하는 타일 경로를 먼저 지정하세요.")?;
         let percent = self
@@ -228,10 +231,14 @@ impl Navigation {
             else {
                 unreachable!()
             };
-            Some(Stick { center, edge, jump })
+            Some(Stick {
+                center,
+                edge,
+                jump: jump.or_else(|| self.positions.get("jump_btn").copied()),
+            })
         };
         self.spawn(steps)?;
-        steps.push_back(Step::Follow(plan, stick));
+        steps.push_back(Step::Follow(plan, stick, goal, percent));
         steps.push_back(Step::Wait(
             self.desktop
                 .as_ref()
@@ -260,7 +267,14 @@ impl Navigation {
                 Place::Sell => "물고기 판매 장소의 길을 먼저 기록하세요.",
             });
         }
-        self.follow(route, steps)
+        self.follow(
+            route,
+            steps,
+            match place {
+                Place::Fish => Goal::Fish,
+                Place::Sell => Goal::Shop,
+            },
+        )
     }
 
     pub fn desktop_move_place(&self, index: usize, now: f64) -> Result<Job, &'static str> {
@@ -270,7 +284,12 @@ impl Navigation {
             .and_then(|d| d.places.get(index))
             .ok_or("이동할 장소를 찾을 수 없습니다.")?;
         let mut job = Job::new(Task::Navigate, now, false);
-        self.follow(place.route.as_ref(), &mut job.steps)?;
+        let goal = match place.key.as_str() {
+            "fish_spot" => Goal::Fish,
+            "sell_spot" => Goal::Shop,
+            _ => Goal::Place(index),
+        };
+        self.follow(place.route.as_ref(), &mut job.steps, goal)?;
         Ok(job)
     }
 
@@ -359,6 +378,7 @@ impl Navigation {
                     max: self.options.sell_max,
                     sold: 0,
                     ocr_at: f64::NEG_INFINITY,
+                    before_shop: None,
                 });
             }
         }
@@ -435,7 +455,7 @@ enum Step {
     Wait(f64),
     Check(Check),
     Register,
-    Follow(Vec<Segment>, Option<Stick>),
+    Follow(Vec<Segment>, Option<Stick>, Goal, f64),
 }
 #[derive(Clone, Copy)]
 enum Check {
@@ -467,6 +487,7 @@ struct Sale {
     max: u32,
     sold: u32,
     ocr_at: f64,
+    before_shop: Option<f64>,
 }
 
 pub enum Tick {
@@ -498,6 +519,8 @@ pub struct Job {
     recording: Option<Recording>,
     test_step: Option<&'static str>,
     walking: Option<Arc<[Segment]>>,
+    goal: Option<(Goal, f64)>,
+    pub shop_verified: bool,
     pub tile_log: Option<String>,
 }
 
@@ -520,6 +543,8 @@ impl Job {
             recording: None,
             test_step: None,
             walking: None,
+            goal: None,
+            shop_verified: false,
             tile_log: None,
         }
     }
@@ -557,6 +582,11 @@ impl Job {
             (Task::JumpTest, _) => "점프 테스트 중",
             _ => "이동 중",
         }
+    }
+
+    #[cfg(desktop)]
+    pub(crate) fn record_job(&self) -> bool {
+        self.desktop_record.is_some()
     }
 
     pub fn desktop_recording(&self) -> bool {
@@ -623,6 +653,61 @@ impl Job {
 
     pub fn walk_pending(&self) -> bool {
         self.walking.is_some()
+    }
+
+    pub fn prepare_walk(
+        &mut self,
+        plan: &mut Arc<[Segment]>,
+        shortcuts: bool,
+        can_jump: bool,
+    ) -> Option<(Goal, (usize, usize), Option<Shortcut>)> {
+        let (goal, percent) = self.goal?;
+        let size = self.geometry?;
+        let mut changes = None;
+        if shortcuts {
+            use crate::trail::terrain::Decision;
+            let proposal = crate::trail::shortcut::shorten(plan, percent);
+            let candidate = proposal
+                .as_ref()
+                .map_or(plan.as_ref(), |(v, _)| v.as_slice());
+            let added_jump = match crate::trail::terrain::apply(candidate, can_jump) {
+                Decision::Original => {
+                    self.tile_log = Some(format!(
+                        "스폰 원점 (0, 0) · 공통 지형 확인 후 원본 {}구간 이동",
+                        plan.len()
+                    ));
+                    return Some((goal, size, None));
+                }
+                Decision::Jump(v) => {
+                    *plan = v.into();
+                    true
+                }
+                Decision::Unchanged => {
+                    if let Some((v, _)) = &proposal {
+                        *plan = Arc::from(v.as_slice());
+                    }
+                    false
+                }
+            };
+            // The input packet and Android step log must share the same indices.
+            self.walking = Some(plan.clone());
+            if let Some((_, stats)) = proposal {
+                self.tile_log = Some(format!(
+                    "스폰 원점 (0, 0) · 지름길 {}구간 · 왕복 {}회 · 대각선 {}회 · 예상 {}ms 단축",
+                    plan.len(),
+                    stats.backtracks,
+                    stats.corners,
+                    stats.saved_ms
+                ));
+                changes = Some(stats);
+            }
+            if added_jump {
+                self.tile_log
+                    .get_or_insert_with(String::new)
+                    .push_str(" · 공통 지형 점프 적용");
+            }
+        }
+        Some((goal, size, changes))
     }
 
     #[cfg(target_os = "android")]
@@ -798,7 +883,8 @@ impl Job {
                 self.tile_log = Some("스폰 원점 (0, 0) · 입력 타일 기록 시작".into());
                 Tick::Wait
             }
-            Step::Follow(plan, stick) => {
+            Step::Follow(plan, stick, goal, percent) => {
+                self.goal = Some((goal, percent));
                 let plan: Arc<[Segment]> = plan.into();
                 self.walking = Some(plan.clone());
                 self.tile_log = Some(format!("스폰 원점 (0, 0) · {}구간 이동 시작", plan.len()));
@@ -821,6 +907,7 @@ impl Job {
                     .then_some(sale.sell_fish)
                     .or_else(|| sale_label(words, "sellflsh", sale.sell_fish));
                 if let Some(button) = button {
+                    sale.before_shop = Some(frame.sale_color(sale.all, false));
                     tap(&mut self.steps, button, 0.8 + sale.delay);
                     self.steps.push_back(Step::Check(Check::Shop(0)));
                 } else if tries < 16 {
@@ -833,8 +920,10 @@ impl Job {
                 }
             }
             Check::Shop(tries) => {
-                if frame.sale_color(sale.all, false) < 0.035 {
-                    let Some(button) = sell_all_label(words, sale.all) else {
+                let blue = frame.sale_color(sale.all, false);
+                let label = sell_all_label(words, sale.all);
+                if blue < 0.035 {
+                    let Some(button) = label else {
                         if tries < 3 {
                             self.steps.push_front(Step::Check(Check::Shop(tries + 1)));
                             self.ready_at = now + 0.55;
@@ -844,6 +933,12 @@ impl Job {
                     };
                     sale.all = button;
                 }
+                // A static blue background may satisfy both button color tests.
+                // Do not train on it. The following confirmation can still verify arrival.
+                self.shop_verified = label.is_some()
+                    || sale
+                        .before_shop
+                        .is_some_and(|before| before < 0.035 && blue >= before + 0.035);
                 tap(&mut self.steps, sale.first, 0.5 + sale.delay);
                 self.steps.push_back(Step::Check(Check::Before));
             }
@@ -867,6 +962,7 @@ impl Job {
                 let shop = frame.sale_color(sale.all, false) >= 0.035
                     || sell_all_label(words, sale.all).is_some();
                 if let Some(point) = confirm {
+                    self.shop_verified = true;
                     sale.confirm = point;
                     tap(&mut self.steps, point, 1.2 + sale.delay);
                     self.steps
@@ -1270,6 +1366,145 @@ mod tests {
             "positions":{"chat_pos":[0.1,0.1],"collection_pos":[0.2,0.2],"collection_close":[0.3,0.3]},
             "sell_max":1,"sell_delay":0.
         })).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn runtime_dispatches_the_selected_shortcut_on_desktop_and_mobile_without_frames() {
+        let route = crate::trail::fixture();
+        let desktop = desktop_nav(route.clone(), "mfish");
+        let mut mobile = Navigation::default();
+        for key in RESET {
+            mobile.set_point(key, Point(0.2, 0.2)).unwrap();
+        }
+        mobile.set_point("stick_center", Point(0.1, 0.8)).unwrap();
+        mobile.set_point("stick_edge", Point(0.16, 0.8)).unwrap();
+        mobile.set_path(Place::Sell, Some(serde_json::from_value(route).unwrap()));
+        for joystick in [true, false] {
+            for enabled in [true, false] {
+                let job = if joystick {
+                    mobile.job(Task::Shop, 0., false).unwrap()
+                } else {
+                    desktop.desktop_move_place(0, 0.).unwrap()
+                };
+                let mut state = crate::Runtime {
+                    job: Some(job),
+                    ..Default::default()
+                };
+                state.learning.command("off", None).unwrap();
+                if !enabled {
+                    state.learning.command("shortcutsOff", None).unwrap();
+                }
+                for _ in 0..24 {
+                    let job = state.job.as_mut().unwrap();
+                    let t = job.ready_at;
+                    let tick = job.tick_without_frame(t, (1024, 768));
+                    match state.navigation_tick(tick) {
+                        Some(crate::GameInput::Motion(Motion::Walk(plan, stick))) => {
+                            assert_eq!(stick.is_some(), joystick);
+                            assert!(Arc::ptr_eq(
+                                state.job.as_ref().unwrap().walking.as_ref().unwrap(),
+                                &plan
+                            ));
+                            assert_eq!(plan.len(), 2);
+                            assert_eq!(plan[1].input.x, 1);
+                            assert_eq!(plan[1].input.y, if enabled { -1 } else { 0 });
+                            let us = plan[1].end_us;
+                            assert_eq!(us, if enabled { 1_103_553 } else { 1_250_000 });
+                            state.learning.start(t);
+                            assert!(state.learning.command("shortcutsOn", None).is_err());
+                            state.input_ack(true, t + f64::from(us) / 1_000_000.);
+                            break;
+                        }
+                        Some(_) => state.input_ack(true, t),
+                        None => {}
+                    }
+                }
+                let history = state.learning.command("status", None).unwrap();
+                let run = &history["runs"][0];
+                assert_eq!(run["result"], "unknown");
+                assert_eq!(run["shortcut"].is_object(), enabled);
+                if enabled {
+                    assert_eq!(run["shortcut"]["savedMs"], 146);
+                }
+                assert_eq!(history["sharing"], false);
+                assert_eq!(history["enabled"], false);
+            }
+        }
+    }
+
+    #[test]
+    fn runtime_waits_for_shop_evidence_and_keeps_interrupted_walks_separate() {
+        let route = crate::trail::fixture();
+        let nav = Navigation::from_saved(&serde_json::json!({
+            "move":{"places":[{"key":"fish_spot","route":route},{"key":"sell_spot","route":route}]},
+            "base":{"dialog_pos":[0.5,0.7]},
+            "mfish":{"sell_fish_pos":[0.5,0.6],"first_fish_pos":[0.3,0.3],"sell_all_pos":[0.25,0.65],
+                "confirm_sell_pos":[0.4,0.5],"shop_close_pos":[0.8,0.2],"sell_max":1,"sell_delay":0.1}
+        })).unwrap();
+        for (completed, static_blue) in [(true, false), (false, false), (true, true)] {
+            let pixels = [0, 0, if static_blue { 200 } else { 0 }].repeat(320 * 180);
+            let frame = Frame::new(&pixels, 320, 180, 320 * 3, 3, false).unwrap();
+            let mut state = crate::Runtime {
+                job: Some(nav.job(Task::Sell, 0., true).unwrap()),
+                ..Default::default()
+            };
+            let latest = |s: &mut crate::Runtime| {
+                s.learning.command("status", None).unwrap()["runs"][0].clone()
+            };
+            for _ in 0..24 {
+                let job = state.job.as_mut().unwrap();
+                if job.needs_frame() {
+                    break;
+                }
+                let t = job.ready_at;
+                let tick = job.tick_without_frame(t, (320, 180));
+                let walking = matches!(tick, Tick::Input(Motion::Walk(..)));
+                if state.navigation_tick(tick).is_some() {
+                    if walking {
+                        state.learning.start(t);
+                        assert_ne!(state.learning.sample_id(), 0);
+                        state.input_ack(completed, t + 1.25);
+                        if !completed {
+                            break;
+                        }
+                    } else {
+                        state.input_ack(true, t);
+                    }
+                }
+            }
+            assert_eq!(latest(&mut state)["goal"], "shop");
+            if !completed {
+                assert_eq!(latest(&mut state)["result"], "interrupted");
+                assert!(state.job.is_none());
+                continue;
+            }
+            for (text, rect) in [
+                ("Sell Fish", Rect(0.46, 0.59, 0.54, 0.61)),
+                ("Sell All", Rect(0.21, 0.64, 0.29, 0.66)),
+            ] {
+                assert_eq!(latest(&mut state)["result"], "unknown");
+                let job = state.job.as_mut().unwrap();
+                let words = [Word {
+                    text: text.into(),
+                    rect,
+                }];
+                let tick = job.tick_with_words(
+                    job.ready_at,
+                    &frame,
+                    if static_blue { &[] } else { &words },
+                );
+                state.navigation_tick(tick);
+                if text == "Sell Fish" {
+                    let job = state.job.as_mut().unwrap();
+                    let tick = job.tick_without_frame(job.ready_at, (320, 180));
+                    assert!(state.navigation_tick(tick).is_some());
+                }
+            }
+            assert_eq!(
+                latest(&mut state)["result"],
+                if static_blue { "unknown" } else { "dialog" }
+            );
+        }
     }
 
     #[test]

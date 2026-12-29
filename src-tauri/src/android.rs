@@ -467,6 +467,9 @@ extern "system" fn Java_com_acrux_next_Native_routeStep(
 ) {
     let mut state = runtime();
     if state.input_current(generation) {
+        if index == 0 {
+            state.learning.start(crate::now());
+        }
         if let Some(log) = state
             .job
             .as_ref()
@@ -475,6 +478,35 @@ extern "system" fn Java_com_acrux_next_Native_routeStep(
             state.push_log(log);
         }
     }
+}
+
+#[no_mangle]
+extern "system" fn Java_com_acrux_next_Native_routeVisualId(_: JNIEnv, _: JClass) -> jlong {
+    let state = runtime();
+    // Allow the projection surface to attach just before a useful interval.
+    if state
+        .learning
+        .sample_wait_ms(crate::now())
+        .is_some_and(|ms| ms <= 100)
+    {
+        state.learning.sample_id()
+    } else {
+        0
+    }
+}
+
+#[no_mangle]
+extern "system" fn Java_com_acrux_next_Native_routeAdjust(
+    _: JNIEnv,
+    _: JClass,
+    generation: jint,
+    index: jint,
+) -> jint {
+    let mut state = runtime();
+    if !state.input_current(generation) || index < 0 {
+        return 0;
+    }
+    state.learning.adjust(index as usize, crate::now())
 }
 
 #[no_mangle]
@@ -568,6 +600,7 @@ extern "system" fn Java_com_acrux_next_Native_frame(
     row_stride: jint,
     pixel_stride: jint,
     debug_mask: jboolean,
+    route_id: jlong,
 ) -> jintArray {
     if width <= 0
         || height <= 0
@@ -597,6 +630,10 @@ extern "system" fn Java_com_acrux_next_Native_frame(
         return std::ptr::null_mut();
     };
     frame.set_debug_mask(debug_mask != 0);
+    if route_id != 0 {
+        runtime().learning.sample(route_id, crate::now(), &frame);
+        return std::ptr::null_mut();
+    }
     let (screen, check, sale_region, generation) = {
         let mut state = runtime();
         if state.job.as_ref().is_some_and(|job| !job.needs_frame()) {

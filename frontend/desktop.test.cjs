@@ -244,6 +244,22 @@ test('rejected tuning cannot poison subsequent independent native configuration 
   assert.equal(app.calls.some(([name]) => name === 'save_tuning' || name === 'save_online' || name === 'save_biome'), false);
 });
 
+test('Roblox background control starts off and persists independently of the tray and macro', async () => {
+  const app = desktop();
+  const initial = await app.api('state', {});
+  assert.notEqual(initial.config.game_background, true);
+  const enabled = await app.api('set_config', { patch: { game_background: true } });
+  assert.equal(enabled.config.game_background, true);
+  await app.api('set_config', { patch: { online_share: true } });
+  assert.equal(app.stored().game_background, true);
+  const rejected = await app.api('set_config', { patch: { game_background: false, mfish: { ...defaults.mfish, bite_max: 9999 } } });
+  assert.equal(rejected.config.game_background, true);
+  assert.ok(rejected.error);
+  await app.api('set_config', { patch: { game_background: false } });
+  assert.equal(app.stored().game_background, false);
+  assert.equal(app.calls.some(([name]) => name === 'desktop_window' || name === 'macro_action'), false);
+});
+
 test('stop preempts a pending native save and its stale start cannot run', async () => {
   let resume; const gate = new Promise(resolve => { resume = resolve; });
   const app = desktop({ saveWait: gate }); await app.api('state', {});
@@ -315,11 +331,11 @@ test('native save rejection restores failed form values while preserving a newer
   const fragment = app.slice(app.indexOf('let saving = Promise.resolve()'), app.indexOf('// ---------------------------------------------------------------- 로그'));
   const renders = [], context = {
     window: { acruxDesktopApi() {}, addEventListener() {} }, config: { mfish: { bite_max: 9999 }, mitem: { enabled: true } },
-    pending: { mfish: { bite_max: 9999 } }, saveTimer: null, LOCAL_KEYS: ['mfish','mitem'],
+    pending: { mfish: { bite_max: 9999 }, game_background: true }, saveTimer: null, LOCAL_KEYS: ['mfish','mitem'],
     api: async () => ({ config: { mfish: { bite_max: 60 }, mitem: { enabled: false } }, error: '범위 오류' }),
     toast() {}, renderSummary() {}, renderMpos() {}, rerenderMove() {}, setTimeout() {}, clearTimeout() {},
   };
-  for (const name of ['fillPlay','fillBiome','fillMpop','fillRet','renderMfish','renderMitem','renderMmerch','renderMcraft','renderMmatch','renderMblood']) context[name] = () => renders.push(name);
+  for (const name of ['fillGameBackground','fillPlay','fillBiome','fillMpop','fillRet','renderMfish','renderMitem','renderMmerch','renderMcraft','renderMmatch','renderMblood']) context[name] = () => renders.push(name);
   vm.runInNewContext(fragment, context);
   context.saveTimer = 1;
   assert.equal(await context.window.acruxFlushSettings(), false);
@@ -327,6 +343,7 @@ test('native save rejection restores failed form values while preserving a newer
   assert.equal(context.config.mfish.bite_max,60);
   assert.equal(context.config.mitem.enabled,true);
   assert.ok(renders.includes('renderMfish'));
+  assert.ok(renders.includes('fillGameBackground'));
 });
 
 
@@ -422,6 +439,7 @@ test('shared desktop movement panel distinguishes spawn routes and stable input 
   assert.match(el.innerHTML, /reset_wait/);
   assert.match(el.innerHTML, /이전 길은 한 번 다시 기록/);
   assert.match(el.innerHTML, /walk_percent/);
+  assert.match(el.innerHTML, /<acrux-route-learning>/);
   assert.doesNotMatch(el.innerHTML, /tilt_px|o_time/);
   ui.places(el, 'mfish');
   assert.match(el.innerHTML, /이전 경로/);

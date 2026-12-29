@@ -33,6 +33,7 @@ class CaptureService : Service() {
     private var mode = CaptureMode.READY
     @Volatile private var requested = CaptureMode.READY
     private var previousFrame = 0L
+    @Volatile private var guideUnavailable = false
 
     private val resizeListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(id: Int) = Unit
@@ -154,7 +155,15 @@ class CaptureService : Service() {
         ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2).also { output ->
             output.setOnImageAvailableListener({ source ->
                 synchronized(lock) {
-                    if (!closing && source === reader) read(source)
+                    if (closing || source !== reader) return@synchronized
+                    try {
+                        read(source)
+                    } catch (error: RuntimeException) {
+                        if (mode != CaptureMode.GUIDE) throw error
+                        Log.w("Acrux", "Route sampling unavailable", error)
+                        guideUnavailable = true
+                        refresh()
+                    }
                 }
             }, handler)
         }
@@ -188,7 +197,10 @@ class CaptureService : Service() {
             }
         } catch (error: RuntimeException) {
             Log.e("Acrux", "Could not update capture", error)
-            stopSelf()
+            if (next == CaptureMode.GUIDE) {
+                guideUnavailable = true
+                refresh()
+            } else stopSelf()
         }
     }
 
@@ -201,7 +213,17 @@ class CaptureService : Service() {
             }
             if (Native.routeOnly()) {
                 tapper?.scheduleRoute()
-                refresh()
+                // Route input is driven by the gesture worker, never by these frames.
+                if (mode == CaptureMode.GUIDE && tapper?.gameVisible == true &&
+                    (previousFrame == 0L || image.timestamp - previousFrame >= 150_000_000L)) {
+                    val id = Native.routeVisualId()
+                    if (id != 0L) {
+                        previousFrame = image.timestamp
+                        val plane = image.planes[0]
+                        Native.frame(plane.buffer, image.width, image.height, plane.rowStride,
+                            plane.pixelStride, tapper.debugVisible(), id)
+                    }
+                }
                 return
             }
             val interval = Native.frameIntervalMs()
@@ -215,7 +237,7 @@ class CaptureService : Service() {
             if (image.timestamp > previousFrame && image.timestamp - previousFrame < interval * 1_000_000L) return
             previousFrame = image.timestamp
             val plane = image.planes[0]
-            val tap = Native.frame(plane.buffer, image.width, image.height, plane.rowStride, plane.pixelStride, tapper.debugVisible())
+            val tap = Native.frame(plane.buffer, image.width, image.height, plane.rowStride, plane.pixelStride, tapper.debugVisible(), 0L)
             if (tap != null) tapper.input(tap)
             if (Native.routeOnly()) { tapper.scheduleRoute(); refresh() }
         }
@@ -253,8 +275,9 @@ class CaptureService : Service() {
             val service = instance ?: return
             val tapper = TapService.current
             val active = running ?: Native.active()
+            val route = active && Native.routeOnly()
             val next = CaptureMode.select(tapper?.gameVisible == true, active, tapper?.waitingForStick() == true,
-                active && Native.routeOnly())
+                route, route && !service.guideUnavailable && Native.routeVisualId() != 0L)
             if (service.requested == next) return
             service.requested = next
             service.handler.post { service.updateDisplay() }

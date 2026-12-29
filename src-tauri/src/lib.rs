@@ -8,6 +8,8 @@ mod coordinator;
 mod desktop_ui;
 mod discord;
 mod fishing;
+#[cfg(desktop)]
+mod game_window;
 mod items;
 #[cfg(target_os = "linux")]
 mod linux;
@@ -50,6 +52,7 @@ use std::{
     time::Instant,
 };
 use tauri::Manager;
+use trail::learning::{Goal, Learning, ResultKind};
 
 static SESSION_STARTED: LazyLock<f64> =
     LazyLock::new(|| chrono::Utc::now().timestamp_millis() as f64 / 1000.);
@@ -68,7 +71,10 @@ fn runtime() -> MutexGuard<'static, Runtime> {
 
 #[derive(Default)]
 struct Runtime {
+    #[cfg(desktop)]
+    window_target: Option<game_window::Target>,
     fishing: Fishing,
+    learning: Learning,
     settings: Option<PathBuf>,
     settings_error: Option<String>,
     capture: bool,
@@ -358,7 +364,7 @@ impl Runtime {
                 .and_then(|job| job.recording_status(now()))
                 .map(|(place, elapsed)| RecordingStatus { place, elapsed }),
             capture_ready: self.capture,
-            input_ready: self.input,
+            input_ready: self.input_ready(),
             game_available,
             connection_message: {
                 #[cfg(target_os = "linux")]
@@ -405,6 +411,7 @@ impl Runtime {
     }
 
     fn load(&mut self, path: PathBuf) {
+        self.learning.load(&path);
         match fs::read(&path) {
             Ok(bytes) => match serde_json::from_slice::<Profile>(&bytes) {
                 Ok(profile) => {
@@ -540,6 +547,9 @@ impl Runtime {
         let was_fishing = self.fishing.phase;
         let test_fishing = self.fishing.testing();
         let tap = self.fishing.frame(now(), frame);
+        if std::mem::take(&mut self.fishing.cast_confirmed) && was_fishing != Phase::Calibrating {
+            self.confirm_arrival(Goal::Fish);
+        }
         let changed = before != self.fishing.stats;
         // Retry the saved route once per stall. Further failures keep the normal backoff.
         #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
@@ -609,7 +619,40 @@ impl Runtime {
         })
     }
 
-    fn navigation_tick(&mut self, tick: Tick) -> Option<GameInput> {
+    fn confirm_arrival(&mut self, goal: Goal) {
+        if let Some(log) = self.learning.confirm(goal, now()) {
+            self.push_log(log);
+        }
+    }
+
+    fn cancel_walk(&mut self) {
+        if let Some(log) = self.learning.cancel(now()) {
+            self.push_log(log);
+        }
+    }
+
+    fn navigation_tick(&mut self, mut tick: Tick) -> Option<GameInput> {
+        if let Tick::Input(Motion::Walk(plan, stick)) = &mut tick {
+            let shortcuts = self.learning.shortcuts_enabled();
+            let can_jump = stick.as_ref().is_none_or(|s| s.jump.is_some());
+            if let Some((goal, size, shortcut)) = self
+                .job
+                .as_mut()
+                .and_then(|job| job.prepare_walk(plan, shortcuts, can_jump))
+            {
+                self.learning.begin(goal, plan.clone(), size, shortcut);
+            }
+        }
+        if self
+            .job
+            .as_mut()
+            .is_some_and(|job| std::mem::take(&mut job.shop_verified))
+        {
+            self.confirm_arrival(Goal::Shop);
+        }
+        if matches!(tick, Tick::Failed(_)) {
+            self.cancel_walk();
+        }
         if let Some(log) = self.job.as_mut().and_then(|job| job.tile_log.take()) {
             self.push_log(log);
         }
@@ -675,7 +718,7 @@ impl Runtime {
                 if self.coordinator.running {
                     self.push_log(message.into());
                 } else {
-                    self.stop(message);
+                    self.end_session(message, resume);
                 }
                 if resume {
                     if let Err(error) = self.fishing.start(now()) {
@@ -738,6 +781,7 @@ impl Runtime {
             self.fishing.stop("자동 낚시 꺼짐");
         }
         if self.coordinator.take_preempted() {
+            self.cancel_walk();
             self.generation = self.generation.wrapping_add(1);
             self.job = None;
             self.fishing.release(now());
@@ -746,6 +790,7 @@ impl Runtime {
             && self.job.is_some()
             && !self.coordinator.traveling()
         {
+            self.cancel_walk();
             self.job = None;
             self.generation = self.generation.wrapping_add(1);
             self.coordinator.cleanup_navigation();
@@ -827,6 +872,14 @@ impl Runtime {
     fn input_ack(&mut self, completed: bool, at: f64) {
         if let Some(job) = self.job.as_mut().filter(|job| job.walk_pending()) {
             job.walk_finished();
+            let outcome = if completed {
+                ResultKind::Unknown
+            } else {
+                ResultKind::Interrupted
+            };
+            if let Some(log) = self.learning.finish(outcome, at) {
+                self.push_log(log);
+            }
             if !completed {
                 self.navigation_tick(Tick::Failed("이동 입력이 끊겨 경로를 중지했습니다."));
             }
@@ -1125,6 +1178,17 @@ impl Runtime {
     }
 
     fn stop(&mut self, message: &'static str) {
+        self.end_session(message, false)
+    }
+
+    fn end_session(&mut self, message: &'static str, resume_fishing: bool) {
+        #[cfg(desktop)]
+        if !resume_fishing {
+            self.window_target = None;
+        }
+        if !resume_fishing {
+            self.cancel_walk();
+        }
         self.cancel_recovery = true;
         self.crash_until = None;
         self.generation = self.generation.wrapping_add(1);
@@ -1164,6 +1228,7 @@ impl Runtime {
             self.coordinator
                 .fail_current("Roblox 화면이 바뀌어 실행을 중지했습니다.".into(), now());
             if traveling {
+                self.cancel_walk();
                 self.job = None;
             }
             self.generation = self.generation.wrapping_add(1);
@@ -1190,6 +1255,15 @@ impl Runtime {
 
     fn input_current(&self, generation: i32) -> bool {
         self.generation == generation && self.phase().active()
+    }
+
+    fn input_ready(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        if self.window_mode() {
+            // Window-addressed X11 events do not require a uinput device.
+            return true;
+        }
+        self.input
     }
 
     fn record(&mut self) {
@@ -1231,7 +1305,7 @@ impl Runtime {
             self.stop("중지됨");
             return Ok(());
         }
-        if !self.capture || !self.input {
+        if !self.capture || !self.input_ready() {
             return Err("화면 캡처와 입력을 먼저 준비하세요.".into());
         }
         if self.job.is_some() || now() < self.returning_until || self.coordinator.screen_job() {
@@ -1358,7 +1432,7 @@ impl Runtime {
     }
 
     fn task(&mut self, task: Task) -> Result<(), &'static str> {
-        if !self.input {
+        if !self.input_ready() {
             return Err("게임 입력을 먼저 준비하세요.");
         }
         if !self.capture && task.needs_capture() {
@@ -1461,7 +1535,7 @@ fn check_private_server(progress: impl Fn(&str)) -> serde_json::Value {
             if now() < state.returning_until {
                 return unavailable("returning");
             }
-            if !state.capture || !state.input {
+            if !state.capture || !state.input_ready() {
                 return unavailable("perm");
             }
             if state.fishing.phase == Phase::Calibrating || state.fishing.testing() {
@@ -1496,7 +1570,7 @@ fn check_private_server(progress: impl Fn(&str)) -> serde_json::Value {
             if !desktop::game_available() {
                 return unavailable("no_roblox");
             }
-            if desktop::focus_game().is_err() {
+            if game_window::prepare(true).is_err() {
                 return unavailable("error");
             }
         }
@@ -1619,6 +1693,10 @@ fn begin_return(test: bool, recovery: Option<i32>) -> serde_json::Value {
                 state.resume_after_return = state.fishing.phase.active();
             }
             state.fishing.stop("비공개 서버로 복귀 중");
+            #[cfg(desktop)]
+            {
+                state.window_target = None;
+            }
             state.returning_until = now() + 45.;
             state.record();
             (link, state.generation)
@@ -1716,8 +1794,12 @@ fn control(action: Action, generation: Option<i32>) -> Result<Status, String> {
             }
         }
         #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
-        if let Err(error) = desktop::focus_game() {
-            if cfg!(target_os = "macos") || action != Action::Start || !desktop::game_available() {
+        if let Err(error) = game_window::prepare(true) {
+            if runtime().window_mode()
+                || cfg!(target_os = "macos")
+                || action != Action::Start
+                || !desktop::game_available()
+            {
                 return Err(error);
             }
         }
@@ -1764,13 +1846,13 @@ fn macro_action(
             return Err("이전 실행 요청이 취소됐습니다.".into());
         }
         #[cfg(not(target_os = "macos"))]
-        if !stopping && (!state.capture || !state.input) {
+        if !stopping && (!state.capture || !state.input_ready()) {
             return Err("게임 캡처와 입력을 먼저 연결하세요.".into());
         }
     }
     #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     if !stopping {
-        desktop::focus_game()?;
+        game_window::prepare(true)?;
     }
     #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
     if !stopping {
@@ -1794,6 +1876,7 @@ fn macro_action(
         state.background_ocr = None;
     }
     if cancel_travel {
+        state.cancel_walk();
         state.job = None;
     }
     if action == "mfish_stop" {
@@ -1821,6 +1904,8 @@ fn save_macro_settings(
         return Err("실행 중인 작업을 먼저 중지하세요.".into());
     }
     let current = state.macro_config();
+    #[cfg(desktop)]
+    state.validate_window_mode(&mut config)?;
     if let Some(version) = edit_places {
         if version != state.routes_version {
             return Err("장소가 변경됐습니다. 다시 시도하세요.".into());
@@ -1933,6 +2018,7 @@ fn save_macro_settings(
                     .as_ref()
                     .is_some_and(|job| matches!(job.action, Task::Fish | Task::Sell))
             {
+                state.cancel_walk();
                 state.job = None;
                 state.generation = state.generation.wrapping_add(1);
             }
@@ -1951,6 +2037,7 @@ fn save_macro_settings(
 // activation invalidates this request and cannot cancel a later job.
 fn desktop_job(
     needs_capture: bool,
+    recording: bool,
     start: impl FnOnce(&mut Runtime) -> Result<(), &'static str>,
 ) -> Result<(), String> {
     let generation = {
@@ -1960,19 +2047,20 @@ fn desktop_job(
         }
         state.generation
     };
-    #[cfg(target_os = "macos")]
-    if needs_capture {
-        macos::focus_game()?;
-    } else {
+    #[cfg(desktop)]
+    if recording {
+        #[cfg(target_os = "macos")]
         macos::focus_route()?;
+        #[cfg(not(target_os = "macos"))]
+        desktop::focus_game()?;
+    } else {
+        game_window::prepare(needs_capture)?;
     }
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
-    desktop::focus_game()?;
     let mut state = runtime();
     if state.generation != generation || state.phase().active() {
         return Err("이전 실행 요청이 취소됐습니다.".into());
     }
-    if !state.input {
+    if !state.input_ready() || (recording && !state.input) {
         return Err("게임 입력을 먼저 준비하세요.".into());
     }
     let config = state.macro_config();
@@ -1989,7 +2077,7 @@ fn desktop_job(
 
 #[tauri::command]
 fn desktop_record(place: usize) -> Result<(), String> {
-    desktop_job(false, |state| {
+    desktop_job(false, true, |state| {
         state.job = Some(state.navigation.desktop_record(place, now())?);
         Ok(())
     })
@@ -1997,7 +2085,7 @@ fn desktop_record(place: usize) -> Result<(), String> {
 
 #[tauri::command]
 fn desktop_move_place(place: usize) -> Result<(), String> {
-    desktop_job(false, |state| {
+    desktop_job(false, false, |state| {
         state.job = Some(state.navigation.desktop_move_place(place, now())?);
         Ok(())
     })
@@ -2047,6 +2135,9 @@ fn desktop_mac_access(action: String) -> Result<serde_json::Value, String> {
 
 #[cfg(desktop)]
 fn preview_snapshot() -> Result<Vec<u8>, String> {
+    if runtime().window_mode() {
+        return game_window::preview();
+    }
     #[cfg(target_os = "macos")]
     macos::focus_for_preview()?;
     #[cfg(not(target_os = "macos"))]
@@ -2112,6 +2203,16 @@ fn save_tuning(tuning: Tuning) -> Result<Status, String> {
 }
 
 #[tauri::command]
+fn route_learning(action: String, id: Option<i64>) -> Result<serde_json::Value, String> {
+    let mut state = runtime();
+    let status = state.learning.command(&action, id)?;
+    if matches!(action.as_str(), "share" | "shareTiles") {
+        state.learning.connect_collection();
+    }
+    Ok(status)
+}
+
+#[tauri::command]
 fn navigation_status() -> serde_json::Value {
     let state = runtime();
     serde_json::to_value(NavigationStatus {
@@ -2170,7 +2271,7 @@ fn desktop_task(task: Task) -> Result<(), String> {
     )) {
         return Err("Windows에서만 게임 입력을 사용할 수 있습니다.".into());
     }
-    desktop_job(task.needs_capture(), |state| state.task(task))
+    desktop_job(task.needs_capture(), false, |state| state.task(task))
 }
 
 #[tauri::command]
@@ -2496,6 +2597,7 @@ pub fn run() {
             runtime().load(dir.join("main-port-profile.json"));
             {
                 let mut state = runtime();
+                state.learning.connect_collection();
                 if state.settings_error.is_none() {
                     state.settings_error = state.save(state.fishing.tuning).err();
                 }
@@ -2562,6 +2664,7 @@ pub fn run() {
             android_setup,
             reset,
             fishing_log,
+            route_learning,
             navigation_status,
             save_navigation,
             clear_navigation,

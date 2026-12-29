@@ -1,0 +1,620 @@
+//! Advisory timing. Outcome labels never tune the controller or select a reference.
+mod collection;
+mod screen;
+mod tiles;
+use super::shortcut::Shortcut;
+use super::terrain::{Tile, BLOCKED, MAX_HINTS};
+use super::Segment;
+use crate::vision::Frame;
+use collection::Ticket;
+use screen::Sample;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{collections::VecDeque, io::Write, path::PathBuf, sync::Arc};
+
+const HISTORY: usize = 64;
+const TRACE_LIMIT: usize = 512;
+const MIN_INTERVAL_MS: u32 = 150;
+const STORE: &str = "route-learning-v1.json";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Goal {
+    Fish,
+    Shop,
+    Place(usize),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum ResultKind {
+    Unknown,
+    Cast,
+    Dialog,
+    Success,
+    Failure,
+    Interrupted,
+    Cancelled,
+}
+impl ResultKind {
+    fn label(self) -> Option<bool> {
+        match self {
+            Self::Cast | Self::Dialog | Self::Success => Some(true),
+            Self::Failure => Some(false),
+            _ => None,
+        }
+    }
+}
+
+// This release uses a common, deterministic baseline. A future, validated
+// offline model can replace this policy without consuming local outcomes.
+const FIXED_GAIN: f32 = 0.5;
+const REFERENCES: usize = 8;
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Reference {
+    id: i64,
+    key: String,
+    goal: Goal,
+    size: (usize, usize),
+    trace: Vec<Sample>,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct Metrics {
+    direction_sum: i32,
+    error_ms_sum: u32,
+    confidence_milli_sum: u32,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct Record {
+    id: i64,
+    key: String,
+    goal: Goal,
+    size: (usize, usize),
+    legs: usize,
+    planned_ms: u32,
+    elapsed_ms: u32,
+    result: ResultKind,
+    samples: usize,
+    changes: u32,
+    delta_us: i32,
+    #[serde(default)]
+    metrics: Metrics,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ticket: Option<Ticket>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    shortcut: Option<Shortcut>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    tiles: Vec<Tile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tile_ticket: Option<String>,
+    trace: Vec<Sample>,
+}
+
+impl Record {
+    // A return to the takeoff scene is a possible obstruction only on
+    // a labelled failed walk. It never establishes that a jump is impossible.
+    fn labelled_tiles(&self) -> impl Iterator<Item = &Tile> {
+        self.tiles
+            .iter()
+            .filter(|t| self.result.label() == Some(t.height != BLOCKED))
+    }
+}
+
+struct Walk {
+    record: Record,
+    plan: Arc<[Segment]>,
+    reference: Vec<Sample>,
+    start: Option<f64>,
+    shift: i32,
+    windows: Vec<(u32, u32)>,
+    consecutive: u32,
+    // One optional adjustment per leg. Never adjust the jump or wait clock.
+    adjusted: Option<usize>,
+}
+impl Walk {
+    fn elapsed(&self, now: f64) -> u32 {
+        ((now - self.start.unwrap_or(now)) * 1000.).round().max(0.) as u32
+    }
+    fn position(&self, now: f64) -> u32 {
+        (self.elapsed(now) as i64 - i64::from(self.shift / 1000)).max(0) as u32
+    }
+
+    fn adjustment(&mut self, index: usize, now: f64) -> Option<i32> {
+        let seg = *self.plan.get(index)?;
+        if self.adjusted.is_some_and(|i| i >= index) {
+            return None;
+        }
+        self.adjusted = Some(index);
+        let begin = if index == 0 {
+            0
+        } else {
+            self.plan[index - 1].end_us
+        };
+        let duration = seg.end_us - begin;
+        if seg.input.jump || !seg.input.moving() || duration < 600_000 || self.consecutive < 2 {
+            return None;
+        }
+        let pos = self.position(now);
+        let last = self.record.trace.last()?;
+        let prev = self.record.trace.iter().rev().nth(1)?;
+        if prev.ms < begin / 1000
+            || pos.saturating_sub(last.ms) > MIN_INTERVAL_MS + 75
+            || last.ms.saturating_sub(prev.ms) > MIN_INTERVAL_MS * 2
+            || last.ms <= prev.ms
+        {
+            return None;
+        }
+        let (lag, confidence) =
+            prev.lag(*last, &self.reference, begin / 1000, seg.end_us / 1000)?;
+        // The scheduler asks before the end of the leg. Even a fully
+        // confident prediction can only move its deadline by 8% or 100 ms.
+        let limit = (duration as i32 / 100 * 8).min(100_000);
+        let change = (lag * 1000. * FIXED_GAIN * confidence)
+            .round()
+            .clamp(-(limit as f32), limit as f32) as i32;
+        self.shift += change;
+        self.record.delta_us = self.shift;
+        self.record.changes += 1;
+        self.record.metrics.direction_sum += lag.signum() as i32;
+        self.record.metrics.error_ms_sum += lag.abs().round() as u32;
+        self.record.metrics.confidence_milli_sum += (confidence * 1000.).round() as u32;
+        Some(change)
+    }
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct Data {
+    vision_off: bool,
+    #[serde(default)]
+    shortcuts_off: bool,
+    runs: VecDeque<Record>,
+    #[serde(default)]
+    references: VecDeque<Reference>,
+    #[serde(default)]
+    sharing: bool,
+    #[serde(default)]
+    share_tiles: bool,
+}
+
+#[derive(Default)]
+pub(crate) struct Learning {
+    data: Data,
+    path: Option<PathBuf>,
+    walk: Option<Walk>,
+    waiting: Option<(i64, f64)>,
+    problem: bool,
+    unreadable: bool,
+    delivery: Option<std::sync::mpsc::SyncSender<()>>,
+}
+
+impl Learning {
+    pub fn load(&mut self, profile: &std::path::Path) {
+        let path = profile.with_file_name(STORE);
+        self.path = Some(path.clone());
+        if !path.exists() {
+            return;
+        }
+        let read = || -> Option<Data> {
+            if path.metadata().ok()?.len() > 2_000_000 {
+                return None;
+            }
+            let data: Data = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+            let invalid_trace = |trace: &[Sample]| {
+                trace.len() > TRACE_LIMIT
+                    || trace
+                        .windows(2)
+                        .any(|p| p[1].ms.saturating_sub(p[0].ms) < MIN_INTERVAL_MS)
+                    || trace.iter().any(|p| p.ms > 451_000)
+            };
+            if data.references.len() > REFERENCES
+                || data
+                    .references
+                    .iter()
+                    .any(|r| r.trace.len() < 3 || invalid_trace(&r.trace))
+                || data.runs.len() > HISTORY
+                || data.runs.iter().any(|r| {
+                    r.id <= 0
+                        || r.id > 9_000_000_000_000_000
+                        || invalid_trace(&r.trace)
+                        || r.changes > 4096
+                        || r.metrics.direction_sum.unsigned_abs() > r.changes
+                        || r.metrics.error_ms_sum > r.changes * 680
+                        || r.metrics.confidence_milli_sum > r.changes * 1000
+                        || r.tiles.len() > MAX_HINTS
+                        || r.tiles.iter().any(|t| !t.valid())
+                        || r.tiles
+                            .windows(2)
+                            .any(|v| (v[0].from, v[0].to) >= (v[1].from, v[1].to))
+                        || r.tile_ticket
+                            .as_ref()
+                            .is_some_and(|id| !data.share_tiles || !collection::valid_id(id))
+                        || r.ticket
+                            .as_ref()
+                            .is_some_and(|ticket| !data.sharing || !ticket.valid())
+                })
+            {
+                return None;
+            }
+            Some(data)
+        };
+        match read() {
+            Some(data) => self.data = data,
+            None => {
+                self.problem = true;
+                self.unreadable = true;
+                self.data.vision_off = true;
+            }
+        }
+    }
+    fn save(&mut self) -> bool {
+        // A future version or a damaged file must not be silently replaced.
+        if self.unreadable {
+            return false;
+        }
+        let Some(path) = self.path.as_ref() else {
+            return true;
+        };
+        let write = || -> std::io::Result<()> {
+            let mut file = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
+            {
+                // Batch the many small JSON writes for up to 24 saved traces.
+                let mut writer = std::io::BufWriter::new(&mut file);
+                serde_json::to_writer(&mut writer, &self.data)?;
+                writer.flush()?;
+            }
+            file.persist(path)?;
+            Ok(())
+        };
+        self.problem = write().is_err();
+        if !self.problem {
+            self.notify_collection();
+        }
+        !self.problem
+    }
+
+    pub fn shortcuts_enabled(&self) -> bool {
+        !self.data.shortcuts_off && !self.unreadable
+    }
+
+    pub fn begin(
+        &mut self,
+        goal: Goal,
+        plan: Arc<[Segment]>,
+        size: (usize, usize),
+        shortcut: Option<Shortcut>,
+    ) {
+        self.waiting = None;
+        let Some(last) = plan.last() else { return };
+        let mut hash = Sha256::new();
+        // Sample short windows around jumps for terrain review. Only walking
+        // windows contribute to timing adjustments.
+        let mut windows: Vec<(u32, u32)> = Vec::new();
+        let mut from = 0u32;
+        let mut jumping = false;
+        for seg in plan.iter() {
+            let window = if seg.input.moving() && seg.input.jump && !jumping {
+                Some((
+                    (from / 1000u32).saturating_sub(300),
+                    (from / 1000 + 900).min(last.end_us / 1000),
+                ))
+            } else if seg.input.moving() && !seg.input.jump && seg.end_us - from >= 600_000 {
+                let end = seg.end_us / 1000;
+                Some(((from / 1000).max(end.saturating_sub(2_000)), end))
+            } else {
+                None
+            };
+            jumping = seg.input.jump;
+            if let Some((begin, end)) = window {
+                match windows.last_mut() {
+                    Some(previous) if begin <= previous.1 + 500 => {
+                        previous.0 = previous.0.min(begin);
+                        previous.1 = previous.1.max(end);
+                    }
+                    _ => windows.push((begin, end)),
+                }
+            }
+            from = seg.end_us;
+            hash.update(seg.x.to_le_bytes());
+            hash.update(seg.y.to_le_bytes());
+            hash.update(seg.end_us.to_le_bytes());
+            hash.update([u8::from(seg.input.jump)]);
+        }
+        let key = format!("{:x}", hash.finalize())[..24].to_owned();
+        let reference = self
+            .data
+            .references
+            .iter()
+            .find(|r| r.goal == goal && r.key == key && r.size == size);
+        let ticket = self
+            .data
+            .sharing
+            .then(|| Ticket::new(!self.data.vision_off, reference.is_some()));
+        let id = chrono::Utc::now()
+            .timestamp_millis()
+            .max(self.data.runs.back().map_or(1, |r| r.id + 1));
+        let planned_ms = last.end_us / 1000;
+        let record = Record {
+            id,
+            key,
+            goal,
+            size,
+            legs: plan.len(),
+            planned_ms,
+            elapsed_ms: 0,
+            result: ResultKind::Unknown,
+            samples: 0,
+            changes: 0,
+            delta_us: 0,
+            metrics: Metrics::default(),
+            ticket,
+            shortcut,
+            tiles: Vec::new(),
+            tile_ticket: (self.data.share_tiles && !self.data.vision_off)
+                .then(|| uuid::Uuid::new_v4().simple().to_string()),
+            trace: Vec::new(),
+        };
+        self.walk = Some(Walk {
+            record,
+            plan,
+            reference: reference.map(|r| r.trace.clone()).unwrap_or_default(),
+            start: None,
+            shift: 0,
+            adjusted: None,
+            consecutive: 0,
+            windows,
+        });
+    }
+    pub fn start(&mut self, now: f64) {
+        if let Some(w) = &mut self.walk {
+            w.start.get_or_insert(now);
+        }
+    }
+    pub fn sample_id(&self) -> i64 {
+        self.walk
+            .as_ref()
+            .filter(|w| {
+                w.start.is_some()
+                    && !w.windows.is_empty()
+                    && !self.data.vision_off
+                    && w.record.trace.len() < TRACE_LIMIT
+            })
+            .map_or(0, |w| w.record.id)
+    }
+    pub fn sample_wait_ms(&self, now: f64) -> Option<u32> {
+        let w = self.walk.as_ref()?;
+        let ms = w.position(now);
+        let i = w.windows.partition_point(|&(_, end)| end < ms);
+        Some(w.windows.get(i)?.0.saturating_sub(ms))
+    }
+    pub fn sample(&mut self, id: i64, now: f64, frame: &Frame<'_>) {
+        if id == 0 || self.sample_id() != id || self.sample_wait_ms(now) != Some(0) {
+            return;
+        }
+        let Some(w) = &mut self.walk else { return };
+        let ms = w.position(now);
+        if w.record.size != (frame.width, frame.height) {
+            w.consecutive = 0;
+            return;
+        }
+        if ms > w.record.planned_ms
+            || w.record
+                .trace
+                .last()
+                .is_some_and(|p| ms < p.ms + MIN_INTERVAL_MS)
+        {
+            return;
+        }
+        if let Some(s) = Sample::read(frame, ms) {
+            w.record.trace.push(s);
+            w.consecutive += 1;
+        } else {
+            w.consecutive = 0;
+        }
+    }
+    pub fn adjust(&mut self, index: usize, now: f64) -> i32 {
+        if self.data.vision_off {
+            return 0;
+        }
+        self.walk
+            .as_mut()
+            .and_then(|w| w.adjustment(index, now))
+            .unwrap_or(0)
+    }
+    pub fn finish(&mut self, kind: ResultKind, now: f64) -> Option<String> {
+        let w = self.walk.take()?;
+        let elapsed = w.elapsed(now);
+        let mut r = w.record;
+        r.elapsed_ms = elapsed;
+        r.result = kind;
+        r.samples = r.trace.len();
+        if kind == ResultKind::Unknown {
+            r.tiles = tiles::candidates(&w.plan, &r.trace);
+            self.waiting = Some((r.id, now + 45.));
+        } else {
+            r.trace.clear();
+            r.ticket = None;
+            r.tile_ticket = None;
+        }
+        let reason = match kind {
+            ResultKind::Unknown => "도착 미확인",
+            ResultKind::Interrupted => "입력 중단",
+            _ => "취소",
+        };
+        let mut log = format!(
+            "길 실행 · {reason} · 화면 표본 {}개 · 보정 {}회 ({:+}ms)",
+            r.samples,
+            r.changes,
+            r.delta_us / 1000
+        );
+        self.data.runs.push_back(r);
+        if self.data.runs.len() > HISTORY {
+            self.data.runs.pop_front();
+        }
+        // Candidate scenes expire independently of manually saved references.
+        for success in [true, false] {
+            for entry in self
+                .data
+                .runs
+                .iter_mut()
+                .rev()
+                .filter(|r| !r.trace.is_empty() && (r.result.label() == Some(true)) == success)
+                .skip(8)
+            {
+                entry.trace.clear();
+            }
+        }
+        if !self.save() {
+            log.push_str(" · 저장 실패");
+        }
+        Some(log)
+    }
+
+    pub fn cancel(&mut self, now: f64) -> Option<String> {
+        self.waiting = None;
+        self.finish(ResultKind::Cancelled, now)
+    }
+    pub fn confirm(&mut self, goal: Goal, now: f64) -> Option<String> {
+        let (id, until) = self.waiting?;
+        if now > until {
+            self.waiting = None;
+            return None;
+        }
+        let run = self.data.runs.back_mut()?;
+        if run.id != id || run.result != ResultKind::Unknown || run.goal != goal {
+            return None;
+        }
+        let (result, evidence) = match goal {
+            Goal::Fish => (ResultKind::Cast, "투척 반응"),
+            Goal::Shop => (ResultKind::Dialog, "판매 대화창"),
+            _ => return None,
+        };
+        run.result = result;
+        self.waiting = None;
+        let status = if self.save() { "" } else { " · 저장 실패" };
+        Some(format!("길 도착 성공 · {evidence} 확인{status}"))
+    }
+    pub fn command(&mut self, action: &str, id: Option<i64>) -> Result<serde_json::Value, String> {
+        if action != "status" {
+            let before = (self.data.clone(), self.waiting, self.unreadable);
+            match action {
+                "success" | "failure" => {
+                    let run = self
+                        .data
+                        .runs
+                        .iter_mut()
+                        .find(|r| Some(r.id) == id && r.result == ResultKind::Unknown)
+                        .ok_or("이미 처리했거나 만료된 기록입니다.")?;
+                    run.result = if action == "success" {
+                        ResultKind::Success
+                    } else {
+                        ResultKind::Failure
+                    };
+                    if run.result == ResultKind::Failure {
+                        run.trace.clear();
+                    }
+                    if self.waiting.is_some_and(|(i, _)| i == run.id) {
+                        self.waiting = None;
+                    }
+                }
+                "share" => self.data.sharing = true,
+                "shareTiles" => self.data.share_tiles = true,
+                "withdrawTiles" => {
+                    self.data.share_tiles = false;
+                    for run in &mut self.data.runs {
+                        run.tile_ticket = None;
+                    }
+                    if let Some(w) = &mut self.walk {
+                        w.record.tile_ticket = None;
+                    }
+                }
+                "withdraw" => {
+                    self.data.sharing = false;
+                    for run in &mut self.data.runs {
+                        run.ticket = None;
+                    }
+                    if let Some(walk) = &mut self.walk {
+                        walk.record.ticket = None;
+                    }
+                }
+                "clear" | "on" | "off" | "reference" | "unpin" | "shortcutsOn" | "shortcutsOff"
+                    if self.walk.is_some() =>
+                {
+                    return Err("이동 후 다시 시도하세요.".into())
+                }
+                "reference" => {
+                    let r = self
+                        .data
+                        .runs
+                        .iter()
+                        .find(|r| {
+                            Some(r.id) == id && r.result.label() == Some(true) && r.trace.len() >= 3
+                        })
+                        .ok_or("화면 표본이 남아 있는 성공 기록을 선택하세요.")?;
+                    self.data
+                        .references
+                        .retain(|old| old.key != r.key || old.goal != r.goal || old.size != r.size);
+                    self.data.references.push_back(Reference {
+                        id: r.id,
+                        goal: r.goal,
+                        key: r.key.clone(),
+                        size: r.size,
+                        trace: r.trace.clone(),
+                    });
+                    if self.data.references.len() > REFERENCES {
+                        self.data.references.pop_front();
+                    }
+                }
+                "unpin" => self.data.references.retain(|r| Some(r.id) != id),
+                "clear" => {
+                    self.data.runs.clear();
+                    self.data.references.clear();
+                    self.waiting = None;
+                    self.unreadable = false;
+                }
+                "on" | "off" => self.data.vision_off = action == "off",
+                "shortcutsOn" | "shortcutsOff" => {
+                    self.data.shortcuts_off = action == "shortcutsOff"
+                }
+                _ => return Err("알 수 없는 이동 기록 요청입니다.".into()),
+            }
+            if !self.save() {
+                // Even a failed disk write must stop future sends in this process.
+                if !matches!(action, "withdraw" | "withdrawTiles") {
+                    (self.data, self.waiting, self.unreadable) = before;
+                }
+                return Err("이동 기록 또는 설정을 저장하지 못했습니다.".into());
+            }
+        }
+        let runs: Vec<_> = self
+            .data
+            .runs
+            .iter()
+            .rev()
+            .map(|r| {
+                serde_json::json!({
+                    "id":r.id,"goal":r.goal,"result":r.result,"legs":r.legs,"ms":r.elapsed_ms,
+                    "samples":r.samples,"changes":r.changes,"delta":r.delta_us/1000,
+                    "shortcut":r.shortcut,
+                    "tiles":r.labelled_tiles().collect::<Vec<_>>(),
+                    "canPin":r.result.label()==Some(true) && r.trace.len()>=3,
+                    "referenceId":self.data.references.iter().find(|v|v.key==r.key && v.goal==r.goal && v.size==r.size).map(|v|v.id)
+                })
+            })
+            .collect();
+        Ok(
+            serde_json::json!({"enabled":!self.data.vision_off,"problem":self.problem,"runs":runs,
+            "shareTiles":self.data.share_tiles,"pendingTiles":self.pending_tiles().count(),
+            "reviewedTiles":super::terrain::reviewed_count(),
+            "sharing":self.data.sharing,"pending":self.pending().count(),"shortcuts":self.shortcuts_enabled()}),
+        )
+    }
+}
+
+#[cfg(test)]
+mod replay;
+#[cfg(test)]
+mod tests;

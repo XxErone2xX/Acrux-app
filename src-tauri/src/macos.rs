@@ -34,10 +34,10 @@ extern "C" {
     fn acrux_cursor(x: *mut f64, y: *mut f64);
     fn acrux_pressed(key: u16) -> bool;
     fn acrux_left() -> bool;
-    fn acrux_key(pid: i32, key: u16, down: bool) -> bool;
-    fn acrux_mouse(pid: i32, kind: i32, x: f64, y: f64, delta_y: i32) -> bool;
-    fn acrux_select_all(pid: i32) -> bool;
-    fn acrux_text(pid: i32, text: *const u16, n: usize) -> bool;
+    fn acrux_key(pid: i32, id: u32, key: u16, down: bool) -> bool;
+    fn acrux_mouse(pid: i32, id: u32, kind: i32, x: f64, y: f64, delta_y: i32) -> bool;
+    fn acrux_select_all(pid: i32, id: u32) -> bool;
+    fn acrux_text(pid: i32, id: u32, text: *const u16, n: usize) -> bool;
 }
 pub fn request_notifications() {
     unsafe { acrux_notification_permission() }
@@ -176,6 +176,17 @@ pub fn snapshot() -> Result<Vec<u8>, String> {
     capture(window(true).ok_or("Roblox 창을 활성화하세요.")?, &mut bytes)?;
     Ok(bytes)
 }
+pub(crate) fn route_frame(read: impl FnOnce(&Frame<'_>)) -> Option<()> {
+    if !permissions(0).capture {
+        return None;
+    }
+    let w = window(true)?;
+    let mut bytes = Vec::new();
+    capture(w, &mut bytes).ok()?;
+    window(true)
+        .filter(|next| next.id == w.id && next.pid == w.pid && next.w == w.w && next.h == w.h)?;
+    Some(read(&Frame::from_snapshot(&bytes)?))
+}
 pub fn open_game() -> Result<(), String> {
     if game_available() {
         return activate_game();
@@ -256,6 +267,88 @@ fn shortcut() -> bool {
     unsafe { crate::desktop_ui::shortcuts(acrux_pressed(99), acrux_pressed(98)) }
 }
 
+use crate::game_window::{Event, Size, Target};
+
+pub(crate) struct BoundWindow {
+    target: Target,
+    pixels: Vec<u8>,
+}
+
+impl BoundWindow {
+    fn current(&self) -> Option<Window> {
+        window(false).filter(|w| w.id as u64 == self.target.id && w.pid as u32 == self.target.pid)
+    }
+}
+
+impl crate::game_window::Window for BoundWindow {
+    fn find() -> Result<Target, String> {
+        let w = window(false).ok_or("Roblox 창을 열고 최소화를 해제하세요.")?;
+        Ok(Target {
+            pid: w.pid as u32,
+            id: w.id.into(),
+        })
+    }
+
+    fn connect(target: Target) -> Result<Self, String> {
+        let bound = Self {
+            target,
+            pixels: Vec::new(),
+        };
+        bound.current().ok_or("Roblox 창이 변경됐습니다.")?;
+        Ok(bound)
+    }
+
+    fn size(&self) -> Option<Size> {
+        let w = self.current()?;
+        Some((w.w as usize, w.h as usize))
+    }
+
+    fn frame(&mut self, size: Size) -> Result<Option<Frame<'_>>, String> {
+        let w = self.current().ok_or("Roblox 창이 변경됐습니다.")?;
+        capture(w, &mut self.pixels)?;
+        if self.size() != Some(size) {
+            return Err("Roblox 창이 변경됐습니다.".into());
+        }
+        Frame::from_snapshot(&self.pixels)
+            .map(Some)
+            .ok_or_else(|| "Roblox 창을 읽지 못했습니다.".into())
+    }
+
+    fn shortcut(&self) -> bool {
+        shortcut()
+    }
+
+    fn emit(&self, event: Event) -> bool {
+        let pid = self.target.pid as i32;
+        let id = self.target.id as u32;
+        // The native side checks the bundle even for releases after minimization.
+        let w = self.current();
+        if w.is_none() && !matches!(event, Event::Key(_, false) | Event::Button(_, _, false)) {
+            return false;
+        }
+        unsafe {
+            match event {
+                Event::Key(vk, down) => code(vk).is_some_and(|key| acrux_key(pid, id, key, down)),
+                Event::SelectAll => acrux_select_all(pid, id),
+                Event::Type(ch) => {
+                    let mut buf = [0; 2];
+                    let units = ch.encode_utf16(&mut buf);
+                    acrux_text(pid, id, units.as_ptr(), units.len())
+                }
+                Event::Move(x, y) | Event::Button(x, y, _) => {
+                    let kind = match event {
+                        Event::Move(..) => 5,
+                        Event::Button(_, _, true) => 0,
+                        _ => 1,
+                    };
+                    let w = w.unwrap_or_default();
+                    acrux_mouse(pid, id, kind, w.x + x as f64, w.y + y as f64, 0)
+                }
+            }
+        }
+    }
+}
+
 struct Input {
     window: Window,
     generation: i32,
@@ -290,7 +383,7 @@ impl Input {
         let Some(k) = code(v) else {
             return false;
         };
-        if (down && !self.valid()) || !unsafe { acrux_key(self.window.pid, k, down) } {
+        if (down && !self.valid()) || !unsafe { acrux_key(self.window.pid, 0, k, down) } {
             return false;
         }
         if down {
@@ -303,7 +396,7 @@ impl Input {
     fn release(&mut self) {
         for k in std::mem::take(&mut self.held) {
             unsafe {
-                acrux_key(self.window.pid, k, false);
+                acrux_key(self.window.pid, 0, k, false);
             }
         }
     }
@@ -316,14 +409,14 @@ impl Input {
             self.window.y + point.1 * self.window.h,
         );
         let kind = if right { 2 } else { 0 };
-        if !unsafe { acrux_mouse(self.window.pid, 5, x, y, 0) }
+        if !unsafe { acrux_mouse(self.window.pid, 0, 5, x, y, 0) }
             || !self.wait(25)
-            || !unsafe { acrux_mouse(self.window.pid, kind, x, y, 0) }
+            || !unsafe { acrux_mouse(self.window.pid, 0, kind, x, y, 0) }
         {
             return false;
         }
         let ok = self.wait(ms);
-        let released = unsafe { acrux_mouse(self.window.pid, kind + 1, x, y, 0) };
+        let released = unsafe { acrux_mouse(self.window.pid, 0, kind + 1, x, y, 0) };
         ok && released
     }
     fn send(&mut self, input: GameInput) -> bool {
@@ -340,7 +433,7 @@ impl Input {
                 if text.contains('/')
                     || text.chars().any(char::is_control)
                     || text.encode_utf16().count() > 8192
-                    || !unsafe { acrux_select_all(self.window.pid) }
+                    || !unsafe { acrux_select_all(self.window.pid, 0) }
                     || !self.wait(35)
                     || !self.key(0x08, true)
                     || !self.key(0x08, false)
@@ -354,7 +447,7 @@ impl Input {
                     let units = ch.encode_utf16(&mut buffer);
                     if started.elapsed() > Duration::from_secs(12)
                         || !self.valid()
-                        || !unsafe { acrux_text(self.window.pid, units.as_ptr(), units.len()) }
+                        || !unsafe { acrux_text(self.window.pid, 0, units.as_ptr(), units.len()) }
                         || !self.wait(15)
                     {
                         return false;
@@ -411,6 +504,7 @@ pub fn start() -> io::Result<()> {
             let mut skip = false;
             let mut last_access = Instant::now();
             let mut failed_captures = 0;
+            let mut window_worker = crate::game_window::Worker::default();
             loop {
                 if let Some(done) = crate::background::quit_request() {
                     if let Some(mut last) = stateful.take() {
@@ -450,6 +544,7 @@ pub fn start() -> io::Result<()> {
                 let finish = pressed && !arrive;
                 arrive = pressed;
                 if !phase.active() {
+                    window_worker = crate::game_window::Worker::default();
                     pixels = Vec::new();
                     thread::sleep(Duration::from_millis(35));
                     continue;
@@ -465,6 +560,10 @@ pub fn start() -> io::Result<()> {
                         continue;
                     }
                 }
+                if window_worker.step() {
+                    pixels = Vec::new();
+                    continue;
+                }
                 let Some(w) = w else {
                     runtime().no_target();
                     thread::sleep(Duration::from_millis(100));
@@ -472,6 +571,7 @@ pub fn start() -> io::Result<()> {
                 };
                 let (mut command, needs, mut generation) = {
                     let mut s = runtime();
+                    if s.window_job() || s.generation != generation {continue;}
                     if s.job.as_ref().is_some_and(|j| j.desktop_recording()) {
                         let keys = [0x57, 0x41, 0x53, 0x44, 0x20].map(|v|
                             if unsafe { acrux_pressed(code(v).unwrap()) } { v } else { 0 });

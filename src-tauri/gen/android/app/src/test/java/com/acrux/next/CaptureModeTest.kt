@@ -6,6 +6,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CaptureModeTest {
+    @Test fun routeSamplingRequiresAVisibleGameAndAnActiveRequest() {
+        assertEquals(CaptureMode.ROUTE, CaptureMode.select(true, true, false, route = true))
+        assertFalse(CaptureMode.ROUTE.frames)
+        assertEquals(CaptureMode.GUIDE, CaptureMode.select(true, true, false, route = true, guide = true))
+        assertTrue(CaptureMode.GUIDE.frames)
+        assertEquals(CaptureMode.WAITING, CaptureMode.select(false, true, false, true, true))
+        assertEquals(CaptureMode.READY, CaptureMode.select(true, false, false, true, true))
+    }
+
     @Test fun screenMustBeVisibleAndRequested() {
         for (visible in listOf(false, true)) for (running in listOf(false, true)) for (stick in listOf(false, true)) {
             val mode = CaptureMode.select(visible, running, stick)

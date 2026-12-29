@@ -353,7 +353,7 @@ class TapService : AccessibilityService() {
             val ok = runCatching {
                 TileWalk.play(hand, packet, {
                     currentInput(token) && gesturePending && screen().contentEquals(display)
-                }, { Native.routeStep(token, it) })
+                }, { Native.routeStep(token, it) }, { Native.routeAdjust(token, it) })
             }.getOrDefault(false)
             main.post {
                 if (current === this && generation == token && gesturePending) {

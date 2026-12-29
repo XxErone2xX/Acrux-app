@@ -209,7 +209,7 @@ async function changeItems(edit:(cfg:ItemSettings)=>void) {
 }
 function movementPage() {
   return card("movement-info", "스폰에서 출발",
-    text("스폰을 원점으로 방향 전환과 점프를 기록합니다. 지형이나 도착 여부는 화면으로 판정하지 않습니다.", 13, "fg")
+    text("스폰을 원점으로 방향 전환과 점프를 기록합니다. 화면은 이동 시간을 보정하는 데만 쓰며, 길이 막혀 보여도 계속 이동합니다.", 13, "fg")
     + text("⚙ → [조이스틱]에서 화면 속 조이스틱을 찾고 [스폰]에서 재설정 버튼을 지정한 뒤 [길] → [길 기록]을 누르세요.", 12)
     + `<div class="buttons">` + button("이동 설정", "guide:move", "accent") + `</div>`)
     + card("movement-goal", "목적지 지정",
@@ -218,7 +218,8 @@ function movementPage() {
       + text("[정지]는 저장하지 않고 기록을 취소합니다. 재생할 때는 기록할 때와 같은 방향과 이동 속도를 유지하세요.", 12)
       + '<p class="readout" id="movement-routes"></p>'
       + text("스폰에서 1초간 걸은 거리를 8칸으로 기록합니다. 지형으로 저장한 이전 길은 한 번 다시 기록하세요. 다른 설정은 유지됩니다.", 12))
-    + card("spawn", "스폰과 이동 거리", spawnFields.map(args => navigationField(...args)).join(""));
+    + card("spawn", "스폰과 이동 거리", spawnFields.map(args => navigationField(...args)).join(""))
+    + '<acrux-route-learning></acrux-route-learning>';
 }
 const serverButtons = [["game_menu", "게임 메뉴 버튼"],["private_server_commands", "Private Server Commands"],["ps_menu_close", "게임 메뉴 X"],["ps_panel_close", "내 서버 관리창 X"]];
 function botPage() {
@@ -527,7 +528,7 @@ const guideSteps: Record<GuideId, Step[]> = {
     { title: "낚시 보정 완료", body: "Acrux 창의 [시작] 을 누르면 자동 낚시가 시작되며, [정지] 로 멈출 수 있습니다.\n\n자동 낚시를 시작하려면 이동 설정과 판매 보정을 마쳐 주세요." },
   ],
   move: [
-    { title: "이동 설정", body: "스폰을 원점으로 방향 전환과 점프를 기록합니다. 지형이나 도착 여부는 화면으로 판정하지 않습니다.\n\n조이스틱 → 스폰 재설정 버튼 → 낚시 장소 길 순서로 설정합니다." },
+    { title: "이동 설정", body: "스폰을 원점으로 방향 전환과 점프를 기록합니다. 화면은 이동 시간을 보정하는 데만 쓰며, 길이 막혀 보여도 계속 이동합니다.\n\n조이스틱 → 스폰 재설정 버튼 → 낚시 장소 길 순서로 설정합니다." },
     { title: "조이스틱 찾기", body: "Acrux 창 ⚙ → [조이스틱] → 강조된 '조이스틱 찾기' 를 눌러 주세요.\n\n로블록스 이동 방식이 '조이스틱' 이어야 합니다. 자동으로 찾지 못하면 '조이스틱 직접 지정' 을 사용할 수 있습니다.", check: "movement", position: "stick_edge" },
     { title: "점프 버튼 위치", body: "길 기록에서 점프를 쓰려면 설정해 주세요. 위치를 정할 때는 십자 포인터가 표시되며, 화면을 끌면 그만큼 움직이고 [확인] 으로 저장됩니다.\n\n점프를 쓰지 않는다면 건너뛰어도 됩니다.", check: "movement", position: "jump_btn", optional: true },
     ...savedPlaces.slice(1, 4).map(([position, name]) => ({

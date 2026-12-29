@@ -1,4 +1,7 @@
-//! Foreground Linux adapter for the same commands used by the main PC app.
+//! Sober desktop capture and input.
+#[path = "linux_window.rs"]
+mod window_input;
+pub(crate) use window_input::BoundWindow;
 #[path = "linux_clipboard.rs"]
 mod clipboard;
 #[path = "linux_wayland.rs"]
@@ -167,7 +170,7 @@ impl Desktop {
                 .value,
         )
     }
-    fn target(&self, window: u32) -> Option<Target> {
+    fn sober_pid(&self, window: u32) -> Option<u32> {
         let class = self.property(window, b"WM_CLASS")?;
         if !class
             .split(|c| *c == 0)
@@ -175,6 +178,14 @@ impl Desktop {
         {
             return None;
         }
+        Some(
+            self.property(window, b"_NET_WM_PID")
+                .and_then(|p| p.get(..4)?.try_into().ok().map(u32::from_ne_bytes))
+                .unwrap_or(0),
+        )
+    }
+    fn target(&self, window: u32) -> Option<Target> {
+        let pid = self.sober_pid(window)?;
         let g = self.x11().ok()?.get_geometry(window).ok()?.reply().ok()?;
         let a = self
             .x11()
@@ -193,14 +204,6 @@ impl Desktop {
             .ok()?
             .reply()
             .ok()?;
-        let pid = self
-            .property(window, b"_NET_WM_PID")
-            .and_then(|p| {
-                p.get(..4)
-                    .and_then(|v| v.try_into().ok())
-                    .map(u32::from_ne_bytes)
-            })
-            .unwrap_or(0);
         Some(Target {
             window: GameWindow::X11(window),
             pid,
@@ -259,6 +262,18 @@ impl Desktop {
         if self.hypr.is_some() {
             if let Some(target) = self.native_game() {
                 return Some(target);
+            }
+        }
+        // A reparenting X11 window manager puts client windows under frames.
+        for name in [b"_NET_CLIENT_LIST_STACKING".as_slice(), b"_NET_CLIENT_LIST"] {
+            if let Some(clients) = self.property(self.root, name) {
+                if let Some(target) = clients
+                    .chunks_exact(4)
+                    .filter_map(|id| self.target(u32::from_ne_bytes(id.try_into().ok()?)))
+                    .max_by_key(|t| t.width * t.height)
+                {
+                    return Some(target);
+                }
             }
         }
         let children = self
@@ -485,11 +500,14 @@ impl Desktop {
         if self.target(window) != Some(target) {
             return Err("게임 창 크기나 위치가 바뀌었습니다.".into());
         }
+        self.x11_pixels(window, window, target)
+    }
+    fn x11_pixels(&self, window: u32, drawable: u32, target: Target) -> Result<Vec<u8>, String> {
         let image = self
             .x11()?
             .get_image(
                 ImageFormat::Z_PIXMAP,
-                window,
+                drawable,
                 0,
                 0,
                 target.width as u16,
@@ -505,12 +523,22 @@ impl Desktop {
             .iter()
             .find(|f| f.depth == image.depth)
             .ok_or("지원하지 않는 게임 화면 형식입니다.")?;
+        let visual_id = if image.visual == NONE {
+            self.x11()?
+                .get_window_attributes(window)
+                .map_err(|e| e.to_string())?
+                .reply()
+                .map_err(|e| e.to_string())?
+                .visual
+        } else {
+            image.visual
+        };
         let visual = setup
             .roots
             .iter()
             .flat_map(|r| r.allowed_depths.iter())
             .flat_map(|d| &d.visuals)
-            .find(|v| v.visual_id == image.visual)
+            .find(|v| v.visual_id == visual_id)
             .ok_or("게임 화면 색상 정보를 읽지 못했습니다.")?;
         if setup.image_byte_order != ImageOrder::LSB_FIRST
             || format.bits_per_pixel != 32
@@ -863,6 +891,7 @@ fn worker() {
         state.input = input.is_some();
     }
     let mut previous_generation = runtime().generation;
+    let mut window_worker = crate::game_window::Worker::default();
     let mut recording_seen = false;
     let mut finish_held = false;
     let mut safe_held = false;
@@ -876,14 +905,13 @@ fn worker() {
         }
         let began = Instant::now();
         let [safe_down, start, stop] = desktop.keys_down([0x4b, 0x72, 0x76]).unwrap_or_default();
-        let (phase, generation) = {
+        let (phase, generation, targeted) = {
             let state = runtime();
-            (state.phase(), state.generation)
+            (state.phase(), state.generation, state.window_job())
         };
         // Avoid traversing the compositor and X11 tree on every idle tick.
         // Never use the previous scan for input or a new shortcut.
-        if phase.active()
-            || !crate::background::resident()
+        if (!targeted && (phase.active() || !crate::background::resident()))
             || (safe_down && !safe_held)
             || last_scan.is_none_or(|at: Instant| at.elapsed() >= Duration::from_millis(500))
         {
@@ -895,7 +923,9 @@ fn worker() {
         }
         safe_held = safe_down;
         AVAILABLE.store(target.is_some(), Ordering::Release);
-        if input.is_some() && (target.is_some() || !OPENING.load(Ordering::Acquire)) {
+        if (input.is_some() || runtime().window_mode())
+            && (target.is_some() || !OPENING.load(Ordering::Acquire))
+        {
             message(if target.is_some() {
                 "Sober 연결됨"
             } else {
@@ -909,6 +939,11 @@ fn worker() {
             previous_generation = generation;
         }
         if crate::desktop_ui::shortcuts(start, stop) {
+            continue;
+        }
+        if window_worker.step() {
+            recording_seen = false;
+            finish_held = false;
             continue;
         }
         if phase.active() {
@@ -942,6 +977,9 @@ fn worker() {
             if let Some(target) = foreground {
                 let (command, command_generation) = {
                     let mut state = runtime();
+                    if state.window_job() || state.generation != generation {
+                        continue;
+                    }
                     let command = state.headless_navigation((target.width, target.height));
                     (command, state.generation)
                 };
@@ -971,6 +1009,9 @@ fn worker() {
                 }
                 let (capture, capture_generation) = {
                     let state = runtime();
+                    if state.window_job() || state.generation != command_generation {
+                        continue;
+                    }
                     (state.needs_frame(), state.generation)
                 };
                 if capture {
@@ -1008,7 +1049,13 @@ fn worker() {
                     }
                 }
             } else {
-                let retry = runtime().coordinator.startup_due(crate::now());
+                let retry = {
+                    let state = runtime();
+                    if state.window_job() || state.generation != generation {
+                        continue;
+                    }
+                    state.coordinator.startup_due(crate::now())
+                };
                 if retry && target.is_some_and(|target| desktop.focus(target).is_ok()) {
                     thread::sleep(Duration::from_millis(50));
                     continue;
@@ -1044,10 +1091,28 @@ pub fn snapshot() -> Result<Vec<u8>, String> {
     let target = desktop.game().ok_or("Sober 창을 먼저 열어 주세요.")?;
     desktop.capture(target)
 }
+pub(crate) fn route_frame(read: impl FnOnce(&Frame<'_>)) -> Option<()> {
+    // One separate connection per sampling thread, never on the input driver's socket.
+    thread_local! {
+        static SESSION: Option<(Desktop, Target)> = Desktop::new().ok()
+            .and_then(|d| d.game().map(|target| (d,target)));
+    }
+    SESSION.with(|session| {
+        let (desktop, target) = session.as_ref()?;
+        if !desktop.foreground(*target) {
+            return None;
+        }
+        let data = desktop.capture(*target).ok()?;
+        if !desktop.foreground(*target) {
+            return None;
+        }
+        Some(read(&Frame::from_snapshot(&data)?))
+    })
+}
 fn sober_command(desktop: &Desktop, url: &str) -> std::process::Command {
     let mut launch = std::process::Command::new("flatpak");
     launch.arg("run");
-    if desktop.hypr.is_none() {
+    if desktop.hypr.is_none() || runtime().window_mode() {
         launch.args([
             "--socket=x11",
             "--nosocket=wayland",

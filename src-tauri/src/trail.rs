@@ -6,6 +6,9 @@ use serde_json::Value;
 
 #[cfg(desktop)]
 pub(crate) mod desktop;
+pub(crate) mod learning;
+pub(crate) mod shortcut;
+pub(crate) mod terrain;
 
 pub(crate) const VERSION: &str = "spawn-tiles-v2";
 pub(crate) const RECORD_LIMIT: f64 = 300.;

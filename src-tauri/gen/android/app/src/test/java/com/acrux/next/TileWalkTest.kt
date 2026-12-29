@@ -35,6 +35,38 @@ class TileWalkTest {
     private fun packet(vararg steps: Int) =
         intArrayOf(6, 1024, 768, 110, 640, 175, 640, 700, 500, *steps, 33)
 
+    @Test fun optionalTimingCorrectionsShiftOnlyWalkingDeadlines() {
+        val path = packet(0,-1,0,1_000_000, 0,0,0,1_200_000, 0,-1,1,2_000_000,
+            0,0,0,2_150_000, 1,0,0,3_150_000)
+        for (guide in listOf(false, true)) {
+            val hand = FakeHand()
+            val starts = mutableListOf<Long>()
+            val checks = mutableListOf<Int>()
+            assertTrue(TileWalk.play(hand,path,{true},{ starts.add(hand.ns/1_000_000) }) { i ->
+                checks.add(i)
+                if (!guide) 0 else if (i == 0) 60_000 else -30_000
+            })
+            assertEquals(listOf(0,4),checks)
+            val shift = if (guide) 60L else 0L
+            assertEquals(listOf(0L,1000+shift,1200+shift,2000+shift,2150+shift),starts)
+            assertEquals(if (guide) 3180L else 3150L, hand.ns/1_000_000)
+            assertTrue(hand.released)
+        }
+    }
+
+    @Test fun unavailableGuideCannotCancelARecordedWalk() {
+        val hand = FakeHand()
+        val path = packet(0,-1,0,1_000_000, 1,0,0,2_000_000)
+        var requests = 0
+        assertTrue(TileWalk.play(hand,path,{true},{}) {
+            requests++
+            error("no frame")
+        })
+        assertEquals(2,requests)
+        assertEquals(2_000_000_000L,hand.ns)
+        assertTrue(hand.released)
+    }
+
     @Test fun controllerOnlyRecordsConfirmedEdgesAndStopsAtTheInterruptingFinger() {
         val raw = FakeHand()
         val changes = mutableListOf<String>()
@@ -76,6 +108,31 @@ class TileWalkTest {
         assertEquals(1_300_000_000L,points[2])
         assertEquals(2,hand.events.count { it.contains("start") })
         assertTrue(hand.events.any { it.contains("start 1.0, 0.0 true") })
+    }
+
+    @Test fun sharedJumpUsesOneTileAndLeavesTheOtherClockDeadlinesAlone() {
+        val hand = FakeHand()
+        val path = packet(0,-1,0,250_000, 0,-1,1,375_000, 0,-1,0,1_000_000, 1,0,0,1_250_000)
+        val starts = mutableListOf<Long>()
+        assertTrue(TileWalk.play(hand, path, {true}, { starts.add(hand.ns) }))
+        assertEquals(listOf(0L, 250_000_000L, 375_000_000L, 1_000_000_000L), starts)
+        assertTrue(hand.events.contains("250:start 0.0, -1.0 true"))
+        assertTrue(hand.lifts.contains(Triple(375_000_000L,false,true)))
+        assertEquals(Triple(1_250_000_000L,true,false), hand.lifts.last())
+        assertTrue(hand.released)
+    }
+
+    @Test fun shortcutKeepsAContinuousFullDeflectionDiagonalBetweenStraightSteps() {
+        val hand = FakeHand()
+        val path = packet(0,-1,0,750_000, 1,-1,0,1_103_553, 1,0,0,1_853_553)
+        val starts = mutableListOf<Long>()
+        assertTrue(TileWalk.play(hand, path, {true}, { starts.add(hand.ns) }))
+        assertEquals(listOf(0L, 750_000_000L, 1_104_000_000L), starts)
+        val unit = 1.0 / Math.sqrt(2.0)
+        assertTrue(hand.events.contains("750:continue $unit, -$unit false false"))
+        assertEquals(1, hand.events.count { it.contains("start") })
+        assertEquals(Triple(1_854_000_000L,true,false), hand.lifts.single())
+        assertTrue(hand.released)
     }
 
     @Test fun shortLastTurnActuallyChangesDirectionAndJumpIsReleasedAtItsBoundary() {

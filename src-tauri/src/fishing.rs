@@ -265,7 +265,7 @@ impl Phase {
     }
 
     // Preserve the fast feedback loop while the reel or calibration is live.
-    #[cfg(any(test, target_os = "android", target_os = "macos"))]
+    #[cfg(any(test, target_os = "android", desktop))]
     pub fn capture_interval_ms(self) -> u64 {
         match self {
             Self::Idle => 0,
@@ -317,6 +317,7 @@ pub struct Fishing {
     casts: u32,
     pub(crate) anchors: Vec<FishAnchor>,
     pending_cast: Option<FishAnchor>,
+    pub(crate) cast_confirmed: bool,
     reacquiring: bool,
     fish_confirmation: Option<(f64, FishAnchor)>,
     hold_cancel: Option<bool>,
@@ -360,6 +361,7 @@ impl Default for Fishing {
             casts: 0,
             anchors: Vec::new(),
             pending_cast: None,
+            cast_confirmed: false,
             reacquiring: false,
             fish_confirmation: None,
             hold_cancel: None,
@@ -742,6 +744,7 @@ impl Fishing {
             self.discard_pending_cast();
         } else if advanced && now > self.last_cast {
             self.pending_cast = None;
+            self.cast_confirmed = true;
             self.reacquiring = false;
             let stored = self
                 .anchors
@@ -1543,7 +1546,9 @@ mod tests {
         assert!(engine.frame(0.1, &frame(&fish)).is_none());
         let cast = engine.frame(0.2, &frame(&fish)).unwrap();
         assert!(engine.anchors.is_empty());
+        assert!(!engine.cast_confirmed);
         assert!(engine.frame(0.3, &frame(&exit)).is_none());
+        assert!(engine.cast_confirmed);
         assert_eq!(
             Some(engine.anchors[0].tile),
             frame(&fish).grid().at(cast.x, cast.y)
@@ -1575,6 +1580,44 @@ mod tests {
     }
 
     #[test]
+    fn route_completion_waits_for_a_real_cast_transition_across_fishing_resume() {
+        use crate::trail::learning::{Goal, ResultKind};
+        let mut state = crate::Runtime {
+            fishing: ready(),
+            ..Default::default()
+        };
+        let plan: crate::trail::TileRoute =
+            serde_json::from_value(crate::trail::fixture()).unwrap();
+        state
+            .learning
+            .begin(Goal::Fish, plan.plan(100.).unwrap().into(), (W, H), None);
+        state.learning.start(0.);
+        state.learning.finish(ResultKind::Unknown, crate::now());
+        state.navigation_tick(crate::Tick::Done {
+            resume: true,
+            sold: None,
+            message: "이동 동작이 끝났습니다.",
+        });
+        let fish = idle_pixels(false);
+        let exit = idle_pixels(true);
+        let at = crate::now();
+        assert!(state.fishing.frame(at + 0.1, &frame(&fish)).is_none());
+        assert!(state.fishing.frame(at + 0.2, &frame(&fish)).is_some());
+        assert_eq!(
+            state.learning.command("status", None).unwrap()["runs"][0]["result"],
+            "unknown"
+        );
+        // Runtime::frame uses the process monotonic clock.
+        state.fishing.last_cast = crate::now() - 0.1;
+        state.frame(&frame(&exit));
+        assert_eq!(
+            state.learning.command("status", None).unwrap()["runs"][0]["result"],
+            "cast"
+        );
+        assert!(!state.fishing.cast_confirmed);
+    }
+
+    #[test]
     fn unsolicited_exit_cancelled_cast_and_expired_cast_do_not_create_an_anchor() {
         let fish = idle_pixels(false);
         let exit = idle_pixels(true);
@@ -1593,6 +1636,7 @@ mod tests {
             }
             assert!(engine.frame(0.2 + delay, &frame(&exit)).is_none());
             assert!(engine.anchors.is_empty());
+            assert!(!engine.cast_confirmed);
         }
     }
 

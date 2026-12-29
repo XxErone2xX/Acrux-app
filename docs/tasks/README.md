@@ -6,7 +6,7 @@ authority: source
 summary: 후속 검증의 선행 조건과 산출물, 완료 기준을 관리한다.
 owners: [docs/spec/acceptance.md]
 tags: [tasks, verification]
-related: [verify-alpha-104, feedback-alpha-2026-12-19, feedback-alpha-107, verify-biome-sessions, verify-device-input, feedback-alpha-109, feedback-alpha-110, verify-runtime-cost, verify-tablet-tracking, verify-spawn-input, feedback-alpha-114, verify-alpha-114-fixes, feedback-alpha-115, verify-alpha-115-fixes]
+related: [verify-alpha-104, feedback-alpha-2026-12-19, feedback-alpha-107, verify-biome-sessions, verify-device-input, feedback-alpha-109, feedback-alpha-110, verify-runtime-cost, verify-tablet-tracking, verify-spawn-input, feedback-alpha-114, verify-alpha-114-fixes, feedback-alpha-115, verify-alpha-115-fixes, verify-route-learning, verify-window-input]
 ---
 
 # 후속 검증 작업
@@ -80,5 +80,8 @@ WP-002와 WP-004는 새 빌드가 나올 때 확인한다.
 | WP-020 | active | MOVE-01, FISH-01, FISH-02, CRAFT-01 | - | Mac의 실제 빌드와 권한 상태, 낚시터·제작 장소별 경로 유무 확인 | [Mac 낚시·제작 제보](../verification/alpha-114-feedback.md#mac-기능-확인)의 실행 방식과 단계별 결과 · [모의 창 검사](../verification/alpha-114-fixes.md#검사-환경과-한계) | 한 판 테스트와 자동 낚시, 포션 제작 테스트와 알림 기반 제작을 구분한다. 각 시도의 시작 거절 사유 또는 이동·창 진입·조작 중 마지막 성공 단계와 첫 실패를 기록한다. |
 | WP-021 | active | BIO-01, BIO-02, PS-02 | - | PC·Android의 현재 서버 및 저장한 비공개 서버에서 바이옴 감시를 시작하고 이탈과 로그 재연결을 각각 확인 | [로컬 검사](../verification/alpha-114-fixes.md#바이옴-감시) · [Snowy 표시와 이벤트](../verification/alpha-115-feedback.md#snowy-감지) · 기기별 감시·복귀 상태 및 멘션을 가린 임베드 결과 | 시작과 정지가 상호 배타적이다. 오로라와 시작·종료 색상을 확인한다. 현재 접속의 실제 이탈만 전체 실행과 복귀를 멈춘다. 중복 이탈에도 목적지마다 멘션 없이 `macro stop` 한 건만 보내며 목적지가 없어도 정지한다. |
 | WP-022 | active | FISH-01, FISH-02, FISH-03 | - | 동일 기기·빌드·위치·낚싯대·보정으로 일반 환경과 Snowy의 낚시 화면 및 시도 횟수 확보 | [로컬 패치 결과](../verification/alpha-115-fixes.md#확인한-결과)와 실기기 [투척·미스 비교](../verification/alpha-115-feedback.md#투척과-결과) 및 단계별 건수 | Fish가 보일 때 입력이 버튼 안쪽을 가리키는지와 Exit 전환을 각각 확인한다. 투척된 판은 게임 결과와 앱 판정을 대조하고, 미클릭·릴링 실패·결과 미확인을 따로 집계한다. |
+| WP-023 | active | MOVE-01, FISH-01, SELL-01 | - | 같은 기기·경로·속도·시작 방향으로 원본과 지름길을 비교하고 각 경로의 성공 표본을 직접 지정 | [지름길과 화면 보정 실기기 비교](../verification/route-learning.md#실기기에서-확인할-항목) | 화면 보정을 끄고 지름길 유무에 따른 도착률과 시간을 먼저 비교한다. 경로를 고정한 뒤 `fixed-v2`에서 화면 표시가 겹치거나 캡처 간격이 흔들리는 경우를 포함해 화면 보정 유무에 따른 도착·자동 표시·미확인·중단 횟수와 입력 지연을 비교한다. 화면 유실 시에도 계속 걷고 결과 입력과 공유 동의가 이동 계획과 보정량을 바꾸지 않는지 확인한다. |
+| WP-024 | active | MOVE-02, MOVE-01 | - | 스폰 방향과 속도, 층이 같은 평지·낮은 턱·높은 벽 사례 확보 | [타일 높이 검증](../verification/route-learning.md#타일-높이)과 방향별 검증 목록 | PC와 Android에서 같은 방향의 실제 걷기·점프·착지 결과를 반복 확인한다. 반대 방향과 층이 겹치는 위치를 구분한다. 한 번의 실패와 화면 변화만으로는 확정하지 않는다. 검증한 구간만 공통 목록에 넣고 형식·점프 시각·원본 복귀를 다시 검사한다. |
+| WP-025 | active | APP-02, APP-10 | - | Windows·macOS의 Roblox 또는 Linux의 X11·XWayland Sober와 별도 편집기 | [PC 창 전용 입력 실기기 검사](../verification/window-input.md#실기기에서-확인할-항목) | 가려진 상태에서 게임 화면과 투척·이동 결과를 확인한다. 편집기에 키와 클릭이 전달되지 않고 포인터가 유지되며 F7·최소화·종료 때 중지되는지 기록한다. 게임에서 입력을 무시하면 환경과 동작을 구분해 남긴다. |
 
 [필수 인수 기준](../spec/acceptance.md#필수-인수-기준)과 [현재 개발 상태](../current/now.md)에서 범위를 확인한다.

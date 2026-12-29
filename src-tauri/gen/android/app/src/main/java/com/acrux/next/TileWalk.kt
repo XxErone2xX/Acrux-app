@@ -107,7 +107,8 @@ internal object TileWalk {
     private const val MAX_LAG = 80 * MS
     const val HEADER = 9 // kind, display size, centre, edge, jump
 
-    fun play(hand: Pilot.Hand, packet: IntArray, active: () -> Boolean, report: (Int) -> Unit): Boolean {
+    fun play(hand: Pilot.Hand, packet: IntArray, active: () -> Boolean, report: (Int) -> Unit,
+             adjustUs: (Int) -> Int = { 0 }): Boolean {
         val end = packet.lastIndex // generation
         if (end <= HEADER || (end - HEADER) % 4 != 0 || packet[0] != 6) return false
         var stick = false
@@ -115,6 +116,7 @@ internal object TileWalk {
         var lastX = 0
         var lastY = 0
         val origin = hand.nanos()
+        var shift = 0L
         try {
             for (i in HEADER until end step 4) {
                 val x = packet[i]
@@ -123,8 +125,9 @@ internal object TileWalk {
                 val wantJump = packet[i + 2] == 1
                 val nextStick = i + 4 < end && (packet[i + 4] != 0 || packet[i + 5] != 0)
                 val nextJump = i + 4 < end && packet[i + 6] == 1
-                val due = if (i == HEADER) origin else origin + packet[i - 1].toLong() * 1000L
-                val deadline = origin + packet[i + 3].toLong() * 1000L
+                val due = if (i == HEADER) origin else origin + packet[i - 1].toLong() * 1000L + shift
+                var deadline = origin + packet[i + 3].toLong() * 1000L + shift
+                var eligible = moving && !wantJump && deadline - due >= 600 * MS
                 if (!active() || !hand.ready(moving) || x !in -1..1 || y !in -1..1 || packet[i+2] !in 0..1) return false
                 if (deadline <= due || hand.nanos() - due > MAX_LAG) return false
                 report((i - HEADER) / 4)
@@ -160,7 +163,15 @@ internal object TileWalk {
                         turn -> Pilot.MOVE_MS
                         else -> Pilot.HOLD_MS
                     }
-                    val remaining = deadline - hand.nanos()
+                    var remaining = deadline - hand.nanos()
+                    if (eligible && remaining in (120 * MS + 1)..(340 * MS)) {
+                        eligible = false
+                        val correction = try { adjustUs((i - HEADER) / 4) } catch (_: RuntimeException) { 0 }
+                        val delta = correction.coerceIn(-100_000, 100_000) * 1000L
+                        deadline += delta
+                        shift += delta
+                        remaining = deadline - hand.nanos()
+                    }
                     if (first && (remaining <= 0 || hand.nanos() - due > MAX_LAG)) return false
                     if (remaining <= 0) break
                     val leftMs = ((remaining + MS / 2) / MS).coerceAtLeast(1L)

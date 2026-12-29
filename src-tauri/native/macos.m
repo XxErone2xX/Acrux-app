@@ -123,36 +123,52 @@ void acrux_cursor(double *x,double *y){
 }
 bool acrux_pressed(uint16_t key){return CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState,key);}
 bool acrux_left(void){return CGEventSourceButtonState(kCGEventSourceStateCombinedSessionState,kCGMouseButtonLeft);}
-static bool canType(int32_t pid) {
-    return CGPreflightPostEventAccess() &&
-        [NSRunningApplication runningApplicationWithProcessIdentifier:pid].active;
+// A zero window ID keeps the foreground path. Never move the user's pointer
+// for a window-bound action or post it to the global event stream.
+static bool canPost(int32_t pid, uint32_t windowID, bool release) {
+    NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+    if (!app || app.terminated || ![app.bundleIdentifier isEqualToString:@"com.roblox.RobloxPlayer"]) return false;
+    if (windowID == 0) return release || (app.active && CGPreflightPostEventAccess());
+    if (!CGPreflightPostEventAccess()) return false;
+    NSArray *windows = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionIncludingWindow, windowID));
+    for (NSDictionary *info in windows) {
+        if ([info[(id)kCGWindowOwnerPID] intValue] == pid &&
+            [info[(id)kCGWindowNumber] unsignedIntValue] == windowID &&
+            (release || [info[(id)kCGWindowIsOnscreen] boolValue])) return true;
+    }
+    return false;
 }
 
 // Keep key-up possible even if Roblox loses focus while a key is down.
-bool acrux_key(int32_t pid, uint16_t key, bool down) {
+bool acrux_key(int32_t pid, uint32_t windowID, uint16_t key, bool down) {
     @autoreleasepool {
-        if (down && !canType(pid)) return false;
+        if (!canPost(pid, windowID, !down)) return false;
         CGEventRef event = CGEventCreateKeyboardEvent(NULL, key, down);
         if (!event) return false;
+        if (windowID) CGEventSetFlags(event, 0);
         CGEventPostToPid(pid, event);
         CFRelease(event);
         return true;
     }
 }
-bool acrux_mouse(int32_t pid,int kind,double x,double y,int32_t deltaY){
+bool acrux_mouse(int32_t pid,uint32_t windowID,int kind,double x,double y,int32_t deltaY){
     @autoreleasepool {
         const CGEventType types[]={kCGEventLeftMouseDown,kCGEventLeftMouseUp,kCGEventRightMouseDown,kCGEventRightMouseUp,kCGEventRightMouseDragged,kCGEventMouseMoved};
         if (kind < 0 || kind >= 6) return false;
         bool release = kind == 1 || kind == 3;
-        bool active = [NSRunningApplication runningApplicationWithProcessIdentifier:pid].active;
-        if (!release && (!active || !CGPreflightPostEventAccess())) return false;
+        if (!canPost(pid, windowID, release)) return false;
         // Roblox hit-tests the actual cursor. A process-local down/up pair alone
         // leaves that cursor on the previous button.
         CGPoint point = CGPointMake(x,y);
-        if (kind == 5 && CGWarpMouseCursorPosition(point) != kCGErrorSuccess) return false;
+        if (!windowID && kind == 5 && CGWarpMouseCursorPosition(point) != kCGErrorSuccess) return false;
         CGEventRef e = CGEventCreateMouseEvent(NULL, types[kind], point,
             (kind >= 2 && kind <= 4) ? kCGMouseButtonRight : kCGMouseButtonLeft);
         if (!e) return false;
+        if (windowID) {
+            CGEventSetFlags(e, 0);
+            CGEventSetIntegerValueField(e, kCGMouseEventWindowUnderMousePointer, windowID);
+            CGEventSetIntegerValueField(e, kCGMouseEventWindowUnderMousePointerThatCanHandleThisEvent, windowID);
+        }
         if (kind < 4) CGEventSetIntegerValueField(e,kCGMouseEventClickState,1);
         if (kind == 4) CGEventSetIntegerValueField(e,kCGMouseEventDeltaY,deltaY);
         CGEventPostToPid(pid,e);
@@ -162,9 +178,9 @@ bool acrux_mouse(int32_t pid,int kind,double x,double y,int32_t deltaY){
 }
 // Process-targeted modifier events are not the global keyboard state.
 // Set Cmd explicitly on both A events so search fields select existing text.
-bool acrux_select_all(int32_t pid) {
+bool acrux_select_all(int32_t pid, uint32_t windowID) {
     @autoreleasepool {
-        if (!canType(pid)) return false;
+        if (!canPost(pid, windowID, false)) return false;
         CGEventRef event = CGEventCreateKeyboardEvent(NULL, 0, true);
         if (!event) return false;
         CGEventSetFlags(event, kCGEventFlagMaskCommand);
@@ -175,9 +191,9 @@ bool acrux_select_all(int32_t pid) {
         return true;
     }
 }
-bool acrux_text(int32_t pid, const uint16_t *text, size_t n) {
+bool acrux_text(int32_t pid, uint32_t windowID, const uint16_t *text, size_t n) {
     @autoreleasepool {
-        if (!canType(pid) || n == 0 || n > 2) return false;
+        if (!canPost(pid, windowID, false) || n == 0 || n > 2) return false;
         CGEventRef event = CGEventCreateKeyboardEvent(NULL, 0, true);
         if (!event) return false;
         CGEventSetFlags(event, 0);

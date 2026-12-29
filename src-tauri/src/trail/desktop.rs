@@ -7,14 +7,62 @@ const KEYS: [u16; 5] = [0x57, 0x41, 0x53, 0x44, 0x20];
 const CHECK_INTERVAL: Duration = Duration::from_millis(8);
 const STALL: Duration = Duration::from_millis(50);
 
+// The keyboard thread never waits for a pixel read. A late capture from
+// this walk cannot become a sample of the next one, even after a reset.
+fn sample_walk(generation: i32) {
+    let id = {
+        let mut state = crate::runtime();
+        if !state.input_current(generation) {
+            return;
+        }
+        state.learning.start(crate::now());
+        state.learning.sample_id()
+    };
+    if id == 0 {
+        return;
+    }
+    let _ = std::thread::Builder::new()
+        .name("acrux-route-sample".into())
+        .spawn(move || loop {
+            let delay = {
+                let state = crate::runtime();
+                if !state.input_current(generation) || state.learning.sample_id() != id {
+                    break;
+                }
+                state.learning.sample_wait_ms(crate::now())
+            };
+            let Some(delay) = delay else { break };
+            if delay != 0 {
+                // Recheck cancellation on long walks without requesting any frames.
+                std::thread::sleep(Duration::from_millis(u64::from(delay.min(500))));
+                continue;
+            }
+            let start = crate::now();
+            let received = crate::game_window::route_frame(generation, |frame| {
+                let end = crate::now();
+                if end - start <= 0.120 {
+                    let mut state = crate::runtime();
+                    if state.input_current(generation) {
+                        state.learning.sample(id, (start + end) * 0.5, frame);
+                    }
+                }
+            });
+            if received.is_none() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(155));
+        });
+}
+
 pub(crate) fn drive(
     plan: &[Segment],
     generation: i32,
     valid: impl FnMut() -> bool,
     key: impl FnMut(u16, bool) -> bool,
 ) -> bool {
+    sample_walk(generation);
     let clock = Instant::now();
-    run(
+    run_adjusted(
         plan,
         valid,
         key,
@@ -24,6 +72,14 @@ pub(crate) fn drive(
             let mut state = crate::runtime();
             if state.input_current(generation) {
                 state.push_log(seg.log(i, plan.len()));
+            }
+        },
+        |index| {
+            let mut state = crate::runtime();
+            if state.input_current(generation) {
+                state.learning.adjust(index, crate::now())
+            } else {
+                0
             }
         },
     )
@@ -54,17 +110,31 @@ fn expired_transition(plan: &[Segment], index: usize) -> bool {
         && one_key(mid, next)
 }
 
+#[cfg(test)]
 fn run(
+    plan: &[Segment],
+    valid: impl FnMut() -> bool,
+    key: impl FnMut(u16, bool) -> bool,
+    now: impl FnMut() -> Duration,
+    sleep: impl FnMut(Duration),
+    report: impl FnMut(usize, &Segment),
+) -> bool {
+    run_adjusted(plan, valid, key, now, sleep, report, |_| 0)
+}
+
+fn run_adjusted(
     plan: &[Segment],
     mut valid: impl FnMut() -> bool,
     mut key: impl FnMut(u16, bool) -> bool,
     mut now: impl FnMut() -> Duration,
     mut sleep: impl FnMut(Duration),
     mut report: impl FnMut(usize, &Segment),
+    mut adjust: impl FnMut(usize) -> i32,
 ) -> bool {
     let mut held = [false; 5];
     let mut origin = None;
     let mut skipped = false;
+    let mut shift = 0i64;
     let mut success = !plan.is_empty();
     'walking: for (index, seg) in plan.iter().enumerate() {
         if !valid() {
@@ -72,12 +142,14 @@ fn run(
             break;
         }
         let start = *origin.get_or_insert_with(&mut now);
-        let until = start + Duration::from_micros(seg.end_us.into());
-        let due = if index == 0 {
-            start
+        let from = if index == 0 {
+            0
         } else {
-            start + Duration::from_micros(plan[index - 1].end_us.into())
+            plan[index - 1].end_us
         };
+        let mut until =
+            start + Duration::from_micros(u64::from(seg.end_us).saturating_add_signed(shift));
+        let due = start + Duration::from_micros(u64::from(from).saturating_add_signed(shift));
         let late = |at: Duration| at >= until || at.saturating_sub(due) > STALL;
         let at = now();
         if !skipped
@@ -108,6 +180,7 @@ fn run(
             }
         }
         report(index + 1, seg);
+        let mut eligible = seg.input.moving() && !seg.input.jump && seg.end_us - from >= 600_000;
         loop {
             let at = now();
             if at >= until {
@@ -116,6 +189,17 @@ fn run(
                     break 'walking;
                 }
                 break;
+            }
+            if eligible
+                && until - at <= Duration::from_millis(340)
+                && until - at > Duration::from_millis(120)
+            {
+                eligible = false;
+                let delta = adjust(index).clamp(-100_000, 100_000);
+                shift += i64::from(delta);
+                until = start
+                    + Duration::from_micros(u64::from(seg.end_us).saturating_add_signed(shift));
+                continue;
             }
             sleep(CHECK_INTERVAL.min(until - at));
             if now() < until && !valid() {
@@ -140,6 +224,44 @@ mod tests {
     use super::*;
     use std::cell::Cell;
 
+    #[test]
+    fn corrections_shift_the_clock_but_preserve_waits_and_jumps() {
+        let mut rec = Recording::default();
+        for (at, keys) in [
+            (0, &[0x57][..]),
+            (1_000_000, &[]),
+            (1_200_000, &[0x57, 0x20]),
+            (2_000_000, &[]),
+            (2_150_000, &[0x44]),
+            (3_150_000, &[]),
+        ] {
+            rec.sample(Input::keys(keys), at);
+        }
+        let plan = rec.finish().unwrap().plan(100.).unwrap();
+        let now = Cell::new(Duration::ZERO);
+        let mut checks = vec![];
+        let mut starts = vec![];
+        assert!(run_adjusted(
+            &plan,
+            || true,
+            |_, _| true,
+            || now.get(),
+            |d| now.set(now.get() + d),
+            |_, _| starts.push(now.get().as_millis()),
+            |i| {
+                checks.push(i);
+                if i == 0 {
+                    60_000
+                } else {
+                    -30_000
+                }
+            }
+        ));
+        assert_eq!(checks, [0, 4]);
+        assert_eq!(starts, [0, 1060, 1260, 2060, 2210]);
+        assert_eq!(now.get().as_millis(), 3180);
+    }
+
     fn route() -> Vec<Segment> {
         let mut rec = Recording::default();
         for (at, keys) in [
@@ -154,6 +276,38 @@ mod tests {
             rec.sample(Input::keys(keys), at);
         }
         rec.finish().unwrap().plan(100.).unwrap()
+    }
+
+    #[test]
+    fn cutting_a_corner_keeps_both_keys_held_for_the_diagonal_only() {
+        let mut rec = Recording::default();
+        rec.sample(Input::keys(&[0x57]), 0);
+        rec.sample(Input::keys(&[0x44]), 1_000_000);
+        rec.sample(Input::default(), 2_000_000);
+        let plan = rec.finish().unwrap().plan(100.).unwrap();
+        let (shorter, _) = crate::trail::shortcut::shorten(&plan, 100.).unwrap();
+        let now = Cell::new(Duration::ZERO);
+        let mut edges = vec![];
+        assert!(run(
+            &shorter,
+            || true,
+            |k, d| {
+                edges.push((now.get().as_micros(), k, d));
+                true
+            },
+            || now.get(),
+            |d| now.set(now.get() + d),
+            |_, _| {}
+        ));
+        assert_eq!(
+            edges,
+            [
+                (0, 0x57, true),
+                (750_000, 0x44, true),
+                (1_103_553, 0x57, false),
+                (1_853_553, 0x44, false)
+            ]
+        );
     }
 
     #[test]

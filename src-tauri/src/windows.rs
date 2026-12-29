@@ -1,3 +1,7 @@
+#[path = "windows_window.rs"]
+mod window_input;
+pub(crate) use window_input::BoundWindow;
+
 use crate::{
     fishing::{Phase, Tap},
     runtime,
@@ -120,6 +124,7 @@ fn worker() {
     let mut recording_seen = false;
     let mut safe_held = false;
     let mut surface = None;
+    let mut window_worker = crate::game_window::Worker::default();
     loop {
         if let Some(done) = crate::background::quit_request() {
             let _ = done.send(());
@@ -142,6 +147,12 @@ fn worker() {
         }
         safe_held = safe_down;
         if crate::desktop_ui::shortcuts(pressed(VK_F3), pressed(VK_F7)) {
+            continue;
+        }
+        if window_worker.step() {
+            surface = None;
+            recording_seen = false;
+            arrive_held = pressed(VK_F6);
             continue;
         }
         if active == Phase::Idle {
@@ -186,7 +197,13 @@ fn worker() {
         }
         arrive_held = arrived;
         let Some((origin, w, h)) = geometry else {
-            let retry = runtime().coordinator.startup_due(crate::now());
+            let retry = {
+                let state = runtime();
+                if state.window_job() {
+                    continue;
+                }
+                state.coordinator.startup_due(crate::now())
+            };
             if retry && focus_game().is_ok() {
                 thread::sleep(Duration::from_millis(50));
                 continue;
@@ -198,6 +215,9 @@ fn worker() {
         };
         let (mut input, mut generation, capture) = {
             let mut state = runtime();
+            if state.window_job() {
+                continue;
+            }
             let input = state.headless_navigation((w as usize, h as usize));
             let capture = state.needs_frame();
             (input, state.generation, capture)
@@ -407,8 +427,8 @@ pub fn rejoin(url: &str, generation: i32) -> Result<(), String> {
     Ok(())
 }
 
-/// Capture only the real foreground client's pixels, never another app covering it.
-pub fn snapshot() -> Result<Vec<u8>, String> {
+/// Read only the foreground game client. The DIB stays alive during the callback.
+fn with_pixels<T>(read: impl FnOnce(&[u8], usize, usize) -> T) -> Result<T, String> {
     let window = unsafe { GetForegroundWindow() };
     let mut pid = 0;
     unsafe { GetWindowThreadProcessId(window, &mut pid) };
@@ -434,13 +454,27 @@ pub fn snapshot() -> Result<Vec<u8>, String> {
         return Err("캡처 중 게임 창이 바뀌었습니다. 다시 시도하세요.".into());
     }
     let pixels = unsafe { std::slice::from_raw_parts(surface.pixels.cast::<u8>(), count) };
-    let mut image = Vec::with_capacity(8 + count);
-    image.extend_from_slice(&(width as u32).to_le_bytes());
-    image.extend_from_slice(&(height as u32).to_le_bytes());
-    for pixel in pixels.chunks_exact(4) {
-        image.extend_from_slice(&[pixel[2], pixel[1], pixel[0], 255]);
-    }
-    Ok(image)
+    Ok(read(pixels, width as usize, height as usize))
+}
+
+pub fn snapshot() -> Result<Vec<u8>, String> {
+    with_pixels(|pixels, width, height| {
+        let mut image = Vec::with_capacity(8 + pixels.len());
+        image.extend_from_slice(&(width as u32).to_le_bytes());
+        image.extend_from_slice(&(height as u32).to_le_bytes());
+        for pixel in pixels.chunks_exact(4) {
+            image.extend_from_slice(&[pixel[2], pixel[1], pixel[0], 255]);
+        }
+        image
+    })
+}
+
+pub(crate) fn route_frame(read: impl FnOnce(&Frame<'_>)) -> Option<()> {
+    with_pixels(|pixels, w, h| {
+        let frame = Frame::new(pixels, w, h, w * 4, 4, true)?;
+        Some(read(&frame))
+    })
+    .ok()?
 }
 
 fn client(hwnd: HWND) -> Option<(POINT, i32, i32)> {

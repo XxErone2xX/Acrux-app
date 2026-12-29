@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import "./route-learning";
 
 export type Phase = "idle" | "calibrating" | "searching" | "casting" | "waiting" | "reeling" | "result" | "moving" | "selling" | "recording";
 export type Action = "calibrate" | "start" | "stop" | "testFish";

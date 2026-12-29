@@ -572,7 +572,7 @@ async function writePending() {
     saveFails = 0;
     if (rejected) {
       toast(result.error);
-      const refresh = { play: fillPlay, biome: fillBiome, pop: fillMpop, ret: fillRet, mpop: fillMpop,
+      const refresh = { game_background: fillGameBackground, play: fillPlay, biome: fillBiome, pop: fillMpop, ret: fillRet, mpop: fillMpop,
         mfish: renderMfish, mitem: renderMitem, mmerch: renderMmerch, mcraft: renderMcraft, mmatch: renderMmatch, mblood: renderMblood };
       for (const k of Object.keys(p)) if (!(k in pending)) refresh[k]?.();
       for (const k of ['base', 'mfish', 'mmerch', 'mcraft', 'mmatch']) if (k in p && !(k in pending)) renderMpos(k);
@@ -1524,7 +1524,7 @@ const MPOS = {
                  ['notice', '알림', '쓰는 기능: 자동 낚시 (인벤토리 가득) · 포션 자동 제작 (Auto Crafted)', ['notice_region']],
                  ['ui', '대화창', '쓰는 기능: 자동 낚시 (판매) · 상인 자동 구매', ['dialog_pos']],
                  ['menu', '메뉴 버튼', '쓰는 기능: 서버 체크 (디스코드 봇) · 선택 — 비워 두면 기본 위치 (1920×1080 전체 화면 기준)', ['menu_pos']],
-                 ['move', tileMode ? '스폰과 이동 거리' : '이동 · 기준 장소', tileMode ? '스폰을 원점으로 방향 전환과 점프를 기록합니다. 지형이나 도착 여부는 화면으로 판정하지 않습니다.' : '모든 이동의 출발점 (리셋 → 카메라 정렬 → 걷기 → 줌) · 쓰는 기능: 자동 낚시 · 포션 자동 제작 · 오토 메모리 매치',
+                 ['move', tileMode ? '스폰과 이동 거리' : '이동 · 기준 장소', tileMode ? '스폰을 원점으로 방향 전환과 점프를 기록합니다. 화면은 이동 시간을 보정하는 데만 쓰며, 길이 막혀 보여도 계속 이동합니다.' : '모든 이동의 출발점 (리셋 → 카메라 정렬 → 걷기 → 줌) · 쓰는 기능: 자동 낚시 · 포션 자동 제작 · 오토 메모리 매치',
                   moveBaseKeys, false, 'movebase']] },
   mfish: { box: 'mposFish',
            windows: [['panel_region', '낚시 대기 창 영역', 'Fish 버튼이 보일 때 창 테두리까지 드래그'],
@@ -1797,7 +1797,8 @@ const MPOS_CUSTOM = {
         <button class="btn mini ghost" type="button" data-move-stop ${busy ? '' : 'disabled'}>멈춤</button></span></div>`) +
       settings.map(([k, name, sub, def, min, step]) => `
       <label class="row"><span>${name}<small>${sub} · 기본 ${def}</small></span>
-        <input type="number" min="${min}" step="${step}" data-move-set="${k}" ${k === 'walk_percent' ? 'max="150"' : ''} value="${m[k] ?? def}"></label>`).join('');
+        <input type="number" min="${min}" step="${step}" data-move-set="${k}" ${k === 'walk_percent' ? 'max="150"' : ''} value="${m[k] ?? def}"></label>`).join('') +
+      (tileMode ? '<acrux-route-learning></acrux-route-learning>' : '');
     el.querySelectorAll('[data-move-set]').forEach(i => i.addEventListener('input', () => {
       const n = parseFloat(i.value);
       if (i.dataset.moveSet === 'walk_percent' && !i.validity.valid) return;
@@ -2325,7 +2326,24 @@ async function refreshOcrInfo() {
     $('acOcrNow').textContent = r.engine + (r.rapid ? '' : ' (RapidOCR 없음)');
   } catch { $('acOcrNow').textContent = '-'; }
 }
+function fillGameBackground() {
+  if (window.acruxDesktopApi) $('acGameBackground').checked = config.game_background === true;
+}
+if (window.acruxDesktopApi) {
+  const toggle = $('acGameBackground');
+  toggle.closest('.row').style.removeProperty('display');
+  toggle.addEventListener('change', async () => {
+    toggle.disabled = true;
+    try {
+      queueSave({ game_background: toggle.checked });
+      await flushSave();
+    } finally {
+      toggle.disabled = false;
+    }
+  });
+}
 function fillAcrux() {
+  fillGameBackground();
   $('acOcr').value = config.ocr_engine || 'auto';
   const sel = $('acLang');
   sel.innerHTML = Object.entries(I18N.LANGS).map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
