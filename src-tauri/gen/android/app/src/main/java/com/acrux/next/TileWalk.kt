@@ -61,8 +61,12 @@ internal class RecordedHand(
     private fun cancelled(start: Long): Boolean {
         // Tapping the control pad itself interrupts a continued stroke.
         // Don't credit a refused fresh gesture or the time spent retrying it.
-        if (touch() < start && hand.userDown() == 0L) refused++
-        released()
+        val down = touch()
+        val interrupted = down != 0L && down in start..hand.nanos()
+        if (!interrupted && hand.userDown() == 0L) refused++
+        // A refused continuation must not extend the previous direction
+        // through the callback wait. A physical interruption has its own time.
+        released(if (interrupted) down else start)
         return false
     }
 

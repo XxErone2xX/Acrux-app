@@ -37,10 +37,13 @@ final class Joy {
         return cb;
     }
 
-    /** 터치 하나 (손가락 여러 개) 보내고 끝날 때까지 기다림 → 끝까지 갔으면 true */
-    private static boolean send(TapService owner, List<GestureDescription.StrokeDescription> strokes, long ms) {
+    private static final int COMPLETED = -1;
+
+    /** Return the outcome of this dispatch only. A late callback cannot change the next one. */
+    private static int send(TapService owner, List<GestureDescription.StrokeDescription> strokes, long ms) {
         TapService t = TapService.Companion.getCurrent();
-        if (t != owner || strokes.isEmpty()) return false;
+        if (t != owner) return TapService.DISCONNECTED;
+        if (strokes.isEmpty()) return TapService.INVALID;
         GestureDescription.Builder gb = new GestureDescription.Builder();
         for (GestureDescription.StrokeDescription s : strokes) gb.addStroke(s);
         Semaphore done = new Semaphore(0);
@@ -60,16 +63,16 @@ final class Joy {
                 }
             }, callbacks());
         } catch (RuntimeException e) {
-            return false;
+            return TapService.INVALID;
         }
-        if (!sent) return false;
+        if (!sent) return TapService.REFUSED;
         try {
-            if (!done.tryAcquire(ms + 1500, TimeUnit.MILLISECONDS)) return false;
+            if (!done.tryAcquire(ms + 1500, TimeUnit.MILLISECONDS)) return TapService.TIMED_OUT;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return false;
+            return TapService.CANCELLED;
         }
-        return ok[0];
+        return ok[0] ? COMPLETED : TapService.CANCELLED;
     }
 
     static Path line(double x0, double y0, double x1, double y1) {
@@ -102,10 +105,10 @@ final class Joy {
         GestureDescription.StrokeDescription stick, jumpF;
         double px, py, qx, qy;               // 조이스틱 손가락 · 점프 손가락 지금 자리
         boolean wig;
-        boolean obstructed;
+        int failure = TapService.CANCELLED;
         private boolean clear(double x, double y) {
             if (owner.safePoint((float) x, (float) y)) return true;
-            obstructed = true;
+            failure = TapService.OVERLAP;
             return false;
         }
 
@@ -117,9 +120,9 @@ final class Joy {
 
         @Override
         public boolean fresh(double[] dir, double frac, boolean jump, long ms, boolean keep) {
-            TapService t = TapService.Companion.getCurrent();
-            obstructed = false;
-            if (t != owner || !ready(dir != null)) return false;
+            failure = TapService.CANCELLED;
+            if (!ready(dir != null)) return false;
+            failure = TapService.INVALID;
             ms = Math.max(1, ms);
             List<GestureDescription.StrokeDescription> g = new ArrayList<>();
             GestureDescription.StrokeDescription ns = null, nj = null;
@@ -142,7 +145,8 @@ final class Joy {
             }
             stick = null;
             jumpF = null;
-            if (!send(owner, g, ms)) return false;
+            failure = send(owner, g, ms);
+            if (failure != COMPLETED) return false;
             if (keep) {
                 stick = ns;
                 jumpF = nj;
@@ -156,8 +160,10 @@ final class Joy {
 
         @Override
         public boolean cont(double[] dir, long ms, boolean liftStick, boolean liftJump) {
+            failure = TapService.CANCELLED;
             if (!ready(false)) { liftStick = true; liftJump = true; ms = 1; }
             if (stick == null && jumpF == null) return false;
+            failure = TapService.INVALID;
             ms = Math.max(1, ms);
             List<GestureDescription.StrokeDescription> g = new ArrayList<>();
             GestureDescription.StrokeDescription ns = null, nj = null;
@@ -182,7 +188,8 @@ final class Joy {
                 g.add(nj);
             }
             wig = !wig;
-            if (!send(owner, g, ms)) {
+            failure = send(owner, g, ms);
+            if (failure != COMPLETED) {
                 stick = null;
                 jumpF = null;
                 return false;

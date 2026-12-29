@@ -322,17 +322,23 @@ extern "system" fn Java_com_acrux_next_Native_inputRejected(
 ) {
     let mut state = runtime();
     if state.input_current(generation) && !state.coordinator.screen_job() {
-        let step = state
-            .job
-            .as_ref()
-            .filter(|j| matches!(j.action, Task::StickTest | Task::JumpTest))
-            .map(|j| j.message());
+        let step = state.job.as_ref().and_then(|j| match j.action {
+            Task::StickTest | Task::JumpTest => Some(j.message()),
+            Task::RecordFish | Task::RecordSell => Some(if j.recording_at.is_some() {
+                "길 기록 패드 조작"
+            } else {
+                "길 기록 전 스폰 재설정"
+            }),
+            _ => None,
+        });
         let explanation = match reason {
             1 => "조작 창이 터치 위치를 가립니다. 창을 옮긴 뒤 다시 시작하세요.",
             2 => "Android가 터치 요청을 거부했습니다. 접근성 연결을 확인하세요.",
             3 => "터치 경로를 만들 수 없습니다. 조이스틱과 점프 위치를 확인하세요.",
             4 => "길 기록 패드를 열지 못했습니다. 조작 창을 다시 켜 주세요.",
             5 => "게임이 화면에서 벗어나 길 기록을 중지했습니다.",
+            6 => "Android 터치 응답 시간이 초과되었습니다. 화면이 안정된 뒤 다시 시도하세요.",
+            7 => "접근성 서비스 연결이 종료됐습니다.",
             _ => "Android가 터치를 취소했습니다. 화면에서 손을 뗀 뒤 다시 시도하세요.",
         };
         state.stop(explanation);

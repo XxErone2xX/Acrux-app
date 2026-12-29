@@ -26,7 +26,7 @@
       "id": "current-now",
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "7636f3c0a671552e227e551b49b32b70a33ccd72e327c6ca3f77abd33d8657d3",
+      "sha256": "fc7f2024bf5d5ce312425a9d040f4d12ca99655ebdc66a5d44115c7f0840f7e6",
       "status": "active",
       "requirement_refs": []
     },
@@ -160,7 +160,7 @@
       "id": "spec-acceptance",
       "path": "docs/spec/acceptance.md",
       "title": "인수 기준과 결정 사항",
-      "sha256": "42270a6fa0728d0f79c6d877e7d8660eff2789bfefa65b39fc76a0567679c882",
+      "sha256": "baf801dd40e0767a3749ca3bed1acbc2248c55bbc0d9ea9547b6496d074fffd1",
       "status": "active",
       "requirement_refs": [
         "API-01",
@@ -264,7 +264,7 @@
       "id": "spec-fishing",
       "path": "docs/spec/fishing.md",
       "title": "낚시·이동·판매",
-      "sha256": "3e5cf6087b5956bc33ae6f026fc0e91278e5480acd1ec2bb335d89a9a6941983",
+      "sha256": "6620ab7204d906ceaf940c0b01e4d3fc94b3da36ef2ac2d1b145a8d0f93cd62b",
       "status": "active",
       "requirement_refs": [
         "APP-07",
@@ -281,7 +281,7 @@
       "id": "tasks",
       "path": "docs/tasks/README.md",
       "title": "후속 검증 작업",
-      "sha256": "d33d965187940d80bc31586fde2f7d8df611829637cd7976819624b11f59b1a4",
+      "sha256": "88cfba0dee88d921155d013ab0686bd9d8986686dd6b9190567763d7935061d2",
       "status": "active",
       "requirement_refs": [
         "API-01",
@@ -419,6 +419,38 @@
         "FISH-02",
         "MOVE-01",
         "PS-02"
+      ]
+    },
+    {
+      "id": "feedback-alpha-115",
+      "path": "docs/verification/alpha-115-feedback.md",
+      "title": "알파 #115 공지 이후 피드백",
+      "sha256": "ecbe7955c8554835891019f646d334eb969dd1dc7a671603a785cf7c097db24f",
+      "status": "historical",
+      "requirement_refs": [
+        "APP-02",
+        "APP-03",
+        "APP-05",
+        "BIO-01",
+        "FISH-01",
+        "FISH-02",
+        "FISH-03",
+        "MOVE-01"
+      ]
+    },
+    {
+      "id": "verify-alpha-115-fixes",
+      "path": "docs/verification/alpha-115-fixes.md",
+      "title": "알파 #115 이후 낚시와 길 기록 패치 검사",
+      "sha256": "f44fd8534d023f2386d9e8a75703bdff77a6d8d8fa800de1793a77cd36867386",
+      "status": "historical",
+      "requirement_refs": [
+        "APP-02",
+        "APP-05",
+        "FISH-01",
+        "FISH-02",
+        "FISH-03",
+        "MOVE-01"
       ]
     },
     {
@@ -1092,7 +1124,7 @@
       "id": "FISH-02",
       "title": "한 판의 실행",
       "path": "docs/spec/fishing.md",
-      "line": 37,
+      "line": 40,
       "anchor": "fish-02-한-판의-실행",
       "note": "spec-fishing",
       "domain": "낚시·보정",
@@ -1112,7 +1144,7 @@
       "id": "MOVE-01",
       "title": "스폰과 목적지별 타일 경로",
       "path": "docs/spec/fishing.md",
-      "line": 53,
+      "line": 57,
       "anchor": "move-01-스폰과-목적지별-타일-경로",
       "note": "spec-fishing",
       "domain": "경로·이동 설계",
@@ -1136,7 +1168,7 @@
       "id": "MOVE-02",
       "title": "3D 지형의 통과 가능성 (dev 설계안)",
       "path": "docs/spec/fishing.md",
-      "line": 62,
+      "line": 67,
       "anchor": "move-02-3d-지형의-통과-가능성-dev-설계안",
       "note": "spec-fishing",
       "domain": "경로·이동 설계",
@@ -1160,7 +1192,7 @@
       "id": "SELL-01",
       "title": "자동 판매",
       "path": "docs/spec/fishing.md",
-      "line": 98,
+      "line": 103,
       "anchor": "sell-01-자동-판매",
       "note": "spec-fishing",
       "domain": "판매",
@@ -1178,7 +1210,7 @@
       "id": "SELL-02",
       "title": "판매 위치 자동 보정",
       "path": "docs/spec/fishing.md",
-      "line": 106,
+      "line": 111,
       "anchor": "sell-02-판매-위치-자동-보정",
       "note": "spec-fishing",
       "domain": "판매",
@@ -1196,7 +1228,7 @@
       "id": "FISH-03",
       "title": "한 판 테스트와 디버깅",
       "path": "docs/spec/fishing.md",
-      "line": 111,
+      "line": 116,
       "anchor": "fish-03-한-판-테스트와-디버깅",
       "note": "spec-fishing",
       "domain": "낚시·보정",
@@ -1411,13 +1443,34 @@
       "requirements": [
         "FISH-01"
       ],
+      "label": "FISH-01 밝은 물과 작은 창 (dev)",
+      "scenario": "밝은 물, 파란 테두리, 모서리가 번진 창과 대화 화면을 자동 보정과 기존 보정으로 검사한다.",
+      "expected": "Fish 글자 안쪽을 선택한다. 대화·Exit에서는 투척하지 않는다. 배경의 색 띠는 투척 반응으로 세지 않는다."
+    },
+    {
+      "path": "docs/spec/acceptance.md",
+      "line": 50,
+      "requirements": [
+        "FISH-01",
+        "FISH-02"
+      ],
+      "label": "FISH-01·FISH-02 릴링 창 오인 (dev)",
+      "scenario": "같은 가로세로 비율의 큰 사각형이 미니게임 창을 둘러싼 경우, 그 영역이 자동 저장된 경우와 수동 지정된 경우를 비교한다. Exit 뒤에 색 띠가 비치는 화면도 검사한다.",
+      "expected": "대기 창과 정렬된 미니게임 창만 자동 저장한다. 기존 오보정은 다음 실행에서 복구하고 수동 영역은 유지한다. Exit 상태에서는 릴링 입력이 없다."
+    },
+    {
+      "path": "docs/spec/acceptance.md",
+      "line": 51,
+      "requirements": [
+        "FISH-01"
+      ],
       "label": "FISH-01 고정 타일 재사용 (dev)",
       "scenario": "같은 Fish 화면을 수동 지정과 자동 탐색으로 각각 설정하고, 앱 재시작 뒤 게임 창을 옮겨 다시 캐스팅",
       "expected": "두 경로 모두 확인된 메이저·마이너 쌍을 저장한다. 같은 칸을 지정했으면 같은 쌍이 나온다. 재시작 후 전체 화면 탐색 횟수는 0이고 실제 클릭은 옮겨진 버튼 안에 있다."
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 50,
+      "line": 52,
       "requirements": [
         "FISH-01"
       ],
@@ -1427,7 +1480,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 51,
+      "line": 53,
       "requirements": [
         "FISH-02"
       ],
@@ -1437,7 +1490,17 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 52,
+      "line": 54,
+      "requirements": [
+        "FISH-02"
+      ],
+      "label": "FISH-02 결과창 가림 (dev)",
+      "scenario": "외곽 창의 왼쪽 위가 가려진 경우와 판매 창, 제목·X·하단 테두리가 누락된 경우를 비교한다.",
+      "expected": "나머지 세 모서리, 하단 테두리, 제목과 실제 X가 함께 보일 때만 가려진 외곽 창을 복원한다."
+    },
+    {
+      "path": "docs/spec/acceptance.md",
+      "line": 55,
       "requirements": [
         "FISH-03"
       ],
@@ -1447,7 +1510,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 53,
+      "line": 56,
       "requirements": [
         "MOVE-01"
       ],
@@ -1457,7 +1520,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 54,
+      "line": 57,
       "requirements": [
         "MOVE-01"
       ],
@@ -1467,7 +1530,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 55,
+      "line": 58,
       "requirements": [
         "MOVE-01"
       ],
@@ -1477,7 +1540,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 56,
+      "line": 59,
       "requirements": [
         "MOVE-01"
       ],
@@ -1487,7 +1550,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 57,
+      "line": 60,
       "requirements": [
         "MOVE-01"
       ],
@@ -1497,7 +1560,17 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 58,
+      "line": 61,
+      "requirements": [
+        "MOVE-01"
+      ],
+      "label": "MOVE-01 Android 길 기록 (dev)",
+      "scenario": "직진과 점프 도중 터치 연장이 취소되거나 응답 시간이 초과되는 상황을 재현한다.",
+      "expected": "실패한 요청의 응답 대기 시간이 이동·점프에 더해지지 않는다. 패드 접촉을 제외한 실패가 성공 없이 세 번이면 마지막 실패 원인과 중단 단계를 확인할 수 있다."
+    },
+    {
+      "path": "docs/spec/acceptance.md",
+      "line": 62,
       "requirements": [
         "MOVE-02"
       ],
@@ -1507,7 +1580,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 59,
+      "line": 63,
       "requirements": [
         "MOVE-02"
       ],
@@ -1517,7 +1590,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 60,
+      "line": 64,
       "requirements": [
         "MOVE-02"
       ],
@@ -1527,7 +1600,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 61,
+      "line": 65,
       "requirements": [
         "MOVE-02"
       ],
@@ -1537,7 +1610,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 62,
+      "line": 66,
       "requirements": [
         "MOVE-02"
       ],
@@ -1547,7 +1620,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 63,
+      "line": 67,
       "requirements": [
         "MOVE-02"
       ],
@@ -1557,7 +1630,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 64,
+      "line": 68,
       "requirements": [
         "SELL-01"
       ],
@@ -1567,7 +1640,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 65,
+      "line": 69,
       "requirements": [
         "SELL-02"
       ],
@@ -1577,7 +1650,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 66,
+      "line": 70,
       "requirements": [
         "ITEM-01",
         "ITEM-02"
@@ -1588,7 +1661,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 67,
+      "line": 71,
       "requirements": [
         "POP-01",
         "BLOOD-01"
@@ -1599,7 +1672,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 68,
+      "line": 72,
       "requirements": [
         "MERCH-01",
         "CRAFT-01"
@@ -1610,7 +1683,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 69,
+      "line": 73,
       "requirements": [
         "MATCH-01"
       ],
@@ -1620,7 +1693,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 70,
+      "line": 74,
       "requirements": [
         "BIO-01",
         "BIO-02"
@@ -1631,7 +1704,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 71,
+      "line": 75,
       "requirements": [
         "BIO-01",
         "BIO-02",
@@ -1643,7 +1716,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 72,
+      "line": 76,
       "requirements": [
         "DC-01"
       ],
@@ -1653,7 +1726,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 73,
+      "line": 77,
       "requirements": [
         "PS-01",
         "PS-02"
@@ -1666,7 +1739,7 @@
   "comparison": [
     {
       "path": "docs/spec/acceptance.md",
-      "line": 79,
+      "line": 83,
       "requirements": [
         "APP-05"
       ],
@@ -1675,7 +1748,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 80,
+      "line": 84,
       "requirements": [
         "APP-06"
       ],
@@ -1684,7 +1757,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 81,
+      "line": 85,
       "requirements": [
         "APP-03",
         "MOVE-01"
@@ -1694,7 +1767,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 82,
+      "line": 86,
       "requirements": [
         "FISH-01",
         "FISH-02"
@@ -1704,7 +1777,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 83,
+      "line": 87,
       "requirements": [
         "FISH-03"
       ],
@@ -1713,7 +1786,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 84,
+      "line": 88,
       "requirements": [
         "ITEM-02"
       ],
@@ -1722,7 +1795,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 85,
+      "line": 89,
       "requirements": [
         "BIO-02"
       ],
@@ -1731,7 +1804,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 86,
+      "line": 90,
       "requirements": [
         "DC-01",
         "PS-01",
@@ -1742,7 +1815,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 87,
+      "line": 91,
       "requirements": [
         "MERCH-01",
         "CRAFT-01",
@@ -2209,6 +2282,193 @@
       "evidence": "[바이옴 감시](#바이옴-감시)"
     },
     {
+      "path": "docs/verification/alpha-115-feedback.md",
+      "line": 26,
+      "requirements": [
+        "APP-02",
+        "APP-05",
+        "MOVE-01"
+      ],
+      "build": "Android · 번호 미상",
+      "verified": "WP-009. 접근성을 켰다고 보고한 기기에서 길 기록이 중단됐다. 첨부 화면에 터치 요청 거부 안내가 있다.",
+      "pending": "기록 패드가 열린 뒤인지, 마지막 조작과 터치 전송·응답 상태",
+      "evidence": "[길 기록 중단](#길-기록-중단)"
+    },
+    {
+      "path": "docs/verification/alpha-115-feedback.md",
+      "line": 27,
+      "requirements": [
+        "FISH-01",
+        "FISH-02"
+      ],
+      "build": "OS·번호 미상",
+      "verified": "WP-022. Snowy에서 Fish 버튼을 누르지 않았다는 제보다.",
+      "pending": "버튼 후보 검출, 실제 입력 요청과 Exit 전환 여부",
+      "evidence": "[투척과 결과](#투척과-결과)"
+    },
+    {
+      "path": "docs/verification/alpha-115-feedback.md",
+      "line": 28,
+      "requirements": [
+        "FISH-02",
+        "FISH-03"
+      ],
+      "build": "OS·번호 미상",
+      "verified": "WP-022. 다른 제보자가 Snowy에서 성공률 하락과 미스 증가를 느꼈다.",
+      "pending": "시도 수, 미스 발생 단계, 게임 결과와 앱 통계",
+      "evidence": "[투척과 결과](#투척과-결과)"
+    },
+    {
+      "path": "docs/verification/alpha-115-feedback.md",
+      "line": 29,
+      "requirements": [
+        "BIO-01"
+      ],
+      "build": "Android · 번호 미상",
+      "verified": "WP-021. 길 기록 제보자가 눈 바이옴 감지를 의심했다. 첨부 화면에는 감시 상태만 보인다.",
+      "pending": "감시 시작 시점, 현재 바이옴 표시, 새 이벤트 및 알림 여부",
+      "evidence": "[Snowy 감지](#snowy-감지)"
+    },
+    {
+      "path": "docs/verification/alpha-115-feedback.md",
+      "line": 30,
+      "requirements": [
+        "MOVE-01",
+        "APP-03"
+      ],
+      "build": "Android 문의 · PC 과거 경험",
+      "verified": "WP-008·013. 도감 조작 없이 기록하면 보는 방향이 달라질 수 있는지 문의했다. PC에서는 예전에 방향 차이로 문제가 있었다는 설명이 있다.",
+      "pending": "기록·재생의 출발 방향을 맞췄을 때와 바꿨을 때의 종점",
+      "evidence": "[출발 방향](#출발-방향)"
+    },
+    {
+      "path": "docs/verification/alpha-115-feedback.md",
+      "line": 31,
+      "requirements": [
+        "FISH-01",
+        "FISH-02"
+      ],
+      "build": "알파 #115 · Arch Linux 정지 화면",
+      "verified": "WP-022. Fish 화면 15장 중 새 보정에서 12장, 같은 묶음의 보정값으로 13장에서 투척 요청이 나왔다. Snowy 한 장에서 새 보정 좌표가 버튼 아래쪽 테두리에 걸렸다.",
+      "pending": "실제 입력 수신, Exit 전환과 Snowy 릴링",
+      "evidence": "[기여 화면 검사](#기여-화면-검사)"
+    },
+    {
+      "path": "docs/verification/alpha-115-fixes.md",
+      "line": 22,
+      "requirements": [
+        "FISH-01",
+        "FISH-02"
+      ],
+      "build": "로컬 알파 · Arch Linux",
+      "verified": "WP-022. 새 보정과 같은 묶음의 보정값으로 Fish 15장 모두 버튼 안쪽에 투척을 요청했다.",
+      "pending": "제보 기기의 실제 클릭 수신과 Exit 전환",
+      "evidence": "[투척 검사](#투척-검사)"
+    },
+    {
+      "path": "docs/verification/alpha-115-fixes.md",
+      "line": 23,
+      "requirements": [
+        "FISH-02",
+        "FISH-03"
+      ],
+      "build": "로컬 알파 · Arch Linux",
+      "verified": "WP-022. 결과 12장에서 제목과 닫기 위치를 찾았다. 구성한 순서 12개의 집계도 일치했다.",
+      "pending": "실제 쓰레기 결과, 다른 배율의 외곽 창",
+      "evidence": "[결과창 검사](#결과창-검사)"
+    },
+    {
+      "path": "docs/verification/alpha-115-fixes.md",
+      "line": 24,
+      "requirements": [
+        "MOVE-01",
+        "APP-02",
+        "APP-05"
+      ],
+      "build": "로컬 알파 · Android ARM64 및 JVM",
+      "verified": "WP-009. 실패한 연장 요청에서 응답 지연이 이동과 점프에 더해지지 않았다.",
+      "pending": "제보 기기의 중단 단계와 Android 응답",
+      "evidence": "[Android 길 기록](#android-길-기록)"
+    },
+    {
+      "path": "docs/verification/alpha-115-fixes.md",
+      "line": 25,
+      "requirements": [
+        "APP-02",
+        "APP-05",
+        "MOVE-01",
+        "FISH-01",
+        "FISH-02"
+      ],
+      "build": "갤럭시 S25 · Android 17",
+      "verified": "WP-007·009·022. 로컬 알파 업데이트와 접근성 서비스 연결을 확인했다. 릴링 수정 후 기기에서 Rust 29개가 통과했다. Android 모의 입력 등 21개는 앞서 확인했다.",
+      "pending": "제보 기기의 접근성 상태와 터치 응답",
+      "evidence": "[갤럭시 실기기 검사](#갤럭시-실기기-검사)"
+    },
+    {
+      "path": "docs/verification/alpha-115-fixes.md",
+      "line": 26,
+      "requirements": [
+        "MOVE-01",
+        "APP-02",
+        "APP-05"
+      ],
+      "build": "갤럭시 S25 · Sol’s RNG",
+      "verified": "WP-009. 앱 화면 캡처 없이 스폰 원점에서 기록이 시작됐다. 실제 전진·우측 이동·점프와 기록 취소를 확인했다.",
+      "pending": "두 번째 이동에서 정지 후에도 방향 표시가 남았다. 손가락 입력과 저장·재생 확인이 필요하다.",
+      "evidence": "[게임 내 길 기록](#게임-내-길-기록)"
+    },
+    {
+      "path": "docs/verification/alpha-115-fixes.md",
+      "line": 27,
+      "requirements": [
+        "FISH-01",
+        "FISH-02"
+      ],
+      "build": "갤럭시 S25 · 낚시 화면",
+      "verified": "WP-022. 갤럭시의 ARM64 검사 프로그램이 한국어·영어 버튼 두 개 모두 안쪽을 선택했다. 다른 화면 5장에서는 입력 요청이 없었다.",
+      "pending": "한국어 버튼의 실제 투척 수신",
+      "evidence": "[게임 화면에서 투척 위치 확인](#게임-화면에서-투척-위치-확인)"
+    },
+    {
+      "path": "docs/verification/alpha-115-fixes.md",
+      "line": 28,
+      "requirements": [
+        "FISH-01",
+        "FISH-02",
+        "FISH-03"
+      ],
+      "build": "갤럭시 S25 · 영어 낚시",
+      "verified": "WP-010·022. 보정 오류로 두 판을 놓쳤다. 수정 후 기기에서 화면을 재생해 입질 대기와 릴링을 구분했다.",
+      "pending": "다른 화면 배율에서 이전 보정값 복구",
+      "evidence": "[릴링 창 오보정](#릴링-창-오보정)"
+    },
+    {
+      "path": "docs/verification/alpha-115-fixes.md",
+      "line": 29,
+      "requirements": [
+        "APP-02",
+        "APP-05"
+      ],
+      "build": "갤럭시 S25 · 화면 공유",
+      "verified": "WP-007·014. 작업 제거 후에는 접근성만 재연결됐다. 다시 승인하고 Roblox로 돌아왔을 때는 한 판을 마친 뒤에도 화면 공유가 유지됐다.",
+      "pending": "작업 제거 중 오류 원인, 회전 시 버퍼 재연결",
+      "evidence": "[화면 공유 중 작업 제거](#화면-공유-중-작업-제거)"
+    },
+    {
+      "path": "docs/verification/alpha-115-fixes.md",
+      "line": 30,
+      "requirements": [
+        "FISH-01",
+        "FISH-02",
+        "FISH-03"
+      ],
+      "build": "갤럭시 S25 · Snowy",
+      "verified": "WP-010·022. 수정 앱으로 재보정 없이 한 판을 실행했다. 투척 후 입질 대기 중에는 입력이 없었다. Flounder 획득과 앱 성공 판정이 일치했고 결과창이 자동으로 닫혔다.",
+      "pending": "일반 환경과 Snowy의 반복 시도별 미스율, 연속 실행 집계",
+      "evidence": "[Snowy 한 판 재검사](#snowy-한-판-재검사)"
+    },
+    {
       "path": "docs/verification/alpha-feedback-2026-12-19.md",
       "line": 24,
       "requirements": [
@@ -2636,7 +2896,7 @@
   "work_packages": [
     {
       "path": "docs/tasks/README.md",
-      "line": 49,
+      "line": 61,
       "requirements": [
         "APP-06"
       ],
@@ -2649,7 +2909,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 51,
+      "line": 63,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -2667,7 +2927,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 52,
+      "line": 64,
       "requirements": [
         "APP-06"
       ],
@@ -2680,7 +2940,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 53,
+      "line": 65,
       "requirements": [
         "BIO-01",
         "BIO-02"
@@ -2694,7 +2954,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 54,
+      "line": 66,
       "requirements": [
         "APP-02",
         "FISH-01",
@@ -2709,7 +2969,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 55,
+      "line": 67,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -2724,7 +2984,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 56,
+      "line": 68,
       "requirements": [
         "MOVE-01",
         "APP-02"
@@ -2738,21 +2998,22 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 57,
+      "line": 69,
       "requirements": [
         "MOVE-01",
+        "APP-02",
         "APP-05"
       ],
       "id": "WP-009",
       "status": "active",
       "depends_on": [],
       "entry": "갤럭시탭 7 등 Android에서 조이스틱과 점프 위치를 지정하고 화면 캡처를 끈 채 경로를 기록",
-      "deliverable": "P0 · [패드 입력과 재생](../verification/spawn-input.md) · [패드 검사](../verification/alpha-114-fixes.md#길-기록과-재생)",
+      "deliverable": "P0 · [패드 입력과 재생](../verification/spawn-input.md) · [패드 검사](../verification/alpha-114-fixes.md#길-기록과-재생) · [실패 시각 및 원인 검사](../verification/alpha-115-fixes.md#android-길-기록)",
       "exit": "패드 표시와 함께 기록된다. 거부한 터치나 패드를 누른 시간은 거리로 쌓이지 않는다. 방향 전환·점프·도착·정지를 반복하고 자동 판매를 켰을 때 화면 확인과 복귀가 이어진다."
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 58,
+      "line": 70,
       "requirements": [
         "FISH-02",
         "FISH-03"
@@ -2766,7 +3027,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 59,
+      "line": 71,
       "requirements": [
         "APP-04",
         "DC-01",
@@ -2781,7 +3042,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 60,
+      "line": 72,
       "requirements": [
         "SELL-01",
         "SELL-02"
@@ -2795,7 +3056,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 61,
+      "line": 73,
       "requirements": [
         "APP-03",
         "APP-05",
@@ -2811,7 +3072,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 62,
+      "line": 74,
       "requirements": [
         "APP-02",
         "APP-05"
@@ -2825,7 +3086,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 63,
+      "line": 75,
       "requirements": [
         "APP-06",
         "API-01"
@@ -2839,7 +3100,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 64,
+      "line": 76,
       "requirements": [
         "MOVE-01",
         "APP-02"
@@ -2853,7 +3114,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 65,
+      "line": 77,
       "requirements": [
         "FISH-02",
         "FISH-03",
@@ -2868,7 +3129,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 66,
+      "line": 78,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -2884,7 +3145,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 67,
+      "line": 79,
       "requirements": [
         "PS-01",
         "PS-02"
@@ -2898,7 +3159,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 68,
+      "line": 80,
       "requirements": [
         "MOVE-01",
         "FISH-01",
@@ -2914,7 +3175,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 69,
+      "line": 81,
       "requirements": [
         "BIO-01",
         "BIO-02",
@@ -2924,12 +3185,27 @@
       "status": "active",
       "depends_on": [],
       "entry": "PC·Android의 현재 서버 및 저장한 비공개 서버에서 바이옴 감시를 시작하고 이탈과 로그 재연결을 각각 확인",
-      "deliverable": "[로컬 검사](../verification/alpha-114-fixes.md#바이옴-감시)와 기기별 감시·복귀 상태 및 멘션을 가린 임베드 결과",
+      "deliverable": "[로컬 검사](../verification/alpha-114-fixes.md#바이옴-감시) · [Snowy 표시와 이벤트](../verification/alpha-115-feedback.md#snowy-감지) · 기기별 감시·복귀 상태 및 멘션을 가린 임베드 결과",
       "exit": "시작과 정지가 상호 배타적이다. 오로라와 시작·종료 색상을 확인한다. 현재 접속의 실제 이탈만 전체 실행과 복귀를 멈춘다. 중복 이탈에도 목적지마다 멘션 없이 `macro stop` 한 건만 보내며 목적지가 없어도 정지한다."
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 50,
+      "line": 82,
+      "requirements": [
+        "FISH-01",
+        "FISH-02",
+        "FISH-03"
+      ],
+      "id": "WP-022",
+      "status": "active",
+      "depends_on": [],
+      "entry": "동일 기기·빌드·위치·낚싯대·보정으로 일반 환경과 Snowy의 낚시 화면 및 시도 횟수 확보",
+      "deliverable": "[로컬 패치 결과](../verification/alpha-115-fixes.md#확인한-결과)와 실기기 [투척·미스 비교](../verification/alpha-115-feedback.md#투척과-결과) 및 단계별 건수",
+      "exit": "Fish가 보일 때 입력이 버튼 안쪽을 가리키는지와 Exit 전환을 각각 확인한다. 투척된 판은 게임 결과와 앱 판정을 대조하고, 미클릭·릴링 실패·결과 미확인을 따로 집계한다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 62,
       "requirements": [
         "APP-06"
       ],

@@ -146,31 +146,6 @@ impl<'a> Frame<'a> {
         count as f64 / ((right - left) * (bottom - top)).max(1) as f64
     }
 
-    pub fn button(&self, point: Point) -> Option<Button> {
-        let (left, top, right, bottom) = self.bounds(Self::centered(point, 0.045, 0.035));
-        let total = (right - left) * (bottom - top);
-        let (mut dark, mut blue, mut red) = (0, 0, 0);
-        for y in top..bottom {
-            for x in left..right {
-                let pixel = self.pixel(x, y);
-                dark += usize::from(max(pixel) < 70);
-                match Button::ink(pixel) {
-                    Some(Button::Fish) => blue += 1,
-                    Some(Button::Exit) => red += 1,
-                    None => {}
-                }
-            }
-        }
-        if total == 0 || dark * 100 < total * 45 || blue.max(red) * 100 < total {
-            return None;
-        }
-        Some(if blue >= red {
-            Button::Fish
-        } else {
-            Button::Exit
-        })
-    }
-
     pub fn grid(&self) -> Grid {
         Grid {
             width: self.width,
@@ -178,12 +153,90 @@ impl<'a> Frame<'a> {
         }
     }
 
-    /// The existing button recognizer identifies Fish/Exit by the contrast
-    /// between its lettering and the dark background. Aim only at observed ink.
+    #[cfg(not(target_os = "android"))]
+    pub fn button(&self, point: Point) -> Option<Button> {
+        self.button_target(point, None).map(|hit| hit.kind)
+    }
+
     pub fn button_target(&self, point: Point, preferred: Option<Tile>) -> Option<ButtonTarget> {
-        let kind = self.button(point)?;
+        // A manually selected tile has no measured panel or diamond.
+        self.label_target(Self::centered(point, 0.045, 0.035), preferred, false)
+    }
+
+    pub(crate) fn panel_target(
+        &self,
+        panel: Rect,
+        preferred: Option<Tile>,
+    ) -> Option<ButtonTarget> {
+        // Keep the label separate from the blue/red outline, even on tablets
+        // and small windows where the old screen-sized probe crossed it.
+        let area = Self::centered(
+            panel.at(0.2494, 0.8264),
+            ((panel.2 - panel.0) * 0.16).min(0.045),
+            ((panel.3 - panel.1) * 0.12).min(0.035),
+        );
+        self.label_target(area, preferred, true)
+    }
+
+    fn label_target(
+        &self,
+        area: Rect,
+        preferred: Option<Tile>,
+        automatic: bool,
+    ) -> Option<ButtonTarget> {
+        let (left, top, right, bottom) = self.bounds(area);
+        if left >= right || top >= bottom {
+            return None;
+        }
+        let total = (right - left) * (bottom - top);
+        let (mut dark, mut blue, mut red) = (0, 0, 0);
+        let (mut shaded, mut bright_blue) = (0, 0);
+        let mut center_rows = 0;
+        let margin = (right - left) / 3;
+        for y in top..bottom {
+            let mut center = false;
+            for x in left..right {
+                let pixel = self.pixel(x, y);
+                let peak = max(pixel);
+                if peak < 70 {
+                    dark += 1;
+                } else if automatic && peak < 100 {
+                    // Water lifts the blue channel behind the translucent panel.
+                    let [r, g, b] = pixel.map(u16::from);
+                    shaded += usize::from(b > r.max(g) && r + 2 * g + b < 4 * 70);
+                }
+                match Button::ink(pixel) {
+                    Some(Button::Fish) => {
+                        blue += 1;
+                        bright_blue += usize::from(pixel[2] >= 190);
+                        center |= x >= left + margin && x < right - margin;
+                    }
+                    Some(Button::Exit) => red += 1,
+                    None => {}
+                }
+            }
+            center_rows += usize::from(center);
+        }
+        if blue.max(red) * 100 < total {
+            return None;
+        }
+        let kind = if blue >= red {
+            Button::Fish
+        } else {
+            Button::Exit
+        };
+        // Side strokes of a dialogue or a single line are not Fish lettering.
+        if automatic && kind == Button::Fish && center_rows < 2 {
+            return None;
+        }
+        if dark * 100 < total * 45
+            && (kind != Button::Fish
+                || (dark + shaded) * 100 < total * 45
+                || bright_blue * 100 < total)
+        {
+            return None;
+        }
         let grid = self.grid();
-        let (left, top, right, bottom) = self.bounds(Self::centered(point, 0.045, 0.035));
         let mut best = None;
         let mut best_rank = None;
         for row in top / MINOR_PX..bottom.div_ceil(MINOR_PX) {
@@ -659,8 +712,8 @@ impl Bar {
 #[derive(Default)]
 pub struct WindowFinder {
     mask: Vec<u8>,
-    top_left: Vec<(usize, usize)>,
-    bottom_right: Vec<(usize, usize)>,
+    upper: Vec<(usize, usize)>,
+    lower: Vec<(usize, usize)>,
 }
 
 impl WindowFinder {
@@ -743,6 +796,15 @@ impl WindowFinder {
     }
 
     pub fn find(&mut self, frame: &Frame<'_>, accepts: impl Fn(Rect, f64) -> bool) -> Option<Rect> {
+        self.search(frame, false, accepts)
+    }
+
+    pub(crate) fn search(
+        &mut self,
+        frame: &Frame<'_>,
+        result: bool,
+        accepts: impl Fn(Rect, f64) -> bool,
+    ) -> Option<Rect> {
         let step = frame.width.max(frame.height).div_ceil(1280);
         let (w, h) = (frame.width.div_ceil(step), frame.height.div_ceil(step));
         if w < 40 || h < 40 {
@@ -768,36 +830,43 @@ impl WindowFinder {
                         && white(x, if up { y - d } else { y + d })
                 })
             };
-            self.top_left.clear();
-            self.bottom_right.clear();
+            self.upper.clear();
+            self.lower.clear();
             for y in 0..h {
                 for x in 0..w {
                     if !white(x, y) {
                         continue;
                     }
-                    if (x == 0 || !white(x - 1, y))
-                        && (y == 0 || !white(x, y - 1))
-                        && corner(x, y, false, false)
+                    // Compression can extend each arm by a single bright cell.
+                    // Use the opposite diagonal for results whose top-left is covered.
+                    let left = x == 0 || !white(x - 1, y) || (x >= 2 && !white(x - 2, y));
+                    let right = x + 1 == w || !white(x + 1, y) || (x + 2 < w && !white(x + 2, y));
+                    let (upper_edge, lower_edge) =
+                        if result { (right, left) } else { (left, right) };
+                    if upper_edge
+                        && (y == 0 || !white(x, y - 1) || (y >= 2 && !white(x, y - 2)))
+                        && corner(x, y, result, false)
                     {
-                        self.top_left.push((x, y));
+                        self.upper.push((x, y));
                     }
-                    if (x + 1 == w || !white(x + 1, y))
-                        && (y + 1 == h || !white(x, y + 1))
-                        && corner(x, y, true, true)
+                    if lower_edge
+                        && (y + 1 == h || !white(x, y + 1) || (y + 2 < h && !white(x, y + 2)))
+                        && corner(x, y, !result, true)
                     {
-                        self.bottom_right.push((x, y));
+                        self.lower.push((x, y));
                     }
                 }
             }
-            let near = |x: usize, y: usize, left| {
+            let near = |x: usize, y: usize, left, up| {
                 (y.saturating_sub(3)..=(y + 3).min(h - 1)).any(|yy| {
-                    (x.saturating_sub(3)..=(x + 3).min(w - 1)).any(|xx| corner(xx, yy, left, !left))
+                    (x.saturating_sub(3)..=(x + 3).min(w - 1)).any(|xx| corner(xx, yy, left, up))
                 })
             };
             let mut best = None;
             let mut best_area = 0;
-            for &(x0, y0) in &self.top_left {
-                for &(x1, y1) in &self.bottom_right {
+            for &(a, y0) in &self.upper {
+                for &(b, y1) in &self.lower {
+                    let (x0, x1) = if result { (b, a) } else { (a, b) };
                     let (dx, dy) = (x1.saturating_sub(x0), y1.saturating_sub(y0));
                     let area = dx * dy;
                     if dx < w / 10 || dx > w * 92 / 100 || dy < 3 * arm || area <= best_area {
@@ -806,13 +875,32 @@ impl WindowFinder {
                     let x = |n| (n * step) as f64 / frame.width as f64;
                     let y = |n| (n * step) as f64 / frame.height as f64;
                     let rect = Rect(x(x0), y(y0), x(x1), y(y1));
-                    if near(x1, y0, true)
-                        && near(x0, y1, false)
-                        && accepts(rect, dx as f64 / dy as f64)
-                    {
-                        best = Some(rect);
-                        best_area = area;
+                    let ratio = dx as f64 / dy as f64;
+                    if !near(a, y1, result, true) {
+                        continue;
                     }
+                    let missing_upper_corner = !near(b, y0, !result, false);
+                    if (missing_upper_corner && !result) || !accepts(rect, ratio) {
+                        continue;
+                    }
+                    if missing_upper_corner {
+                        // Never infer a missing corner from a title and X alone.
+                        // Unrelated controls in a shop can form three corners.
+                        if !(0.75..=0.85).contains(&ratio)
+                            || !(1..=3).all(|i| {
+                                let px = (x0 + dx * i / 4) * step;
+                                let py = y1 * step;
+                                (py.saturating_sub(2 * step)..(py + 2 * step).min(frame.height))
+                                    .any(|row| min(frame.pixel(px, row)) > 160)
+                            })
+                            || frame.title(rect.at(0.4972, 0.0913)).is_none()
+                            || frame.detect_result_close(rect).is_none()
+                        {
+                            continue;
+                        }
+                    }
+                    best = Some(rect);
+                    best_area = area;
                 }
             }
             if best.is_some() {

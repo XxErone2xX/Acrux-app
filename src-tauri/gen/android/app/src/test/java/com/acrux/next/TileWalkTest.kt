@@ -105,6 +105,34 @@ class TileWalkTest {
         assertEquals(listOf(0L,90_000L),recorded)
     }
 
+    @Test fun refusedContinuationDoesNotExtendMovementThroughTheCallbackTimeout() {
+        val raw = FakeHand()
+        val recorded = mutableListOf<String>()
+        val rec = RecordedHand(raw, { raw.contact }) { x, y, jump, us ->
+            recorded.add("$x,$y $jump $us")
+        }
+        val forward = doubleArrayOf(0.0, -1.0)
+        assertTrue(rec.fresh(forward, 1.0, true, 90, true))
+        raw.ok = false
+        raw.lag = 1_500_000_000L
+        assertFalse(rec.cont(null, 100, false, false))
+        assertEquals(1, rec.refused)
+        repeat(2) { assertFalse(rec.fresh(forward, 1.0, false, 90, true)) }
+        assertEquals(3, rec.refused)
+        assertEquals(listOf("0,-1 true 0", "0,0 false 90000"), recorded)
+        raw.ok = true
+        raw.lag = 0L
+        assertTrue(rec.fresh(forward, 1.0, false, 90, true))
+        assertEquals(0, rec.refused)
+    }
+
+    @Test fun absentContactDoesNotExcuseTheFirstRejectedGesture() {
+        val raw = FakeHand().apply { ok = false }
+        val rec = RecordedHand(raw, { 0L }) { _, _, _, _ -> fail("no accepted input") }
+        assertFalse(rec.fresh(null, 1.0, true, 90, true))
+        assertEquals(1, rec.refused)
+    }
+
     @Test fun releaseTimeDoesNotIncludeCallbackDelayTwice() {
         val raw = FakeHand().apply { lag = 18_000_000L }
         val recorded = mutableListOf<Long>()

@@ -472,10 +472,13 @@ class TapService : AccessibilityService() {
     companion object {
         private val reportFrames = java.util.concurrent.Executors.newSingleThreadExecutor()
         private const val GAME_PACKAGE = "com.roblox.client"
-        private const val CANCELLED = 0
-        private const val OVERLAP = 1
-        private const val REFUSED = 2
-        private const val INVALID = 3
+        // Also used by Joy for route recording. Keep in sync with Native.inputRejected.
+        internal const val CANCELLED = 0
+        internal const val OVERLAP = 1
+        internal const val REFUSED = 2
+        internal const val INVALID = 3
+        internal const val TIMED_OUT = 6
+        internal const val DISCONNECTED = 7
         @Volatile var current: TapService? = null
             private set
 

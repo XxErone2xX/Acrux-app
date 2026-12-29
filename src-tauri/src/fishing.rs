@@ -120,11 +120,27 @@ pub struct CalibrationPositions {
 }
 
 impl Calibration {
-    fn from_panel(panel: Rect, frame: &Frame<'_>) -> Self {
+    fn expected_reel(panel: Rect) -> Rect {
         let extra = (498.0 / 437.0 - 1.0) / 2.0;
+        panel.inset(-extra, 0., 1. + extra, 1.)
+    }
+
+    fn fits_panel(self, reel: Rect) -> bool {
+        // HUD corners can form a much larger rectangle of the same aspect.
+        // The minigame expands horizontally around the same fishing panel.
+        let expected = Self::expected_reel(self.panel);
+        let dx = (expected.2 - expected.0) * 0.12;
+        let dy = (expected.3 - expected.1) * 0.12;
+        (reel.0 - expected.0).abs() <= dx
+            && (reel.2 - expected.2).abs() <= dx
+            && (reel.1 - expected.1).abs() <= dy
+            && (reel.3 - expected.3).abs() <= dy
+    }
+
+    fn from_panel(panel: Rect, frame: &Frame<'_>) -> Self {
         Self {
             panel,
-            reel: panel.inset(-extra, 0.0, 1.0 + extra, 1.0),
+            reel: Self::expected_reel(panel),
             aspect: frame.width as f64 / frame.height as f64,
             result: None,
             fish_position: None,
@@ -476,8 +492,7 @@ impl Fishing {
         });
         if let Some(panel) = panel {
             next.panel = panel;
-            let extra = (498.0 / 437.0 - 1.0) / 2.0;
-            next.reel = panel.inset(-extra, 0., 1. + extra, 1.);
+            next.reel = Calibration::expected_reel(panel);
             next.fish_position = None;
             next.bar_region = Some(next.reel.inset(0.0944, 0.2746, 0.9116, 0.4648));
         }
@@ -529,8 +544,18 @@ impl Fishing {
         if self.phase.active() {
             return Err("실행 중인 작업을 먼저 중지하세요.");
         }
-        if self.calibration.is_none() {
-            return Err("낚시 자동 보정을 먼저 실행하세요.");
+        let calibration = self
+            .calibration
+            .as_mut()
+            .ok_or("낚시 자동 보정을 먼저 실행하세요.")?;
+        // Earlier versions could persist a HUD-sized reel. Manual reel and
+        // bar settings always supply an explicit bar_region.
+        if calibration.bar_region.is_none()
+            && valid_rect(calibration.panel)
+            && !calibration.fits_panel(calibration.reel)
+        {
+            calibration.reel = Calibration::expected_reel(calibration.panel);
+            self.calibration_changed = true;
         }
         self.reset_cycle();
         self.hold_cancel = None;
@@ -676,14 +701,11 @@ impl Fishing {
         } else {
             anchor.map(|a| a.tile).or(manual_tile)
         };
-        let hit = frame.button_target(probe, preferred)?;
-        if hit.kind == Button::Fish
-            && calibration.fish_position.is_none()
-            && !frame.idle_panel_diamond(calibration.panel)
-        {
-            return None;
+        if calibration.fish_position.is_some() {
+            return frame.button_target(probe, preferred);
         }
-        Some(hit)
+        let hit = frame.panel_target(calibration.panel, preferred)?;
+        (hit.kind == Button::Exit || frame.idle_panel_diamond(calibration.panel)).then_some(hit)
     }
 
     fn confirm_read(&mut self, now: f64, candidate: FishAnchor) -> bool {
@@ -738,17 +760,20 @@ impl Fishing {
         self.window
             .find(frame, |rect, ratio| {
                 (2.7..=3.25).contains(&ratio)
-                    && frame.button(rect.at(0.2494, 0.8264)).is_some()
+                    && frame.panel_target(rect, None).is_some()
                     && frame.idle_panel_diamond(rect)
             })
             .map(|rect| Calibration::from_panel(rect, frame))
     }
 
     fn result_window(&mut self, frame: &Frame<'_>) -> Option<Rect> {
-        self.window.find(frame, |rect, ratio| {
-            (0.35..=1.6).contains(&ratio)
+        // The centred outer card is 4:5. Allow 10% for scaling and rounded
+        // corners without selecting the inset artwork or an inventory pane.
+        self.window.search(frame, true, |rect, ratio| {
+            (0.72..=0.88).contains(&ratio)
                 && rect.3 - rect.1 >= 0.25
-                && ((rect.0 + rect.2) / 2.0 - 0.5).abs() <= 0.15
+                && ((rect.0 + rect.2) / 2.0 - 0.5).abs() <= 0.05
+                && ((rect.1 + rect.3) / 2.0 - 0.5).abs() <= 0.05
         })
     }
 
@@ -877,8 +902,10 @@ impl Fishing {
         let mut calibration = self.calibration?;
         let target = self.button_target(calibration, frame);
         let fish = target.map(|hit| hit.kind);
-        let bar = self.bar.read(frame, calibration.bar());
-        let biting = bar || calibration.diamond_moved(frame);
+        // Both Fish and Exit belong to the waiting panel, even over colored water.
+        let idle = fish.is_some() && calibration.fish_position.is_none();
+        let bar = !idle && self.bar.read(frame, calibration.bar());
+        let biting = bar || (!idle && calibration.diamond_moved(frame));
         self.observe_cast(now, frame, calibration, fish == Some(Button::Exit) || bar);
         match self.calibration_step {
             CalibrationStep::Find => unreachable!(),
@@ -927,10 +954,8 @@ impl Fishing {
             CalibrationStep::ReelFrame => {
                 if now - self.last_scan >= 0.1 {
                     self.last_scan = now;
-                    let center = (calibration.panel.0 + calibration.panel.2) / 2.0;
                     let current = self.window.find(frame, |rect, ratio| {
-                        (3.3..=3.9).contains(&ratio)
-                            && ((rect.0 + rect.2) / 2.0 - center).abs() < 0.15
+                        (3.3..=3.9).contains(&ratio) && calibration.fits_panel(rect)
                     });
                     if let Some(reel) = self.stable_calibration_window(current) {
                         calibration.reel = reel;
@@ -1129,8 +1154,9 @@ impl Fishing {
         }
 
         let area = calibration.bar();
-        let bar = self.bar.read(frame, area);
-        let diamond = calibration.diamond_moved(frame);
+        let idle = fish.is_some() && calibration.fish_position.is_none();
+        let bar = !idle && self.bar.read(frame, area);
+        let diamond = !idle && calibration.diamond_moved(frame);
         self.diamond_seen |= diamond;
         self.bar_seen = if bar && (diamond || !self.diamond_seen) {
             self.bar_seen + 1
@@ -1693,6 +1719,85 @@ mod tests {
     }
 
     #[test]
+    fn panel_label_excludes_the_outline_and_side_only_ink() {
+        let panel = Rect(
+            128. / W as f64,
+            104. / H as f64,
+            258. / W as f64,
+            147. / H as f64,
+        );
+        let mut bytes = vec![0; STRIDE * H];
+        for x in 136..186 {
+            put(&mut bytes, x, 142, [68, 83, 151]);
+        }
+        for y in 134..144 {
+            put(&mut bytes, 169, y, [120, 140, 255]);
+        }
+        assert!(frame(&bytes).panel_target(panel, None).is_none());
+        for x in 156..162 {
+            for y in 138..141 {
+                put(&mut bytes, x, y, [120, 140, 255]);
+            }
+        }
+        let hit = frame(&bytes).panel_target(panel, None).unwrap();
+        assert!((156..162).contains(&hit.x) && (138..141).contains(&hit.y));
+    }
+
+    #[test]
+    fn tinted_water_requires_bright_letters_and_cannot_start_reeling_under_fish() {
+        let mut bytes = idle_pixels(false);
+        for y in 156..176 {
+            for x in 160..190 {
+                put(&mut bytes, x, y, [26, 47, 88]);
+            }
+        }
+        // The same frame can satisfy the raw bar detector.
+        for y in 120..133 {
+            for x in 220..251 {
+                put(&mut bytes, x, y, [205, 75, 125]);
+            }
+        }
+        let mut engine = ready();
+        let cal = engine.calibration.unwrap();
+        assert!(Bar::default().read(&frame(&bytes), cal.bar()));
+        for blue in [155, 255] {
+            for y in 164..168 {
+                for x in 170..179 {
+                    put(&mut bytes, x, y, [60, 84, blue]);
+                }
+            }
+            let f = frame(&bytes);
+            assert_eq!(engine.find_panel(&f).is_some(), blue == 255);
+            assert!(f.button_target(cal.fish(), None).is_none());
+        }
+        let f = frame(&bytes);
+        let mut calibrating = Fishing::default();
+        calibrating.calibrate(0.).unwrap();
+        for mut game in [engine, calibrating] {
+            assert!(game.frame(0., &f).is_none());
+            let tap = game.frame(0.1, &f).or_else(|| game.frame(0.2, &f)).unwrap();
+            assert!((170..179).contains(&tap.x) && (164..168).contains(&tap.y));
+            assert!(game.frame(0.3, &f).is_none());
+            assert!(game.pending_cast.is_some());
+            assert!(game.anchors.is_empty() && game.phase != Phase::Reeling);
+        }
+    }
+
+    #[test]
+    fn compressed_panel_corners_still_require_all_four_arms_and_the_diamond() {
+        let mut bytes = idle_pixels(false);
+        for (x, y) in [(109, 95), (110, 94), (371, 181), (370, 182)] {
+            put(&mut bytes, x, y, [245; 3]);
+        }
+        let mut engine = Fishing::default();
+        assert!(engine.find_panel(&frame(&bytes)).is_some());
+        for y in 167..182 {
+            put(&mut bytes, 110, y, [0; 3]);
+        }
+        assert!(engine.find_panel(&frame(&bytes)).is_none());
+    }
+
+    #[test]
     fn blue_nameplate_with_panel_corners_is_not_a_fishing_panel() {
         let mut bytes = idle_pixels(false);
         for y in 156..176 {
@@ -1742,6 +1847,47 @@ mod tests {
     }
 
     #[test]
+    fn automatic_exit_stays_waiting_over_a_colored_band() {
+        let mut bytes = idle_pixels(true);
+        for y in 120..133 {
+            for x in 220..251 {
+                put(&mut bytes, x, y, [205, 75, 125]);
+            }
+        }
+        let f = frame(&bytes);
+        let mut game = ready();
+        let mut setup = Fishing::default();
+        setup.calibrate(0.).unwrap();
+        assert!(Bar::default().read(&f, game.calibration.unwrap().bar()));
+        for i in 1..=8 {
+            let now = i as f64 * 0.15;
+            assert!(game.frame(now, &f).is_none());
+            assert!(setup.frame(now, &f).is_none());
+        }
+        assert!(game.phase == Phase::Waiting);
+        assert!(matches!(setup.calibration_step, CalibrationStep::Bite));
+    }
+
+    #[test]
+    fn stale_automatic_reel_is_repaired_without_changing_manual_regions() {
+        let mut game = ready();
+        game.stop("test");
+        let expected = game.calibration.unwrap().reel;
+        let outer = Rect(0.04, 0.23, 0.95, 0.71);
+        game.calibration.as_mut().unwrap().reel = outer;
+        game.start_test(1.).unwrap();
+        assert_eq!(game.calibration.unwrap().reel, expected);
+        assert!(game.calibration_changed);
+        game.stop("test");
+        game.configure_positions(&serde_json::json!({"reel_region": outer}), (W, H))
+            .unwrap();
+        game.calibration_changed = false;
+        game.start(2.).unwrap();
+        assert_eq!(game.calibration.unwrap().reel, outer);
+        assert!(!game.calibration_changed);
+    }
+
+    #[test]
     fn calibration_runs_through_the_actual_reel_and_result_without_changing_stats() {
         let mut engine = Fishing::default();
         let fish = idle_pixels(false);
@@ -1750,6 +1896,8 @@ mod tests {
         engine.frame(0.1, &frame(&exit));
         engine.frame(0.2, &frame(&exit));
         let mut reel = vec![0; STRIDE * H];
+        // Unrelated HUD corners also form a 3.4:1 rectangle around the game.
+        window(&mut reel, 20, 66, 459, 195);
         window(&mut reel, 92, 95, 388, 181);
         for y in 120..133 {
             for x in 220..251 {
@@ -1773,6 +1921,8 @@ mod tests {
         ));
         engine.frame(1.25, &frame(&reel));
         assert!(matches!(engine.calibration_step, CalibrationStep::Reel));
+        let bounds = frame(&reel).bounds(engine.calibration.unwrap().reel);
+        assert_eq!(bounds, (92, 95, 388, 181));
         engine.frame(1.3, &frame(&reel));
         let mut result = vec![0; STRIDE * H];
         window(&mut result, 185, 70, 290, 214);
@@ -1814,12 +1964,15 @@ mod tests {
     }
 
     #[test]
-    fn result_closing_uses_main_default_success_and_remains_running_after_timeout() {
+    fn result_timeout_resumes_search_and_uses_the_platform_counting_rule() {
         let mut engine = ready();
         engine.phase(Phase::Result, 1., "결과창 닫는 중");
         let blank = vec![0; STRIDE * H];
         engine.frame(11.1, &frame(&blank));
-        assert_eq!(engine.stats.success, 1);
+        // Only desktop credits an unobserved result as a success.
+        let expected = if cfg!(target_os = "android") { 0 } else { 1 };
+        assert_eq!(engine.stats.success, expected);
+        assert_eq!(engine.stats.fail, 0);
         assert!(engine.phase == Phase::Searching);
     }
 
@@ -1849,6 +2002,56 @@ mod tests {
                 (brightness == 255).then_some((856, 169))
             );
         }
+    }
+
+    #[test]
+    fn a_covered_result_corner_needs_the_bottom_border_title_and_live_x() {
+        let mut bytes = vec![40; STRIDE * H];
+        window(&mut bytes, 180, 60, 300, 210);
+        for i in 0..14 {
+            put(&mut bytes, 180 + i, 60, [40; 3]);
+            put(&mut bytes, 180, 60 + i, [40; 3]);
+        }
+        // A complete inner frame is not the enclosing result card.
+        window(&mut bytes, 210, 98, 270, 173);
+        let mut engine = Fishing::default();
+        let outer = |pixels: &[u8], engine: &mut Fishing| {
+            let f = frame(pixels);
+            engine
+                .result_window(&f)
+                .is_some_and(|w| f.bounds(w).0 == 180)
+        };
+        for y in 72..77 {
+            for x in 225..255 {
+                put(&mut bytes, x, y, [245; 3]);
+            }
+        }
+        for i in 0..7 {
+            for x in [288 + i, 294 - i] {
+                put(&mut bytes, x, 66 + i, [235; 3]);
+            }
+        }
+        assert!(!outer(&bytes, &mut engine));
+        for x in 180..301 {
+            put(&mut bytes, x, 210, [225; 3]);
+        }
+        assert!(outer(&bytes, &mut engine));
+        let f = frame(&bytes);
+        let rect = engine.result_window(&f).unwrap();
+        assert_eq!(f.position(f.detect_result_close(rect).unwrap()), (291, 69));
+        let mut no_title = bytes.clone();
+        for y in 72..77 {
+            for x in 225..255 {
+                put(&mut no_title, x, y, [40; 3]);
+            }
+        }
+        assert!(!outer(&no_title, &mut engine));
+        for y in 66..73 {
+            for x in 288..295 {
+                put(&mut bytes, x, y, [40; 3]);
+            }
+        }
+        assert!(!outer(&bytes, &mut engine));
     }
 
     #[test]

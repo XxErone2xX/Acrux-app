@@ -92,7 +92,7 @@ class RouteDriver(private val service: TapService) {
                     }
                     if (!pilot.step()) Thread.sleep(8)
                     if (hand.refused >= 3) {
-                        Native.inputRejected(generation, if (joy.obstructed) 1 else 2)
+                        Native.inputRejected(generation, joy.failure)
                         break
                     }
                 }

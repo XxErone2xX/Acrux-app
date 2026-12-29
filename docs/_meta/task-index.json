@@ -4,7 +4,7 @@
   "tasks": [
     {
       "path": "docs/tasks/README.md",
-      "line": 49,
+      "line": 61,
       "requirements": [
         "APP-06"
       ],
@@ -17,7 +17,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 51,
+      "line": 63,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -35,7 +35,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 52,
+      "line": 64,
       "requirements": [
         "APP-06"
       ],
@@ -48,7 +48,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 53,
+      "line": 65,
       "requirements": [
         "BIO-01",
         "BIO-02"
@@ -62,7 +62,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 54,
+      "line": 66,
       "requirements": [
         "APP-02",
         "FISH-01",
@@ -77,7 +77,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 55,
+      "line": 67,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -92,7 +92,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 56,
+      "line": 68,
       "requirements": [
         "MOVE-01",
         "APP-02"
@@ -106,21 +106,22 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 57,
+      "line": 69,
       "requirements": [
         "MOVE-01",
+        "APP-02",
         "APP-05"
       ],
       "id": "WP-009",
       "status": "active",
       "depends_on": [],
       "entry": "갤럭시탭 7 등 Android에서 조이스틱과 점프 위치를 지정하고 화면 캡처를 끈 채 경로를 기록",
-      "deliverable": "P0 · [패드 입력과 재생](../verification/spawn-input.md) · [패드 검사](../verification/alpha-114-fixes.md#길-기록과-재생)",
+      "deliverable": "P0 · [패드 입력과 재생](../verification/spawn-input.md) · [패드 검사](../verification/alpha-114-fixes.md#길-기록과-재생) · [실패 시각 및 원인 검사](../verification/alpha-115-fixes.md#android-길-기록)",
       "exit": "패드 표시와 함께 기록된다. 거부한 터치나 패드를 누른 시간은 거리로 쌓이지 않는다. 방향 전환·점프·도착·정지를 반복하고 자동 판매를 켰을 때 화면 확인과 복귀가 이어진다."
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 58,
+      "line": 70,
       "requirements": [
         "FISH-02",
         "FISH-03"
@@ -134,7 +135,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 59,
+      "line": 71,
       "requirements": [
         "APP-04",
         "DC-01",
@@ -149,7 +150,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 60,
+      "line": 72,
       "requirements": [
         "SELL-01",
         "SELL-02"
@@ -163,7 +164,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 61,
+      "line": 73,
       "requirements": [
         "APP-03",
         "APP-05",
@@ -179,7 +180,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 62,
+      "line": 74,
       "requirements": [
         "APP-02",
         "APP-05"
@@ -193,7 +194,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 63,
+      "line": 75,
       "requirements": [
         "APP-06",
         "API-01"
@@ -207,7 +208,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 64,
+      "line": 76,
       "requirements": [
         "MOVE-01",
         "APP-02"
@@ -221,7 +222,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 65,
+      "line": 77,
       "requirements": [
         "FISH-02",
         "FISH-03",
@@ -236,7 +237,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 66,
+      "line": 78,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -252,7 +253,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 67,
+      "line": 79,
       "requirements": [
         "PS-01",
         "PS-02"
@@ -266,7 +267,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 68,
+      "line": 80,
       "requirements": [
         "MOVE-01",
         "FISH-01",
@@ -282,7 +283,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 69,
+      "line": 81,
       "requirements": [
         "BIO-01",
         "BIO-02",
@@ -292,12 +293,27 @@
       "status": "active",
       "depends_on": [],
       "entry": "PC·Android의 현재 서버 및 저장한 비공개 서버에서 바이옴 감시를 시작하고 이탈과 로그 재연결을 각각 확인",
-      "deliverable": "[로컬 검사](../verification/alpha-114-fixes.md#바이옴-감시)와 기기별 감시·복귀 상태 및 멘션을 가린 임베드 결과",
+      "deliverable": "[로컬 검사](../verification/alpha-114-fixes.md#바이옴-감시) · [Snowy 표시와 이벤트](../verification/alpha-115-feedback.md#snowy-감지) · 기기별 감시·복귀 상태 및 멘션을 가린 임베드 결과",
       "exit": "시작과 정지가 상호 배타적이다. 오로라와 시작·종료 색상을 확인한다. 현재 접속의 실제 이탈만 전체 실행과 복귀를 멈춘다. 중복 이탈에도 목적지마다 멘션 없이 `macro stop` 한 건만 보내며 목적지가 없어도 정지한다."
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 50,
+      "line": 82,
+      "requirements": [
+        "FISH-01",
+        "FISH-02",
+        "FISH-03"
+      ],
+      "id": "WP-022",
+      "status": "active",
+      "depends_on": [],
+      "entry": "동일 기기·빌드·위치·낚싯대·보정으로 일반 환경과 Snowy의 낚시 화면 및 시도 횟수 확보",
+      "deliverable": "[로컬 패치 결과](../verification/alpha-115-fixes.md#확인한-결과)와 실기기 [투척·미스 비교](../verification/alpha-115-feedback.md#투척과-결과) 및 단계별 건수",
+      "exit": "Fish가 보일 때 입력이 버튼 안쪽을 가리키는지와 Exit 전환을 각각 확인한다. 투척된 판은 게임 결과와 앱 판정을 대조하고, 미클릭·릴링 실패·결과 미확인을 따로 집계한다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 62,
       "requirements": [
         "APP-06"
       ],

@@ -4,9 +4,9 @@ type: current
 status: active
 authority: derived
 summary: 알파 배포 기준과 아직 확인해야 할 환경을 구분한다.
-owners: [docs/next.md, docs/verification/alpha-104.md, docs/verification/alpha-107.md, docs/tasks/README.md, docs/verification/alpha-feedback-2026-12-19.md, docs/verification/alpha-107-feedback.md, docs/verification/biome-sessions.md, docs/verification/device-input.md, docs/verification/alpha-109-feedback.md, docs/verification/route-arrival.md, docs/verification/alpha-110-feedback.md, docs/verification/runtime-cost.md, docs/verification/tablet-tracking.md, docs/verification/background.md, docs/verification/spawn-input.md, docs/verification/alpha-114-feedback.md, docs/verification/alpha-114-fixes.md]
+owners: [docs/next.md, docs/verification/alpha-104.md, docs/verification/alpha-107.md, docs/tasks/README.md, docs/verification/alpha-feedback-2026-12-19.md, docs/verification/alpha-107-feedback.md, docs/verification/biome-sessions.md, docs/verification/device-input.md, docs/verification/alpha-109-feedback.md, docs/verification/route-arrival.md, docs/verification/alpha-110-feedback.md, docs/verification/runtime-cost.md, docs/verification/tablet-tracking.md, docs/verification/background.md, docs/verification/spawn-input.md, docs/verification/alpha-114-feedback.md, docs/verification/alpha-114-fixes.md, docs/verification/alpha-115-feedback.md, docs/verification/alpha-115-fixes.md]
 tags: [dev, alpha]
-related: [verify-biome-sessions, verify-device-input, verify-spawn-input, feedback-alpha-114, D-004, verify-alpha-114-fixes]
+related: [verify-biome-sessions, verify-device-input, verify-spawn-input, feedback-alpha-114, D-004, verify-alpha-114-fixes, feedback-alpha-115, verify-alpha-115-fixes]
 ---
 
 # 현재 개발 상태
@@ -14,6 +14,14 @@ related: [verify-biome-sessions, verify-device-input, verify-spawn-input, feedba
 저자: Shebern_Park / Maintainer
 
 현재 알파 배포본은 2026년 12월 26일 `dev`에서 빌드한 [#115 · bbb7045](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-bbb7045ee9f320807e692191e88a2a56eb95d1ec)이다. [배포 확인](../verification/alpha-114-fixes.md#배포-확인)에서 플랫폼별 검사 결과를 볼 수 있다.
+
+**12월 29일 피드백**  [#115 공지 이후 조사](../verification/alpha-115-feedback.md)에서 Android 길 기록 중단과 Snowy의 Fish 미클릭·미스 증가를 구분했다. 빌드 번호는 미상이다. [다음 검증](../tasks/README.md#이번-피드백의-우선순위)에서는 Android 터치 거부가 발생한 단계와 투척 전후를 우선 확인한다. 바이옴 감지와 출발 방향은 별도 확인 항목이다.
+
+**12월 29일 로컬 패치**  [알파 #115 이후 검사](../verification/alpha-115-fixes.md)에서 새 보정 시 Fish 투척 요청은 12/15장에서 15/15장으로, 결과창 닫기 위치 검출은 10/12장에서 12/12장으로 늘었다. Android 길 기록에서 터치 연장 실패 시 응답 대기 시간을 이전 이동에서 제외하고 중단 단계와 원인을 구분했다. 제보 기기의 터치 중단 원인은 확인 전이다.
+
+**12월 29일 Android 기기 검사**  [갤럭시 S25 · Android 17](../verification/alpha-115-fixes.md#갤럭시-실기기-검사)에서 Rust 29개와 Android 21개가 통과했다. [Sol’s RNG 길 기록](../verification/alpha-115-fixes.md#게임-내-길-기록)에서는 앱 화면 캡처 없이 스폰에서 기록을 시작하고 이동·점프를 확인했다. ADB로 정지를 눌렀을 때 방향 표시가 한 차례 남아 다시 정지했다. 손가락 입력과 경로 저장·재생은 확인 전이다.
+
+**12월 29일 릴링 보정 수정**  [릴링 창 오보정](../verification/alpha-115-fixes.md#릴링-창-오보정)으로 두 판을 놓쳐 창 크기·위치 검증과 이전 자동 보정 복구를 추가했다. [화면 공유를 다시 시작](../verification/alpha-115-fixes.md#화면-공유-중-작업-제거)한 뒤 갤럭시 S25에서 수정 APK로 [Snowy 한 판](../verification/alpha-115-fixes.md#snowy-한-판-재검사)을 실행했다. 재보정 없이 입질 대기 중 오입력 0건, Flounder 획득, 성공 판정과 결과창 자동 닫기를 확인했다. 일반 환경과의 미스율 비교와 연속 실행 집계는 확인 전이다. 공개 빌드는 #115를 유지한다.
 
 **알파 #115 바이옴 감시와 길 기록**  [두 채널의 증상 9묶음](../verification/alpha-114-feedback.md)과 바이옴 제안 4묶음을 [이번 패치](../verification/alpha-114-fixes.md)에 반영했다. 바이옴 감시 중 현재 서버에서 나간 것이 확인되면 전체 매크로와 자동 복귀를 정지한다. 직접 정지 버튼을 누르면 감시만 꺼진다. 일일 보상과 어비셜 장착은 제외했다. 제보 빌드는 모두 미상이라 [실기기 검증](../tasks/README.md#이번-피드백의-우선순위)을 계속한다.
 

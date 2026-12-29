@@ -95,7 +95,9 @@
         "docs/verification/background.md",
         "docs/verification/spawn-input.md",
         "docs/verification/alpha-114-feedback.md",
-        "docs/verification/alpha-114-fixes.md"
+        "docs/verification/alpha-114-fixes.md",
+        "docs/verification/alpha-115-feedback.md",
+        "docs/verification/alpha-115-fixes.md"
       ],
       "tags": [
         "dev",
@@ -107,11 +109,13 @@
         "verify-spawn-input",
         "feedback-alpha-114",
         "D-004",
-        "verify-alpha-114-fixes"
+        "verify-alpha-114-fixes",
+        "feedback-alpha-115",
+        "verify-alpha-115-fixes"
       ],
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "7636f3c0a671552e227e551b49b32b70a33ccd72e327c6ca3f77abd33d8657d3",
+      "sha256": "fc7f2024bf5d5ce312425a9d040f4d12ca99655ebdc66a5d44115c7f0840f7e6",
       "outbound": [
         "D-001",
         "D-004",
@@ -121,12 +125,14 @@
         "feedback-alpha-109",
         "feedback-alpha-110",
         "feedback-alpha-114",
+        "feedback-alpha-115",
         "feedback-alpha-2026-12-19",
         "spec-home",
         "tasks",
         "verify-alpha-104",
         "verify-alpha-107",
         "verify-alpha-114-fixes",
+        "verify-alpha-115-fixes",
         "verify-background",
         "verify-biome-sessions",
         "verify-device-input",
@@ -144,9 +150,11 @@
         "feedback-alpha-109",
         "feedback-alpha-110",
         "feedback-alpha-114",
+        "feedback-alpha-115",
         "feedback-alpha-2026-12-19",
         "tasks",
         "verify-alpha-114-fixes",
+        "verify-alpha-115-fixes",
         "verify-background",
         "verify-route-arrival",
         "verify-runtime-cost",
@@ -302,6 +310,7 @@
         "feedback-alpha-109",
         "feedback-alpha-110",
         "feedback-alpha-114",
+        "feedback-alpha-115",
         "feedback-alpha-2026-12-19",
         "spec-acceptance",
         "spec-app",
@@ -548,7 +557,7 @@
       ],
       "path": "docs/spec/acceptance.md",
       "title": "인수 기준과 결정 사항",
-      "sha256": "42270a6fa0728d0f79c6d877e7d8660eff2789bfefa65b39fc76a0567679c882",
+      "sha256": "baf801dd40e0767a3749ca3bed1acbc2248c55bbc0d9ea9547b6496d074fffd1",
       "outbound": [
         "D-004",
         "spec-connections",
@@ -571,6 +580,7 @@
         "spec-home",
         "tasks",
         "verify-alpha-114-fixes",
+        "verify-alpha-115-fixes",
         "verify-background"
       ]
     },
@@ -706,6 +716,7 @@
       ],
       "inbound": [
         "alpha-guide",
+        "feedback-alpha-115",
         "spec-acceptance",
         "spec-home",
         "verify-alpha-114-fixes",
@@ -720,9 +731,11 @@
       "summary": "낚시 보정, 이동 경로와 복구, 판매 및 디버깅 기준을 정의한다.",
       "owners": [
         "src-tauri/src/fishing.rs",
+        "src-tauri/src/vision.rs",
         "src-tauri/src/navigation.rs",
         "src-tauri/src/trail.rs",
-        "src-tauri/src/activities.rs"
+        "src-tauri/src/activities.rs",
+        "src-tauri/gen/android/app/src/main/java/com/acrux/next/TileWalk.kt"
       ],
       "tags": [
         "spec",
@@ -733,7 +746,7 @@
       ],
       "path": "docs/spec/fishing.md",
       "title": "낚시·이동·판매",
-      "sha256": "3e5cf6087b5956bc33ae6f026fc0e91278e5480acd1ec2bb335d89a9a6941983",
+      "sha256": "6620ab7204d906ceaf940c0b01e4d3fc94b3da36ef2ac2d1b145a8d0f93cd62b",
       "outbound": [
         "D-004",
         "alpha-guide",
@@ -744,7 +757,9 @@
       ],
       "inbound": [
         "D-004",
-        "spec-home"
+        "feedback-alpha-115",
+        "spec-home",
+        "verify-alpha-115-fixes"
       ]
     },
     {
@@ -772,11 +787,13 @@
         "verify-tablet-tracking",
         "verify-spawn-input",
         "feedback-alpha-114",
-        "verify-alpha-114-fixes"
+        "verify-alpha-114-fixes",
+        "feedback-alpha-115",
+        "verify-alpha-115-fixes"
       ],
       "path": "docs/tasks/README.md",
       "title": "후속 검증 작업",
-      "sha256": "d33d965187940d80bc31586fde2f7d8df611829637cd7976819624b11f59b1a4",
+      "sha256": "88cfba0dee88d921155d013ab0686bd9d8986686dd6b9190567763d7935061d2",
       "outbound": [
         "alpha-guide",
         "current-now",
@@ -784,10 +801,12 @@
         "feedback-alpha-109",
         "feedback-alpha-110",
         "feedback-alpha-114",
+        "feedback-alpha-115",
         "feedback-alpha-2026-12-19",
         "spec-acceptance",
         "verify-alpha-104",
         "verify-alpha-114-fixes",
+        "verify-alpha-115-fixes",
         "verify-background",
         "verify-biome-sessions",
         "verify-device-input",
@@ -805,12 +824,14 @@
         "feedback-alpha-109",
         "feedback-alpha-110",
         "feedback-alpha-114",
+        "feedback-alpha-115",
         "feedback-alpha-2026-12-19",
         "meta-schema",
         "spec-acceptance",
         "verify-alpha-104",
         "verify-alpha-107",
         "verify-alpha-114-fixes",
+        "verify-alpha-115-fixes",
         "verify-background",
         "verify-biome-sessions",
         "verify-device-input",
@@ -1082,6 +1103,7 @@
       ],
       "inbound": [
         "current-now",
+        "feedback-alpha-115",
         "tasks",
         "verify-alpha-114-fixes"
       ]
@@ -1148,8 +1170,113 @@
         "alpha-guide",
         "current-now",
         "feedback-alpha-114",
+        "feedback-alpha-115",
         "spec-acceptance",
         "spec-connections",
+        "tasks"
+      ]
+    },
+    {
+      "id": "feedback-alpha-115",
+      "type": "history",
+      "status": "historical",
+      "authority": "historical",
+      "summary": "알파 115 공지 뒤 Android 길 기록 중단과 Snowy 낚시 제보 두 건을 분리했다. 기여 화면 87장으로 투척 요청과 버튼 좌표를 검사했다.",
+      "owners": [
+        "src-tauri/src/android.rs",
+        "src-tauri/src/navigation.rs",
+        "src-tauri/src/vision.rs",
+        "src-tauri/src/fishing.rs",
+        "src-tauri/src/biome.rs",
+        "src-tauri/gen/android/app/src/main/java/com/acrux/next/Overlay.kt",
+        "src-tauri/gen/android/app/src/main/java/com/acrux/next/RouteDriver.kt",
+        "src-tauri/gen/android/app/src/main/java/com/acrux/next/TapService.kt",
+        "src-tauri/gen/android/app/src/main/java/com/acrux/next/TileWalk.kt",
+        "src-tauri/gen/android/app/src/main/java/com/acrux/next/Joy.java",
+        "src-tauri/gen/android/app/src/main/java/com/acrux/next/BiomeLog.kt"
+      ],
+      "tags": [
+        "alpha",
+        "feedback",
+        "navigation",
+        "fishing",
+        "verification"
+      ],
+      "related": [
+        "current-now",
+        "tasks",
+        "feedback-alpha-114",
+        "verify-alpha-114-fixes",
+        "D-004",
+        "spec-fishing",
+        "spec-connections",
+        "verify-alpha-115-fixes"
+      ],
+      "path": "docs/verification/alpha-115-feedback.md",
+      "title": "알파 #115 공지 이후 피드백",
+      "sha256": "ecbe7955c8554835891019f646d334eb969dd1dc7a671603a785cf7c097db24f",
+      "outbound": [
+        "D-004",
+        "current-now",
+        "feedback-alpha-114",
+        "spec-connections",
+        "spec-fishing",
+        "tasks",
+        "verify-alpha-114-fixes",
+        "verify-alpha-115-fixes"
+      ],
+      "inbound": [
+        "current-now",
+        "tasks",
+        "verify-alpha-115-fixes"
+      ]
+    },
+    {
+      "id": "verify-alpha-115-fixes",
+      "type": "history",
+      "status": "historical",
+      "authority": "historical",
+      "summary": "알파 115 이후 로컬 패치에서 Android 길 기록 실패 처리를 검사하고 갤럭시 S25의 Snowy에서 낚시 한 판의 투척부터 결과창 자동 닫기까지 확인했다.",
+      "owners": [
+        "src-tauri/src/vision.rs",
+        "src-tauri/src/fishing.rs",
+        "src-tauri/src/android.rs",
+        "src-tauri/gen/android/app/src/main/java/com/acrux/next/Joy.java",
+        "src-tauri/gen/android/app/src/main/java/com/acrux/next/TileWalk.kt",
+        "src-tauri/gen/android/app/src/main/java/com/acrux/next/RouteDriver.kt",
+        "src-tauri/gen/android/app/src/main/java/com/acrux/next/TapService.kt",
+        "src-tauri/gen/android/app/src/main/java/com/acrux/next/MainActivity.kt",
+        "src-tauri/gen/android/app/src/main/java/com/acrux/next/CaptureService.kt",
+        "src-tauri/gen/android/app/src/test/java/com/acrux/next/TileWalkTest.kt",
+        "android/app/src/main/assets/i18n/mobile.tsv"
+      ],
+      "tags": [
+        "alpha",
+        "feedback",
+        "verification",
+        "fishing",
+        "navigation"
+      ],
+      "related": [
+        "current-now",
+        "tasks",
+        "feedback-alpha-115",
+        "spec-fishing",
+        "spec-acceptance"
+      ],
+      "path": "docs/verification/alpha-115-fixes.md",
+      "title": "알파 #115 이후 낚시와 길 기록 패치 검사",
+      "sha256": "f44fd8534d023f2386d9e8a75703bdff77a6d8d8fa800de1793a77cd36867386",
+      "outbound": [
+        "current-now",
+        "feedback-alpha-115",
+        "spec-acceptance",
+        "spec-fishing",
+        "tasks"
+      ],
+      "inbound": [
+        "current-now",
+        "feedback-alpha-115",
         "tasks"
       ]
     },

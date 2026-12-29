@@ -1229,6 +1229,7 @@ Alpha 연결 대기 중	Waiting for Alpha to connect	Alpha の接続待ち
 지형을 다시 찾은 뒤 목적지를 선택하세요.	Wait for terrain tracking to resume before picking a destination.	地形を再検出してから目的地を選んでください。
 조작 창이 터치 위치를 가립니다. 창을 옮긴 뒤 다시 시작하세요.	The control panel covers the touch point. Move it and try again.	操作パネルがタッチ位置に重なっています。移動してからやり直してください。
 Android가 터치 요청을 거부했습니다. 접근성 연결을 확인하세요.	Android rejected the touch. Check the accessibility connection.	Android がタッチを拒否しました。ユーザー補助の接続を確認してください。
+Android 터치 응답 시간이 초과되었습니다. 화면이 안정된 뒤 다시 시도하세요.	Android timed out while processing the touch. Try again once the screen settles.	Android のタッチ応答がタイムアウトしました。画面が安定してからもう一度お試しください。
 터치 경로를 만들 수 없습니다. 조이스틱과 점프 위치를 확인하세요.	Cannot create a gesture. Check the joystick and jump positions.	タッチ経路を作成できません。ジョイスティックとジャンプの位置を確認してください。
 Android가 터치를 취소했습니다. 화면에서 손을 뗀 뒤 다시 시도하세요.	Android cancelled the touch. Lift your fingers and try again.	Android がタッチをキャンセルしました。画面から指を離してやり直してください。
 스폰에서 보이는 바닥을 선택하세요.	Choose ground visible from spawn.	スポーン地点から見える床を選んでください。
