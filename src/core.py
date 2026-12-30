@@ -290,6 +290,20 @@ NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 # ---------------------------------------------------------------- 창과 연결되는 콜백
+_LOG_URL = re.compile(r"(?:(?:https?|roblox|discord)://|roblox-player:)\S+", re.I)
+_LOG_SECRET = re.compile(
+    r"""(?:\b(?:authorization|cookie|(?:access[_-]?|refresh[_-]?)?token|api[_-]?key|"""
+    r"""privateServerLink(?:Code)?|linkCode|ps[_-]?link|webhooks?)["']?[ \t]*[:=]|\bbearer[ \t]+)[^\r\n]*""",
+    re.I,
+)
+
+
+def diagnostic_text(message):
+    """표시·전송용 사본만 정리한다. 값이 여러 단어면 해당 줄의 나머지도 숨긴다."""
+    text = str(message)
+    return _LOG_SECRET.sub("[비공개]", _LOG_URL.sub("[링크]", text))
+
+
 class Bus:
     on_log = staticmethod(lambda msg, color="": print(time.strftime("%H:%M:%S"), msg, flush=True))
     on_status = staticmethod(lambda state, text="": None)
@@ -297,14 +311,14 @@ class Bus:
 
 def log(msg, color=""):
     try:
-        Bus.on_log(msg, color)
+        Bus.on_log(diagnostic_text(msg), color)
     except Exception:
         pass
 
 
 def status(state, text=""):
     try:
-        Bus.on_status(state, text)
+        Bus.on_status(state, diagnostic_text(text or ""))
     except Exception:
         pass
 
@@ -773,7 +787,7 @@ def open_link(url):
     expect_roblox_close()
     try:
         os.startfile(deep)
-        log(f"복귀 링크 실행 → {deep}", "g")
+        log("복귀 링크 실행", "g")
     except OSError:
         os.startfile(web)
 

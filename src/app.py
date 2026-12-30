@@ -60,7 +60,7 @@ NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 def write_crash(msg):
     try:
         with open(LOG_FILE, "a", encoding="utf-8") as f:
-            f.write(time.strftime("[%Y-%m-%d %H:%M:%S] ") + msg + "\n")
+            f.write(time.strftime("[%Y-%m-%d %H:%M:%S] ") + core.diagnostic_text(msg) + "\n")
     except Exception:
         pass
 
@@ -186,12 +186,13 @@ class Bridge:
         return self.seq
 
     def _on_log(self, msg, color=""):
+        msg = core.diagnostic_text(msg)
         with self.lock:
             self.logs.append((self._next(), time.time(), msg, color))
 
     def _on_status(self, state, text=""):
         with self.lock:
-            self.status = (state, text or state)
+            self.status = (state, core.diagnostic_text(text or state))
 
     def _save(self):
         # 스냅샷 생성부터 파일 교체까지 순서를 유지한다.
@@ -696,7 +697,6 @@ class Bridge:
     #   /상태 = 작동 여부 · 지금 하는 일 · 켠 시각 · 켜진 기능 · 바이옴 · /통계 = 통계 · /로그 = 최근 기록 (주소는 지움)
     DC_FEATS = (("mfish", "자동 낚시"), ("mpop", "레어 바이옴 팝핑"), ("mblood", "블러드 레인"), ("mitem", "오토 아이템"),
                 ("mmerch", "상인 구매"), ("mcraft", "포션 제작"), ("mmatch", "메모리 매치"))
-    DC_URL_RE = re.compile(r"https?://\S+")
 
     def _dc_req(self, path, body=None, token=None, timeout=10):
         """acruxmacro.com/api 호출 → (상태 번호, JSON)"""
@@ -811,7 +811,7 @@ class Bridge:
             if (self.data.get("biome") or {}).get("enabled"):
                 feats.insert(0, "바이옴 알림")
             cur = self.biome.state().get("current")
-            out.update(action=str(action)[:160], started=int(self.macro_since * 1000) if mon and self.macro_since else None,
+            out.update(action=core.diagnostic_text(action)[:160], started=int(self.macro_since * 1000) if mon and self.macro_since else None,
                        biome=biome.show_name(cur) if cur else None, features=feats)
         elif need == "stats":
             st = self._stats()
@@ -820,7 +820,7 @@ class Bridge:
             n = max(1, min(100, int(lines or 50)))
             with self.lock:
                 logs = list(self.logs)[-n:]
-            out["logs"] = [[time.strftime("%H:%M:%S", time.localtime(t)), self.DC_URL_RE.sub("[링크]", str(m))[:200]]
+            out["logs"] = [[time.strftime("%H:%M:%S", time.localtime(t)), core.diagnostic_text(m)[:200]]
                            for _, t, m, _ in logs]
         return out
 

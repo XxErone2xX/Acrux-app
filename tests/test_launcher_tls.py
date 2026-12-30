@@ -1,5 +1,6 @@
 import hashlib
 import http.server
+import io
 import json
 import os
 from pathlib import Path
@@ -13,6 +14,58 @@ from unittest import mock
 from urllib.error import URLError
 
 from launcher import launcher
+
+
+class ReleasePolicy(unittest.TestCase):
+    def test_release_origins_and_manifest_must_match(self):
+        for host in launcher.RELEASE_AUTHORITIES:
+            launcher.check_release_url("https://" + host + "/asset", "redirect")
+        with self.assertRaises(ValueError):
+            launcher.check_release_url("https://example.invalid/asset", "redirect")
+        rel = {"tag_name": "v3.3.15", "assets": [{"name": "release.json"}, {"name": "app.zip"}]}
+        with mock.patch.object(launcher, "get_json", side_effect=[rel, {"version": "3.3.15"}]):
+            _, files = launcher.release_files()
+        self.assertEqual(files["app.zip"], f"https://github.com/{launcher.REPO}/releases/download/v3.3.15/app.zip")
+        with mock.patch.object(launcher, "get_json", side_effect=[rel, {"version": "3.3.14"}]):
+            with self.assertRaisesRegex(ValueError, "version mismatch"):
+                launcher.release_files()
+
+    def test_size_limits_do_not_require_a_content_length(self):
+        with mock.patch.object(launcher, "open_release", return_value=io.BytesIO(b"12345")), \
+                mock.patch.object(launcher, "MAX_RELEASE_JSON", 4):
+            with self.assertRaisesRegex(ValueError, "metadata too large"):
+                launcher.get_json(launcher.API)
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "file"
+            for headers in [{}, {"Content-Length": "5"}]:
+                stream = io.BytesIO(b"12345")
+                stream.headers = headers
+                with mock.patch.object(launcher, "open_release", return_value=stream), \
+                        mock.patch.object(launcher, "MAX_DOWNLOAD", 4):
+                    with self.assertRaisesRegex(ValueError, "file too large"):
+                        launcher.download(launcher.API, target, lambda _: None, "0" * 64)
+                self.assertLessEqual(target.stat().st_size, 4)
+
+    def test_incomplete_digest_is_rejected_before_download(self):
+        with mock.patch.object(launcher, "open_release") as request:
+            with self.assertRaises(RuntimeError):
+                launcher.download(launcher.API, "app.zip", lambda _: None, "?" * 64)
+            request.assert_not_called()
+
+    def test_failed_release_check_keeps_the_existing_installation(self):
+        ui = mock.Mock()
+        self.enterContext(mock.patch.object(launcher, "read_state", return_value={"version": "3.3.15"}))
+        self.enterContext(mock.patch.object(launcher.os.path, "exists", return_value=True))
+        self.enterContext(mock.patch.object(launcher, "release_files", side_effect=ValueError("version mismatch")))
+        self.enterContext(mock.patch.object(launcher.time, "sleep"))
+        install = self.enterContext(mock.patch.object(launcher, "install_zip"))
+        launcher_update = self.enterContext(mock.patch.object(launcher, "self_update"))
+        save = self.enterContext(mock.patch.object(launcher, "write_state"))
+        launcher.update(ui)
+        ui.set.assert_called_with(launcher.T["offline"], None)
+        install.assert_not_called()
+        launcher_update.assert_not_called()
+        save.assert_not_called()
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -74,6 +127,10 @@ class LauncherTLS(unittest.TestCase):
         launcher.release_opener.cache_clear()
         self.addCleanup(launcher.release_opener.cache_clear)
         self.enterContext(mock.patch.dict(os.environ, {"no_proxy": "localhost,127.0.0.1"}))
+        # Replace only the destination list. Keep real certificate and hostname checks.
+        port = self.url.rsplit(":", 1)[1]
+        self.enterContext(mock.patch.object(launcher, "RELEASE_AUTHORITIES",
+                                            {f"localhost:{port}", f"127.0.0.1:{port}"}))
 
     def test_metadata_and_redirected_download_use_bundled_roots_and_check_digest(self):
         self.enterContext(mock.patch("certifi.where", return_value=str(self.root / "ca.pem")))

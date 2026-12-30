@@ -22,6 +22,7 @@ from functools import lru_cache
 import json
 import math
 import os
+import re
 import shutil
 import ssl
 import subprocess
@@ -29,13 +30,19 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.parse
 import urllib.request
 import zipfile
 
-LAUNCHER_VERSION = 11           # 실행기 코드를 바꿨을 때만 +1
+LAUNCHER_VERSION = 12           # 실행기 코드를 바꿨을 때만 +1
 REPO = "XxErone2xX/Acrux-app"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 UA = {"User-Agent": "AcruxLauncher", "Accept": "application/vnd.github+json"}
+RELEASE_AUTHORITIES = frozenset({
+    "api.github.com", "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com",
+})
+MAX_RELEASE_JSON = 1024 * 1024
+MAX_DOWNLOAD = 256 * 1024 * 1024
 
 ROOT = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "AcruxMacro")
 APP, RUNTIME, DATA = (os.path.join(ROOT, d) for d in ("app", "runtime", "data"))
@@ -91,10 +98,17 @@ def write_state(st):
     os.replace(tmp, STATE)
 
 
+def check_release_url(url, kind):
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "https" or parts.netloc.lower() not in RELEASE_AUTHORITIES:
+        raise ValueError(f"insecure release {kind}")
+
+
 class ReleaseRedirect(urllib.request.HTTPRedirectHandler):
+    max_redirections = 5
+
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if not newurl.lower().startswith("https://"):
-            raise ValueError("insecure release redirect")
+        check_release_url(newurl, "redirect")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -110,28 +124,49 @@ def release_opener():
 
 
 def open_release(url, headers, timeout):
-    if not url.lower().startswith("https://"):
-        raise ValueError("insecure release URL")
+    check_release_url(url, "URL")
     return release_opener().open(urllib.request.Request(url, headers=headers), timeout=timeout)
 
 
 def get_json(url):
     with open_release(url, UA, timeout=10) as r:
-        return json.loads(r.read().decode("utf-8"))
+        raw = r.read(MAX_RELEASE_JSON + 1)
+    if len(raw) > MAX_RELEASE_JSON:
+        raise ValueError("release metadata too large")
+    return json.loads(raw.decode("utf-8"))
+
+
+def release_files():
+    """공식 저장소와 정식 태그에서만 같은 버전의 설치 파일을 받는다."""
+    rel = get_json(API)
+    tag = rel.get("tag_name")
+    if not isinstance(tag, str) or not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
+        raise ValueError("invalid stable release tag")
+    root = f"https://github.com/{REPO}/releases/download/{tag}/"
+    names = {"release.json", "app.zip", "runtime.zip", "Acrux.exe"}
+    assets = {a["name"]: root + a["name"] for a in rel["assets"] if a["name"] in names}
+    info = get_json(assets["release.json"])
+    if info.get("version") != tag[1:]:
+        raise ValueError("release version mismatch")
+    return info, assets
 
 
 def download(url, dest, progress, sha256):
     """받은 파일은 release.json 의 sha256 과 반드시 같아야 함 (값이 없으면 받지 않음)"""
-    if not sha256 or len(sha256) != 64:
+    if not isinstance(sha256, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", sha256):
         raise RuntimeError(f"checksum missing: {os.path.basename(dest)}")
     h = hashlib.sha256()
     with open_release(url, {"User-Agent": "AcruxLauncher"}, timeout=30) as r, open(dest, "wb") as f:
         total = int(r.headers.get("Content-Length") or 0)
+        if not 0 <= total <= MAX_DOWNLOAD:
+            raise ValueError("release file too large")
         done = 0
         while True:
-            chunk = r.read(256 * 1024)
+            chunk = r.read(min(256 * 1024, MAX_DOWNLOAD - done + 1))
             if not chunk:
                 break
+            if done + len(chunk) > MAX_DOWNLOAD:
+                raise ValueError("release file too large")
             f.write(chunk)
             h.update(chunk)
             done += len(chunk)
@@ -203,9 +238,7 @@ def update(ui):
     installed = os.path.exists(HOST) and os.path.exists(os.path.join(APP, "app.py"))
     ui.set(T["check"], None)
     try:
-        rel = get_json(API)
-        assets = {a["name"]: a["browser_download_url"] for a in rel.get("assets", [])}
-        info = get_json(assets["release.json"]) if "release.json" in assets else {}
+        info, assets = release_files()
         sums = info.get("sha256") or {}
         frozen = getattr(sys, "frozen", False)
         if frozen and int(info.get("launcher", 0)) > LAUNCHER_VERSION and "Acrux.exe" in assets:
@@ -219,7 +252,7 @@ def update(ui):
             install_zip(assets["runtime.zip"], RUNTIME, lambda p: ui.set(T["dl_rt"], p), sums.get("runtime.zip"))
             st["runtime"] = info.get("runtime")
             write_state(st)
-        version = info.get("version") or rel.get("tag_name", "").lstrip("v")
+        version = info["version"]
         if not os.path.exists(os.path.join(APP, "app.py")) or st.get("version") != version:
             msg = T["dl_app"].format(v=version)
             ui.set(msg, 0)
