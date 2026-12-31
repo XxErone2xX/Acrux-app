@@ -13,9 +13,9 @@ related: [verify-biome-sessions, verify-device-input, verify-spawn-input, feedba
 
 저자: Shebern_Park / Maintainer
 
-2026년 12월 31일(한국 시간) 기준 정식 Windows는 [v3.3.16 · daaf183](https://github.com/XxErone2xX/Acrux-app/releases/tag/v3.3.16), 알파는 [#118 · df06b92](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-df06b928124ceea75d2fef9219eade345bd7cf7c)이다. [정식판 배포](../verification/release-protection.md#정식판-배포)와 [알파 배포](../verification/alpha-117-update.md#알파-118-배포)에 플랫폼별 검사를 기록했다.
+2026년 12월 31일(한국 시간) 기준 정식 Windows는 [v3.3.16 · daaf183](https://github.com/XxErone2xX/Acrux-app/releases/tag/v3.3.16), 알파는 [#119 · 43cb4aa](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-43cb4aa1b00d8d18938b6fcdd7f31e5c212b1039)이다. [정식판 배포](../verification/release-protection.md#정식판-배포)와 [알파 배포](../verification/alpha-117-update.md#알파-119-배포)에 플랫폼별 검사를 기록했다.
 
-**PC 알파 업데이트 확인**  #118에서 첫 상태를 받는 시점에 따라 [업데이트 확인 버튼이 보이지 않는 경우](../verification/alpha-117-update.md#확인-버튼-표시)를 재현했다. 수정본은 홈을 열기 전에 버튼을 만들고 **기능 찾기**에서도 확인 창을 연다.
+**알파 #119 · PC 업데이트 확인**  #118에서 앱 시작 시 [업데이트 확인 버튼이 보이지 않는 문제](../verification/alpha-117-update.md#확인-버튼-표시)를 수정했다. 홈 오른쪽 아래와 **기능 찾기**에서 버전을 확인할 수 있다. Arch Linux에서 #118 → #119 자동 업데이트와 오프라인 재실행을 확인했다. 제보 기기에서 설치 자체가 실패했는지는 확인되지 않았다.
 
 **정식 Windows v3.3.16**  앱과 디스코드의 새 진단 문구에서 링크와 인증 정보를 가린다. 실행기 12에서 업데이트 주소와 파일 검사를 강화했다. 정식 Android는 이번에 배포하지 않았다.
 

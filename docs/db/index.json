@@ -26,7 +26,7 @@
       "id": "current-now",
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "f768d2afa94c20a5c38b078fd2026fe465f986dc561efb1e689c93d417c9b10f",
+      "sha256": "7e6238d6167f9c972b9f4c0626dbb05d029df4bd82a047f3b3ccf49cc01f545d",
       "status": "active",
       "requirement_refs": []
     },
@@ -144,7 +144,7 @@
       "id": "alpha-guide",
       "path": "docs/next.md",
       "title": "Acrux 알파 (Tauri)",
-      "sha256": "68292dce6116a593e1ee0e79b477013d3ee2deaf2665a6b0b86d3831844052a3",
+      "sha256": "4b387de7f88fcee4dc9bd60d4e4e80eca42e033aa37e3f11f6788b9f1e386fdb",
       "status": "active",
       "requirement_refs": []
     },
@@ -480,7 +480,7 @@
       "id": "verify-alpha-117-update",
       "path": "docs/verification/alpha-117-update.md",
       "title": "알파 #117 이후 PC 자동 업데이트 검사",
-      "sha256": "46bdf35f4704a59aa1e6a7ef03e57db83d362991a2ceaa1f701017a164e27cac",
+      "sha256": "b04989bec97123daa7cf2751aaa469b4fd35eb400f316f092368c3e2116ae5bc",
       "status": "historical",
       "requirement_refs": [
         "APP-03",
@@ -2939,6 +2939,19 @@
       "line": 22,
       "requirements": [
         "APP-03",
+        "APP-06",
+        "APP-10"
+      ],
+      "build": "공개 알파 #119",
+      "verified": "PC 배포 서명과 Android 패키지 확인. Linux에서 #118 → #119 자동 업데이트, 버튼과 검색, 오프라인 재실행 확인",
+      "pending": "Windows·macOS·Android 실기기 업데이트",
+      "evidence": "[알파 119 배포](#알파-119-배포)"
+    },
+    {
+      "path": "docs/verification/alpha-117-update.md",
+      "line": 23,
+      "requirements": [
+        "APP-03",
         "APP-06"
       ],
       "build": "#118 이후 PC 수정본",
@@ -2948,7 +2961,7 @@
     },
     {
       "path": "docs/verification/alpha-117-update.md",
-      "line": 23,
+      "line": 24,
       "requirements": [
         "APP-03",
         "APP-06",
@@ -2961,7 +2974,7 @@
     },
     {
       "path": "docs/verification/alpha-117-update.md",
-      "line": 24,
+      "line": 25,
       "requirements": [
         "APP-03",
         "APP-06"
@@ -2973,7 +2986,7 @@
     },
     {
       "path": "docs/verification/alpha-117-update.md",
-      "line": 25,
+      "line": 26,
       "requirements": [
         "APP-06"
       ],
@@ -2984,7 +2997,7 @@
     },
     {
       "path": "docs/verification/alpha-117-update.md",
-      "line": 26,
+      "line": 27,
       "requirements": [
         "APP-06"
       ],
@@ -2995,7 +3008,7 @@
     },
     {
       "path": "docs/verification/alpha-117-update.md",
-      "line": 27,
+      "line": 28,
       "requirements": [
         "APP-06"
       ],

@@ -3,7 +3,7 @@ id: verify-alpha-117-update
 type: history
 status: historical
 authority: historical
-summary: "알파 #117의 트레이 복귀와 설치 중단을 재현하고 수정본과 공개 #118 배포 파일을 검사했다."
+summary: "알파 #117 이후 트레이 복귀와 설치 중단, #118의 업데이트 버튼 누락을 재현하고 공개 #119까지의 배포 파일과 Linux 자동 업데이트를 검사했다."
 owners: [src-tauri/src/updates.rs, src-tauri/src/updates/install.rs, src-tauri/src/background.rs, src-tauri/src/lib.rs, frontend/desktop.ts, frontend/desktop.test.cjs]
 tags: [alpha, desktop, updates, verification]
 related: [D-001, flow-desktop-update, verify-window-input, tasks]
@@ -19,12 +19,23 @@ related: [D-001, flow-desktop-update, verify-window-input, tasks]
 
 | 빌드 | 관련 기능 | 확인한 내용 | 남은 확인 | 근거 |
 | --- | --- | --- | --- | --- |
+| 공개 알파 #119 | APP-03, APP-06, APP-10 | PC 배포 서명과 Android 패키지 확인. Linux에서 #118 → #119 자동 업데이트, 버튼과 검색, 오프라인 재실행 확인 | Windows·macOS·Android 실기기 업데이트 | [알파 119 배포](#알파-119-배포) |
 | #118 이후 PC 수정본 | APP-03, APP-06 | 첫 상태가 먼저 도착할 때 확인 버튼이 사라지는 경우를 재현했다. 수정 후 버튼 노출과 세 언어 검색을 확인했다. | 제보 기기의 실제 빌드와 새 파일 실행 여부 | [확인 버튼 표시](#확인-버튼-표시) |
 | 공개 알파 #118 · PC | APP-03, APP-06, APP-10 | PC 업데이트 3종 서명, Mac 통합 앱의 두 아키텍처, Linux #117 → #118 자동 전환과 오프라인 재실행 확인 | Windows·Mac 실기기 자동 업데이트 | [알파 118 배포](#알파-118-배포) |
 | 공개 알파 #118 · Windows·Android | APP-03, APP-06 | 두 앱의 버전과 SHA-256, Windows 업데이트 서명, Android 앱 서명과 권한 대조 | Windows와 Android 실기기 업데이트 | [알파 118 배포](#알파-118-배포) |
 | 공개 알파 #117 | APP-06 | Windows·macOS·Linux 배포 정보의 서명, Windows 실행 파일 크기와 SHA-256 일치. Linux #116에서 #117로 자동 전환 후 일반 설정에 Roblox 백그라운드 실행 표시 | 제보 기기의 실제 빌드와 실행 권한 | [공개 파일 검사](#공개-파일-검사) |
 | 로컬 수정본 · Linux | APP-06 | 트레이 복귀, 닫은 알림 다시 열기, 재시작 후 설치, 설치 중단 복구, 오프라인 실행과 설정 보존 확인 | Windows·macOS 실기기에서 같은 순서로 검사 | [실행 검사](#실행-검사) |
 | 로컬 수정본 · 공통 | APP-06 | Linux Rust 193개 통과, 4개 제외. 프런트엔드 빌드와 테스트 36개 통과. Windows x64 MSVC와 macOS arm64 대상 Rust 코드 및 테스트의 컴파일 검사 통과 | Apple SDK를 사용하는 네이티브 빌드와 실제 설치 확인 | [인수 작업 WP-002](../tasks/README.md#작업-목록) |
+
+## 알파 119 배포
+
+2026년 12월 31일 10시 22분(한국 시간) [dev의 43cb4aa](https://github.com/XxErone2xX/Acrux-app/commit/43cb4aa1b00d8d18938b6fcdd7f31e5c212b1039)에서 만든 [알파 #119](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-43cb4aa1b00d8d18938b6fcdd7f31e5c212b1039)를 공개했다. [배포 작업](https://github.com/XxErone2xX/Acrux-app/actions/runs/52875121588)에서 Windows Rust 검사 201개, macOS 195개가 통과했다. 각각 4개는 기본 제외했다. Android arm64 릴리스 단위 테스트와 macOS 15 Intel에서의 통합 앱 시작 검사도 통과했다.
+
+- 첫 게시 중 GitHub가 HTTP 500을 반환해 Android 버전 파일이 누락됐다. 공개 APK의 SHA-256, 앱 서명과 버전 코드를 확인한 뒤 누락된 파일을 복구했다. 같은 빌드의 게시 작업을 다시 실행해 전체 배포를 마쳤다. 이 오류는 #119를 올리면서 발생했다.
+- 로그인 없이 앱의 공개 주소에서 Windows·Android·macOS·Linux가 모두 #119와 같은 커밋을 가리키는지 확인했다. 파일 7개가 `SHA256SUMS`와 일치했다. PC 세 플랫폼의 업데이트 서명, 파일 크기, 압축본과 실행 파일의 SHA-256을 검증했다. macOS ZIP에는 arm64와 x86_64가 들어 있었다. Linux DEB와 RPM의 실행 파일은 압축본과 비교해 패키지 표시 3바이트만 달랐다.
+- Android arm64 APK의 패키지는 `com.acrux.next`, 버전 코드는 `1000119`다. #118과 서명 인증서 및 요청 권한이 같았다. 정식 최신 버전은 v3.3.16으로 유지됐다.
+- Arch Linux에서 임시 사용자 폴더와 Xvfb로 공개 #118을 열어 #119로 자동 업데이트했다. 설치 기록과 실행 중인 파일을 공개 #119와 대조했다. 홈 오른쪽 아래 **업데이트 확인**을 누르자 **최신 버전입니다**와 `Alpha #119`가 표시됐다.
+- 네트워크를 차단한 뒤 같은 #118 파일로 다시 열어도 #119가 실행됐다. Ctrl+K에서 `update`를 검색해 **업데이트 확인**을 선택하자 연결 실패와 재시도 안내가 표시됐다. 두 실행 모두 한국어, 입질 대기 47초, 클릭 간격 52ms를 유지했고 접속 통계와 이동 기록 공유는 계속 꺼져 있었다.
 
 ## 확인 버튼 표시
 

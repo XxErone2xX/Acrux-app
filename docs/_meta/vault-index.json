@@ -123,7 +123,7 @@
       ],
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "f768d2afa94c20a5c38b078fd2026fe465f986dc561efb1e689c93d417c9b10f",
+      "sha256": "7e6238d6167f9c972b9f4c0626dbb05d029df4bd82a047f3b3ccf49cc01f545d",
       "outbound": [
         "D-001",
         "D-004",
@@ -518,7 +518,7 @@
       ],
       "path": "docs/next.md",
       "title": "Acrux 알파 (Tauri)",
-      "sha256": "68292dce6116a593e1ee0e79b477013d3ee2deaf2665a6b0b86d3831844052a3",
+      "sha256": "4b387de7f88fcee4dc9bd60d4e4e80eca42e033aa37e3f11f6788b9f1e386fdb",
       "outbound": [
         "D-004",
         "current-now",
@@ -1434,7 +1434,7 @@
       "type": "history",
       "status": "historical",
       "authority": "historical",
-      "summary": "알파 #117의 트레이 복귀와 설치 중단을 재현하고 수정본과 공개 #118 배포 파일을 검사했다.",
+      "summary": "알파 #117 이후 트레이 복귀와 설치 중단, #118의 업데이트 버튼 누락을 재현하고 공개 #119까지의 배포 파일과 Linux 자동 업데이트를 검사했다.",
       "owners": [
         "src-tauri/src/updates.rs",
         "src-tauri/src/updates/install.rs",
@@ -1457,7 +1457,7 @@
       ],
       "path": "docs/verification/alpha-117-update.md",
       "title": "알파 #117 이후 PC 자동 업데이트 검사",
-      "sha256": "46bdf35f4704a59aa1e6a7ef03e57db83d362991a2ceaa1f701017a164e27cac",
+      "sha256": "b04989bec97123daa7cf2751aaa469b4fd35eb400f316f092368c3e2116ae5bc",
       "outbound": [
         "D-001",
         "flow-desktop-update",

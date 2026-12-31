@@ -21,7 +21,7 @@ related: [current-now, verify-alpha-114-fixes, verify-alpha-115-fixes, verify-ro
 
 ## 받기
 
-[알파 #118 플랫폼별 다운로드](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-df06b928124ceea75d2fef9219eade345bd7cf7c) · [배포 및 업데이트 검사](verification/alpha-117-update.md#알파-118-배포)
+[알파 #119 플랫폼별 다운로드](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-43cb4aa1b00d8d18938b6fcdd7f31e5c212b1039) · [배포 및 업데이트 검사](verification/alpha-117-update.md#알파-119-배포)
 
 - [Acrux-Alpha.apk](https://github.com/XxErone2xX/Acrux-app/releases/download/alpha/Acrux-Alpha.apk) — Android (arm64) · 패키지 `com.acrux.next` (정식 앱과 따로 깔림)
 - [Acrux-Alpha.exe](https://github.com/XxErone2xX/Acrux-app/releases/download/alpha/Acrux-Alpha.exe) — Windows
@@ -164,7 +164,9 @@ PC 알파 #104부터는 앱을 완전히 종료한 뒤 기존 아이콘으로 �
 
 시작 화면에서 진행률을 볼 수 있습니다. **이번에는 건너뛰기**를 누르거나 연결 또는 검증에 실패하면 현재 버전으로 시작합니다. 관리자 권한으로 실행하거나 직접 빌드한 앱에서는 자동 설치를 생략합니다.
 
-[알파 #118](verification/alpha-117-update.md)부터 홈 오른쪽 아래 **업데이트 확인**에서 버전을 확인합니다. **새 버전 있음**을 누르면 닫았던 안내를 다시 볼 수 있습니다. 매크로와 길 기록, 자동 복귀, 바이옴 감시가 모두 멈춘 상태에서 **재시작 후 업데이트**를 누르면 설정을 저장하고 앱을 다시 엽니다. 알파 #117에서는 **완전 종료** 후 다시 실행하면 됩니다.
+**버전 확인**  [알파 #119](verification/alpha-117-update.md#확인-버튼-표시)부터 홈 오른쪽 아래 **업데이트 확인**을 누르거나 **기능 찾기**에서 **업데이트**를 검색하세요. 확인만 하면 앱은 재시작되지 않습니다. #118에서 버튼이 보이지 않거나 #117을 쓰고 있다면 **완전 종료** 후 다시 열어 주세요.
+
+**새 버전 있음**을 누르면 닫았던 안내를 다시 볼 수 있습니다. 매크로와 길 기록, 자동 복귀, 바이옴 감시가 모두 멈춘 상태에서 **재시작 후 업데이트**를 누르면 설정을 저장하고 앱을 다시 엽니다.
 
 앱은 배포 정보의 Ed25519 서명, 대상 플랫폼, 빌드 번호, 파일 크기와 SHA-256을 확인합니다. 새 앱이 시작된 뒤에만 다음 실행에 사용할 버전을 바꿉니다. 업데이트 파일은 사용자별 앱 데이터 폴더의 `com.acrux.next/alpha-updates` 아래에 저장합니다. Windows EXE, Mac 앱, Linux의 DEB·RPM·압축본은 원래 위치에 두고 계속 실행할 수 있습니다. Linux 패키지 관리자가 표시하는 버전은 그대로 유지됩니다.
 
