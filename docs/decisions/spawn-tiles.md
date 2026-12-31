@@ -4,7 +4,7 @@ type: decision
 status: active
 authority: source
 summary: 스폰을 원점으로 이동 입력의 거리와 방향을 타일 좌표에 누적한다. 화면 대조는 걷는 시간만 보정하고 동의한 경우에만 공통 모델용 결과를 수집한다.
-owners: [server/collector/service.mjs, server/collector/schema.mjs, server/collector/store.mjs, src-tauri/src/trail/learning/collection.rs, src-tauri/src/trail.rs, src-tauri/src/trail/shortcut.rs, src-tauri/src/trail/terrain.rs, src-tauri/src/trail/terrain/verified.json, src-tauri/src/trail/learning/screen.rs, src-tauri/src/trail/learning/tiles.rs, src-tauri/src/trail/desktop.rs, src-tauri/src/navigation.rs, src-tauri/src/mobile_routes.rs, src-tauri/src/lib.rs, src-tauri/src/android.rs, src-tauri/gen/android/app/src/main/java/com/acrux/next/TileWalk.kt, src-tauri/src/trail/learning.rs, frontend/route-learning.ts]
+owners: [server/collector/service.mjs, server/collector/schema.mjs, server/collector/store.mjs, src-tauri/src/trail/learning/collection.rs, src-tauri/src/trail.rs, src-tauri/src/trail/shortcut.rs, src-tauri/src/trail/terrain.rs, src-tauri/src/trail/terrain/verified.json, src-tauri/src/trail/learning/phase.rs, src-tauri/src/trail/learning/screen.rs, src-tauri/src/trail/learning/tiles.rs, src-tauri/src/trail/desktop.rs, src-tauri/src/navigation.rs, src-tauri/src/mobile_routes.rs, src-tauri/src/lib.rs, src-tauri/src/android.rs, src-tauri/gen/android/app/src/main/java/com/acrux/next/TileWalk.kt, src-tauri/src/trail/learning.rs, frontend/route-learning.ts]
 tags: [alpha, navigation, tiles]
 related: [spec-fishing, spec-app, spec-acceptance, tasks, verify-tablet-tracking, verify-spawn-input, verify-alpha-114-fixes, verify-route-learning]
 ---
@@ -77,13 +77,15 @@ PC와 Android는 이동 직전에만 [앱에 포함된 공통 목록](../../src-
 - 화면 보정은 기본으로 켜져 있다. PC는 입력과 별도 스레드에서 게임 창을 읽는다. Android는 이미 동의한 화면 공유가 있을 때만 읽는다. 600ms 이상 점프 없이 걷는 구간의 끝 2초와 이동 중 점프를 누르기 300ms 전부터 900ms 뒤까지 표본을 얻고 간격이 500ms 이내인 구간은 묶는다. 최소 150ms 간격으로 최대 512개를 남긴다.
 - [화면 비교](../../src-tauri/src/trail/learning/screen.rs)는 화면 안쪽 8×8 위치에서 총 512픽셀을 읽는다. 각 위치의 두 밝기 차이와, 그 평균을 직각 방향 이웃의 평균과 비교한 차이를 함께 쓴다. 밝기 차이가 9 이상인 경우에만 부호를 비교한다. 유효한 위치가 22개 미만이면 해당 표본을 건너뛴다. 같은 위치에서 두 비교가 모두 유효해도 위치 수는 한 번만 센다.
 - 현재 두 표본과 같은 걷기 구간의 기준 표본 두 개를 시간 순서로 짝짓는다. 앞뒤 680ms 안에서 네 표본에 공통으로 보이는 위치가 20개 이상인 쌍을 최소 세 개 비교한다. 한 장면에서만 유효한 비교에는 반대 부호일 때의 절반만큼 오차를 준다. 두 장면 각각의 오차와 공통 위치에서 변화 순서가 다른 비율 중 가장 큰 값으로 순위를 정한다.
-- 가장 작은 오차가 0.16 미만이고 차순위와 0.09 이상 차이가 나야 한다. 같은 위치에서 같은 방향으로 변한 단서가 한 곳의 4×4 영역에만 걸쳐 있으면 생략한다. 앞뒤 기준 표본이 모두 뚜렷하면 그 사이의 진행량을 추정해 최대 반 간격까지 시각을 다듬는다. 두 시간 차이가 같은 부호로 각각 65ms 이상이고 서로 150ms 이내일 때만 보정한다. 대응이 불분명하면 걷는 시간을 그대로 둔다.
+- 가장 작은 오차가 0.16 미만이어야 한다. 같은 위치에서 같은 방향으로 변한 단서가 한 곳의 4×4 영역에만 걸쳐 있으면 생략한다. 앞뒤 기준 표본이 모두 뚜렷하면 그 사이의 진행량을 추정해 최대 반 간격까지 시각을 다듬는다. 조정 전후 두 시차의 부호가 모두 같고 각각 65ms 이상이어야 한다. 대응이 불분명하면 걷는 시간을 그대로 둔다.
+- [위상 보정](../../src-tauri/src/trail/learning/phase.rs)은 밝기 비교로 고른 장면을 유지한다. 두 시차를 다듬은 뒤 차이의 절댓값을 d로 두고 150ms 이상이면 이번 보정을 생략한다. 그 미만에서는 각도 θ = π × (d / 150ms)², 일치도 P = (1 + cos θ) / 2로 계산한다. 반 바퀴에 해당하는 값 17개를 보간해 같은 표를 PC와 Android에서 쓴다.
+- 기본적으로 차순위와의 오차 차이는 0.09 이상이어야 한다. 그보다 가까운 경쟁 후보가 모두 최선의 쌍과 앞 장면 또는 뒤 장면을 같은 순서로 공유할 때만 예외를 허용한다. 두 시점 모두 정확히 일치하거나 보간할 수 있고, 각 시차가 절댓값 100ms 이상이고, 최선 오차 e가 0.09 미만이면 오차 차이에 1 + 0.5 × P × (1 − e / 0.09)를 곱해 0.09와 비교한다. 동점과 서로 떨어진 반복 장면은 구제하지 않는다.
 - Android는 첫 이동 입력 직전에 읽은 단조 시각을 기준으로 캡처 시각을 밀리초로 환산한다. 전달 지연이 달라도 캡처 간격이 같으면 같은 간격으로 남긴다. 캡처를 미리 준비하는 100ms 동안의 화면은 다음 표본을 늦추지 않는다.
 - 600ms 이상 걷는 구간에서 남은 시간이 120ms 초과 340ms 이하일 때 판단한다. PC는 40ms 이상 간격으로, Android는 터치 입력을 이어 갈 때 확인한다. 첫 판단 뒤에는 새 표본이 들어와야 다시 비교한다. 한 구간에 최대 세 번 판단하고 한 번만 반영한다. 출발할 때 기준이 없었다면 같은 구간을 다시 대조하지 않는다.
 - 해당 구간 길이의 8%와 100ms 중 작은 값까지 걷는 시간을 늘리거나 줄인다. 뒤 구간 시작 시각도 함께 옮긴다. 화면 보정은 선택된 길의 타일과 방향, 점프 및 대기 길이를 유지한다.
 - 입력을 마치면 **미확인**이다. 후속 동작에서 45초 이내에 해당 목적지의 투척 반응이나 상점 진입을 확인하면 **성공**이다. 상점은 판매 대화 뒤 Sell All 문구나 버튼 색상의 변화, 또는 다음 판매 확인창을 근거로 쓴다. 같은 파란 배경이 계속 보이면 미확인으로 둔다. 물고기를 놓친 경우도 낚시터 도착과는 별개다. 다음 경로를 시작하거나 중지하면 이전 자동 확인 기회를 닫는다. 남은 미확인 건은 [기록 UI](../../frontend/route-learning.ts)에서 성공 또는 실패를 선택한다. 입력 중단과 취소는 전송하지 않는다.
-- 공통 보정식 `fixed-v2`은 두 장면에서 측정한 시간 차이의 평균에 일치 신뢰도와 0.5를 곱한다. 신뢰도는 차순위와의 오차 차이에 3을 곱하되, 최선의 오차가 0.16에 가까워질수록 상한을 선형으로 1에서 0까지 낮춘다. 예를 들어 150ms 뒤처지고 신뢰도가 1이면 상한 적용 전 75ms 더 걷는다. 앱은 가중치를 학습하지 않는다. 기기별 성공·실패 횟수나 전송 동의 여부에 따라 보정이 달라지지 않는다.
-- 프로필 옆 `route-learning-v1.json`에 최근 실행 64건과 별도로 지정한 화면 기준 8개를 보관한다. 이전 실행이 기록에서 밀려나도 지정한 기준은 유지된다. 새로운 기준이 8개를 넘으면 가장 오래된 기준을 교체한다. 화면 원본과 입력 문자는 저장하지 않는다. 이전 형식의 기준은 기존 밝기 비교만 사용한다. 업데이트 전에 저장한 전송 대기 결과는 `fixed-v1`로 재시도한다.
+- 공통 보정식 `phase-v1`은 두 시차의 평균에 신뢰도와 0.5를 곱한다. 신뢰도는 보강 전 오차 차이의 3배와 1 − e / 0.16 중 작은 값에 √P를 곱한다. #120의 `fixed-v2`가 이미 채택하던 쌍의 보정량은 커지지 않는다. 예를 들어 두 시차가 모두 150ms이고 화면 신뢰도가 1이면 상한 적용 전 75ms 더 걷는다. [오프라인 재생 검사](../verification/route-learning.md#위상-보정)로 정한 공통 계수를 사용하며 기기별 성공·실패나 공유 동의로 갱신하지 않는다.
+- 프로필 옆 `route-learning-v1.json`에 최근 실행 64건과 별도로 지정한 화면 기준 8개를 보관한다. 이전 실행이 기록에서 밀려나도 지정한 기준은 유지된다. 새로운 기준이 8개를 넘으면 가장 오래된 기준을 교체한다. 화면 원본과 입력 문자는 저장하지 않는다. 이전 형식의 기준은 기존 밝기 비교만 사용한다. 전송 대기 결과는 출발 당시의 보정 방식을 유지한다. 방식이 없던 초기 기록은 `fixed-v1`로 재시도한다.
 
 ## 동의와 전송 범위
 
@@ -102,11 +104,11 @@ PC와 Android는 이동 직전에만 [앱에 포함된 공통 목록](../../src-
 
 ## 공통 모델 후보
 
-첫 후보는 계수 4개의 로지스틱 회귀다. 절편과 보정 방향·오차 크기·화면 일치 신뢰도를 이용해 한 경로의 도착 성공 가능성을 추정한다. 원본 이미지를 인식하는 과정은 이 모델과 분리한다. 단순한 성공 확률로 최적 보정 시간이나 보정의 인과 효과를 알 수는 없다.
+도착 가능성을 추정하는 첫 후보는 계수 4개의 로지스틱 회귀다. 절편과 보정 방향·오차 크기·화면 일치 신뢰도를 이용해 한 경로의 도착 성공 가능성을 추정한다. 원본 이미지를 인식하는 과정은 이 모델과 분리한다. 단순한 성공 확률로 최적 보정 시간이나 보정의 인과 효과를 알 수는 없다.
 
 지름길은 먼저 타일로 후보를 계산한다. 지름길 선택을 학습시키려면 조건을 맞춘 원본과 후보별 도착률 및 이동 시간을 비교해야 한다. 현재 공유 요약에는 경로 식별값이 없어 같은 길의 전후 비교는 별도 실험으로 검증한다.
 
-배포 전에는 장치와 경로를 고정한 반복 실험으로 기존 보정식과 후보의 실제 성공률을 비교한다. 자동 확인은 성공만 생기므로 사용자가 표시한 성공과 실패를 분리해 편향을 점검한다. 결과가 충분히 모이면 오프라인에서 학습·검증하고, 검증을 통과한 동일한 모델 버전을 앱에 포함한다. 현재 배포용 학습 가중치는 없다.
+배포 전에는 장치와 경로를 고정한 반복 실험으로 기존 보정식과 후보의 실제 성공률을 비교한다. 자동 확인은 성공만 생기므로 사용자가 표시한 성공과 실패를 분리해 편향을 점검한다. 결과가 충분히 모이면 오프라인에서 학습·검증하고, 검증을 통과한 동일한 모델 버전을 앱에 포함한다. 실제 도착 기록으로 학습한 가중치는 아직 배포하지 않는다. 시차가 알려진 합성 장면으로 보정 계수를 고르는 절차와 구분한다.
 
 [로컬 검증과 실기기 확인 항목](../verification/route-learning.md)
 

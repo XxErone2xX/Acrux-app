@@ -53,6 +53,11 @@ test("only measured attempts and known rejection counts can accompany a result",
     { ...timing, rejected: { noReference: 1 } }, { ...timing, rejected: { weakMatch: "1" } },
   ]) assert.equal(validBatch(batch(sample({ timing: patch }))), false);
   assert.equal(validBatch(batch(sample({ timing, policy: "fixed-v1" }))), false);
+  assert.ok(validBatch(batch(sample({ policy: "fixed-v1" }), sample(), measured,
+    sample({ policy: "phase-v1", timing }))));
+  assert.equal(validBatch(batch(sample({ policy: "phase-v1" }))), false);
+  assert.equal(validBatch(batch(sample({ policy: "phase-v1", timing: { ...timing, frames: [] } }))), false);
+  assert.equal(validBatch(batch(sample({ policy: "phase-v2", timing }))), false);
   assert.equal(validBatch(batch(sample({ ...unchanged, timing: missing, visual: "off", samples: 0 }))), false);
   const full = batch(...Array.from({ length: 8 }, () => sample({
     timing: { checkedLegs: 4, attempts: 9, rejected: { needFrames: 1, stale: 1, needPairs: 1,

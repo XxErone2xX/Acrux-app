@@ -20,6 +20,11 @@ const runs = totals("route-results", `SELECT count(*) AS n,
   count(*) FILTER (WHERE json_extract(payload,'$.result') = 'success') AS success,
   count(*) FILTER (WHERE json_extract(payload,'$.result') = 'failure') AS failure,
   count(json_extract(payload,'$.timing')) AS measured,
+  count(*) FILTER (WHERE json_extract(payload,'$.policy') = 'phase-v1') AS phase,
+  count(*) FILTER (WHERE json_extract(payload,'$.policy') = 'phase-v1'
+    AND json_extract(payload,'$.visual') = 'reference') AS phaseReference,
+  count(*) FILTER (WHERE json_extract(payload,'$.policy') = 'phase-v1'
+    AND json_extract(payload,'$.changes') > 0) AS phaseChanged,
   sum(json_extract(payload,'$.timing.checkedLegs')) AS checked,
   sum(json_extract(payload,'$.timing.attempts')) AS attempts,
   sum(json_extract(payload,'$.changes')) FILTER (WHERE json_type(payload,'$.timing') = 'object') AS applied,
@@ -29,6 +34,9 @@ const tiles = totals("tile-candidates", `SELECT count(*) AS n,
   coalesce(sum(json_array_length(payload,'$.tiles')),0) AS candidates FROM samples`);
 console.log(`이동 결과 ${runs.n}건 (자동 확인 ${runs.automatic}, 사용자 성공 ${runs.success}, 사용자 실패 ${runs.failure})`);
 console.log(`보정 판단 기록 ${runs.measured}건 (미측정 ${runs.n - runs.measured}건)`);
+if (runs.phase) {
+  console.log(`위상 보정 버전으로 걷기 ${runs.phase}건 · 기준 지정 ${runs.phaseReference}건 · 보정 적용 ${runs.phaseChanged}건`);
+}
 if (runs.measured) {
   console.log(`확인한 구간 ${runs.checked}개 · 시도 ${runs.attempts}회 · 적용 ${runs.applied}회`);
   const labels = {

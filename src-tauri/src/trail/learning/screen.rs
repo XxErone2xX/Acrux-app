@@ -1,11 +1,10 @@
 //! Sparse, ordered screen evidence shared by timing and terrain review.
+use super::phase::{Evidence, MAX_ERROR, MIN_GAP, MODEL};
 use super::{Frame, Rejection, MIN_INTERVAL_MS};
 use serde::{Deserialize, Serialize};
 
 pub(super) const MIN_SHARED: u32 = 20;
 const SEARCH_MS: u32 = 680;
-const MIN_GAP: f32 = 0.09;
-const MAX_ERROR: f32 = 0.16;
 
 // Intersect masks and compare signs *before* folding the two scales.
 // A site gets one vote even when it has two strong comparisons.
@@ -165,29 +164,23 @@ impl Sample {
     }
 
     pub(super) fn lag(
-        mut self,
-        mut last: Self,
+        self,
+        last: Self,
         reference: &[Self],
         begin: u32,
         end: u32,
     ) -> Result<(f32, f32), Rejection> {
-        let span = last.ms.checked_sub(self.ms).ok_or(Rejection::Stale)?;
-        let start =
-            reference.partition_point(|s| s.ms < begin.max(self.ms.saturating_sub(SEARCH_MS)));
-        let window = &reference[start..];
-        let limit = window.partition_point(|s| s.ms <= end.min(last.ms + SEARCH_MS));
-        let window = &window[..limit];
-        // Early reference files have only the local scale.
-        if window.iter().all(|s| s.mask >> 64 == 0) {
-            self.mask &= u64::MAX as u128;
-            last.mask &= u64::MAX as u128;
-        }
-        let mut best = 1.0_f32;
-        let mut runner_up = 1.0_f32;
-        let mut winner = None;
-        let mut compared = 0;
-        // Only inspect pairs in the same walking leg and time window. A
-        // missing sample is allowed if both elapsed times still agree.
+        self.evidence(last, reference, begin, end)?.estimate(MODEL)
+    }
+
+    // Allow a missed capture when the elapsed times still agree.
+    fn compare_pairs(
+        self,
+        last: Self,
+        window: &[Self],
+        span: u32,
+        mut visit: impl FnMut(usize, usize, f32, u128),
+    ) {
         for (i, &a) in window.iter().enumerate() {
             if a.ms > self.ms + SEARCH_MS {
                 break;
@@ -203,16 +196,43 @@ impl Sample {
                 let Some((score, changes)) = self.distance(last, a, b) else {
                     continue;
                 };
-                compared += 1;
-                if score < best {
-                    runner_up = best;
-                    best = score;
-                    winner = Some((i, j, changes));
-                } else {
-                    runner_up = runner_up.min(score);
-                }
+                visit(i, j, score, changes);
             }
         }
+    }
+
+    pub(super) fn evidence(
+        mut self,
+        mut last: Self,
+        reference: &[Self],
+        begin: u32,
+        end: u32,
+    ) -> Result<Evidence, Rejection> {
+        let span = last.ms.checked_sub(self.ms).ok_or(Rejection::Stale)?;
+        let start =
+            reference.partition_point(|s| s.ms < begin.max(self.ms.saturating_sub(SEARCH_MS)));
+        let window = &reference[start..];
+        let limit = window.partition_point(|s| s.ms <= end.min(last.ms + SEARCH_MS));
+        let window = &window[..limit];
+        // Early reference files have only the local scale.
+        if window.iter().all(|s| s.mask >> 64 == 0) {
+            self.mask &= u64::MAX as u128;
+            last.mask &= u64::MAX as u128;
+        }
+        let mut best = 1.0_f32;
+        let mut runner_up = 1.0_f32;
+        let mut winner = None;
+        let mut compared = 0;
+        self.compare_pairs(last, window, span, |i, j, score, changes| {
+            compared += 1;
+            if score < best {
+                runner_up = best;
+                best = score;
+                winner = Some((i, j, changes));
+            } else {
+                runner_up = runner_up.min(score);
+            }
+        });
         let (i, j, changes) = winner.ok_or(Rejection::NeedPairs)?;
         let gap = runner_up - best;
         let a = self.ms as f32 - window[i].ms as f32;
@@ -223,8 +243,20 @@ impl Sample {
         if best >= MAX_ERROR {
             return Err(Rejection::WeakMatch);
         }
-        if gap < MIN_GAP {
+        // Even perfectly aligned timing cannot rescue a visual tie.
+        if !Evidence::plausible(best, gap) {
             return Err(Rejection::Ambiguous);
+        }
+        // Support is only for uncertainty about one endpoint. Two separate
+        // occurrences of a similar transition can both look perfectly timed.
+        if gap < MIN_GAP {
+            let mut repeated = false;
+            self.compare_pairs(last, window, span, |p, q, error, _| {
+                repeated |= p != i && q != j && error - best < MIN_GAP;
+            });
+            if repeated {
+                return Err(Rejection::Ambiguous);
+            }
         }
         if !dispersed(changes) {
             return Err(Rejection::LocalChange);
@@ -236,8 +268,10 @@ impl Sample {
             return Err(Rejection::Inconsistent);
         }
         let direction = a.signum();
-        let a = a - self.offset(window, i).unwrap_or_default();
-        let b = b - last.offset(window, j).unwrap_or_default();
+        let first = self.offset(window, i);
+        let second = last.offset(window, j);
+        let a = a - first.unwrap_or_default();
+        let b = b - second.unwrap_or_default();
         if a.abs().min(b.abs()) < 65. {
             return Err(Rejection::BelowThreshold);
         }
@@ -248,13 +282,13 @@ impl Sample {
         {
             return Err(Rejection::Inconsistent);
         }
-        // A weak match can still be much better than its runner-up. Limit
-        // its influence by its absolute quality as well as the margin.
-        let confidence = (gap * 3.).min(1. - best / MAX_ERROR);
-        if (confidence * 1000.).round() == 0. {
-            return Err(Rejection::WeakMatch);
-        }
-        Ok(((a + b) / 2., confidence))
+        Ok(Evidence {
+            a,
+            b,
+            best,
+            gap,
+            refined: first.is_some() && second.is_some(),
+        })
     }
 }
 
@@ -345,6 +379,23 @@ mod tests {
         let b = sample(300, LEFT ^ 0x3ff);
         let (_, confidence) = a.lag(b, &reference, 0, 600).unwrap();
         assert!((0.0..0.03).contains(&confidence));
+    }
+
+    #[test]
+    fn timing_can_resolve_one_endpoint_but_not_a_second_occurrence() {
+        let a = sample(300, 0);
+        let b = sample(450, LEFT);
+        // Five mismatches at 64 sites. The alternate end shares the start.
+        let mut reference = [ALL, 0, LEFT, LEFT ^ 31, STRIPES, ALL]
+            .into_iter()
+            .enumerate()
+            .map(|(i, signs)| sample(i as u32 * 150, signs))
+            .collect::<Vec<_>>();
+        assert_eq!(a.lag(b, &reference, 0, 750), Ok((150., 3. * 5. / 64.)));
+        // A second, disjoint occurrence would imply a lag of the opposite sign.
+        reference[3].signs = 0;
+        reference[4].signs = LEFT ^ 31;
+        assert_eq!(a.lag(b, &reference, 0, 750), Err(Rejection::Ambiguous));
     }
 
     #[test]

@@ -5,7 +5,7 @@ const ranges = {
   directionMilli: [-1000, 1000], errorMs: [0, 680], confidenceMilli: [0, 1000],
 };
 const allowed = {
-  os: ["windows", "linux", "macos", "android"], policy: ["fixed-v1", "fixed-v2"],
+  os: ["windows", "linux", "macos", "android"], policy: ["fixed-v1", "fixed-v2", "phase-v1"],
   visual: ["off", "noReference", "reference"], goal: ["fish", "shop", "place"],
   result: ["cast", "dialog", "success", "failure"],
 };
@@ -26,7 +26,7 @@ export const rejectionKeys = ["noReference", "needFrames", "stale", "needPairs",
 
 // Older tickets have no timing object. Never infer zero attempts from them.
 function validTiming({ timing, policy, visual, legs, samples, changes }) {
-  if (policy !== "fixed-v2" || !timing || typeof timing !== "object" || Array.isArray(timing)
+  if (policy === "fixed-v1" || !timing || typeof timing !== "object" || Array.isArray(timing)
       || Object.keys(timing).length !== 3) return false;
   const { checkedLegs, attempts, rejected } = timing;
   if (!Number.isSafeInteger(checkedLegs) || checkedLegs < changes || checkedLegs > legs
@@ -56,7 +56,7 @@ function validResult(r) {
     if (!values.includes(r[key])) return false;
   }
   if (Object.hasOwn(r,"shortcut") && !validShortcut(r.shortcut, r.plannedMs)) return false;
-  if (Object.hasOwn(r,"timing") && !validTiming(r)) return false;
+  if ((r.policy === "phase-v1" || Object.hasOwn(r,"timing")) && !validTiming(r)) return false;
   if ((r.result === "cast" && r.goal !== "fish") || (r.result === "dialog" && r.goal !== "shop")) return false;
   if (r.visual === "off" && r.samples !== 0) return false;
   if (r.changes === 0) return !r.deltaMs && !r.errorMs && !r.confidenceMilli && !r.directionMilli;

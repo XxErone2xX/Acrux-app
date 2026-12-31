@@ -1,5 +1,6 @@
 //! Advisory timing. Outcome labels never tune the controller or select a reference.
 mod collection;
+mod phase;
 mod screen;
 mod tiles;
 use super::shortcut::Shortcut;
@@ -51,9 +52,9 @@ impl ResultKind {
     }
 }
 
-// This release uses a common, deterministic baseline. A future, validated
-// offline model can replace this policy without consuming local outcomes.
+// A shared model estimates confidence. It never changes the controller gain.
 const FIXED_GAIN: f32 = 0.5;
+const MAX_ADJUSTMENT_MS: i32 = 100;
 const REFERENCES: usize = 8;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -226,7 +227,7 @@ impl Walk {
         let (lag, confidence) = estimate.ok()?;
         // The scheduler asks before the end of the leg. Even a fully
         // confident prediction can only move its deadline by 8% or 100 ms.
-        let limit = (duration as i32 / 100 * 8).min(100_000);
+        let limit = (duration as i32 / 100 * 8).min(MAX_ADJUSTMENT_MS * 1000);
         let change = (lag * 1000. * FIXED_GAIN * confidence)
             .round()
             .clamp(-(limit as f32), limit as f32) as i32;

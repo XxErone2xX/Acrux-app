@@ -1,4 +1,6 @@
 //! Reproducible screen timing experiment. No game capture or OS input.
+mod calibration;
+
 use super::{Frame, Sample};
 
 #[derive(Clone, Copy)]
@@ -68,10 +70,10 @@ struct Counts {
     max: f32,
 }
 
-impl Counts {
-    fn run(&mut self, scene: Scene, reference: &[Sample], trial: Trial) {
+impl Trial {
+    fn pairs(self, scene: Scene) -> impl Iterator<Item = Option<(Sample, Sample)>> {
         use Trial::*;
-        let live = match trial {
+        let live = match self {
             Panel => Scene { speed: 0., ..scene },
             Different => Scene {
                 seed: scene.seed + 7,
@@ -79,8 +81,8 @@ impl Counts {
             },
             _ => scene,
         };
-        for i in 5..20 {
-            let (offset, span) = if trial == Aligned {
+        (5..20).map(move |i| {
+            let (offset, span) = if self == Aligned {
                 (0, 150)
             } else {
                 (
@@ -89,24 +91,38 @@ impl Counts {
                 )
             };
             let t = i * 150 + offset;
-            let first = live.at(t, trial == Noise, false);
-            let last = live.at(t + span, trial == Noise, trial == Panel);
-            let delays: &[i32] = if trial == OnTime {
-                &[0]
-            } else {
-                &[-240, -125, 125, 240]
-            };
-            for &delay in delays {
+            let first = live.at(t, self == Noise, false);
+            let last = live.at(t + span, self == Noise, self == Panel);
+            first.zip(last)
+        })
+    }
+
+    fn delays(self) -> &'static [i32] {
+        if self == Self::OnTime {
+            &[0]
+        } else {
+            &[-240, -125, 125, 240]
+        }
+    }
+}
+
+fn shifted((mut a, mut b): (Sample, Sample), delay: i32) -> (Sample, Sample) {
+    a.ms = a.ms.checked_add_signed(delay).unwrap();
+    b.ms = b.ms.checked_add_signed(delay).unwrap();
+    (a, b)
+}
+
+impl Counts {
+    fn run(&mut self, scene: Scene, reference: &[Sample], trial: Trial) {
+        for pair in trial.pairs(scene) {
+            for &delay in trial.delays() {
                 self.attempts += 1;
-                let (Some(mut a), Some(mut b)) = (first, last) else {
-                    continue;
-                };
-                a.ms = a.ms.checked_add_signed(delay).unwrap();
-                b.ms = b.ms.checked_add_signed(delay).unwrap();
+                let Some(pair) = pair else { continue };
+                let (a, b) = shifted(pair, delay);
                 if let Ok((lag, confidence)) = a.lag(b, reference, 0, 3600) {
                     self.matched += 1;
                     // A different scene has no true lag. Count every match as spurious.
-                    if trial == Different {
+                    if trial == Trial::Different {
                         self.max = self.max.max(lag.abs() * confidence * super::FIXED_GAIN);
                     } else {
                         assert!(lag * delay as f32 > 0.);

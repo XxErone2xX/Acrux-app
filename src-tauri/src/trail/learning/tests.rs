@@ -119,6 +119,33 @@ fn fresh_evidence_can_rescue_a_short_leg_but_only_one_change_is_applied() {
 }
 
 #[test]
+fn cancelled_phase_keeps_the_walk_and_a_fresh_pair_can_still_correct_it() {
+    let mut l = Learning::default();
+    baseline(&mut l);
+    l.command("share", None).unwrap();
+    let id = start(&mut l, Goal::Fish);
+    // Accurate matches, but the two measured lags differ by a whole sample.
+    sample(&mut l, id, 1350, Some(8));
+    sample(&mut l, id, 1650, Some(9));
+    assert_eq!(l.adjust(0, 1.66), 0);
+    assert_eq!(l.adjust(0, 1.70), 0);
+    assert_eq!(l.walk.as_ref().unwrap().shift, 0);
+    sample(&mut l, id, 1800, Some(10));
+    assert_eq!(l.adjust(0, 1.81), 100_000);
+    assert_eq!(l.adjust(0, 1.84), 0);
+    l.finish(ResultKind::Unknown, 2.1);
+    l.confirm(Goal::Fish, 2.2).unwrap();
+    let event = &l.batch()[0];
+    assert_eq!(event["changes"], 1);
+    assert_eq!(
+        event["timing"],
+        serde_json::json!({
+            "checkedLegs": 1, "attempts": 2, "rejected": {"inconsistent": 1}
+        })
+    );
+}
+
+#[test]
 fn android_sample_spacing_uses_capture_time_despite_delivery_jitter() {
     const ORIGIN: i64 = 9_000_000_000_000;
     for receipts in [[1350, 1500, 1650], [1351, 1500, 1653]] {
@@ -724,7 +751,7 @@ fn retry_across_restarts_uses_only_the_same_public_fields_and_one_random_event_i
     assert_eq!(
         event,
         &serde_json::json!({
-            "id":uuid,"policy":"fixed-v2","os":std::env::consts::OS,"build":option_env!("GITHUB_RUN_NUMBER").and_then(|s|s.parse::<u32>().ok()).unwrap_or(0),
+            "id":uuid,"policy":"phase-v1","os":std::env::consts::OS,"build":option_env!("GITHUB_RUN_NUMBER").and_then(|s|s.parse::<u32>().ok()).unwrap_or(0),
             "visual":"reference","goal":"fish","result":"failure","legs":1,"plannedMs":2000,"elapsedMs":2000,
             "samples":2,"changes":1,"deltaMs":change/1000,"directionMilli":1000,"errorMs":150,
             "confidenceMilli":event["confidenceMilli"],
@@ -780,7 +807,7 @@ fn legacy_samples_and_pending_summaries_retain_their_original_meaning() {
     assert_eq!(rows[0]["policy"], "fixed-v1");
     assert!(rows[0].get("timing").is_none());
     assert!(rows[1].get("timing").is_some());
-    assert_eq!(rows[1]["policy"], "fixed-v2");
+    assert_eq!(rows[1]["policy"], "phase-v1");
 }
 
 #[test]
@@ -999,12 +1026,18 @@ fn pending_receipts_end_to_end() {
         jump_samples(&mut legacy, Some(4));
     }
     // Simulate a mixed-version queue after an update.
-    legacy.data.runs[0].timing = None;
     for run in &mut legacy.data.runs {
         run.result = ResultKind::Failure;
     }
+    let mut profile = serde_json::to_value(&legacy.data).unwrap();
+    profile["runs"][0].as_object_mut().unwrap().remove("timing");
+    profile["runs"][0]["ticket"]
+        .as_object_mut()
+        .unwrap()
+        .remove("policy");
+    profile["runs"][1]["ticket"]["policy"] = "fixed-v2".into();
     let file = dir.path().join(STORE);
-    std::fs::write(&file, serde_json::to_vec(&legacy.data).unwrap()).unwrap();
+    std::fs::write(&file, serde_json::to_vec(&profile).unwrap()).unwrap();
     let (tx, rx) = mpsc::sync_channel(1);
     {
         let mut state = crate::runtime();

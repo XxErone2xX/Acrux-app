@@ -4,7 +4,7 @@ type: history
 status: historical
 authority: historical
 summary: "알파 #116 이후 dev에서 타일 높이 후보와 별도 동의, 지름길 시도, 연속 화면 보정의 오차와 도착 확인, 공통 보정식과 동의 기반 수집을 검사했다."
-owners: [src-tauri/src/trail/terrain.rs, src-tauri/src/trail/terrain/verified.json, src-tauri/src/trail/terrain/tests.rs, src-tauri/src/trail/learning/screen.rs, src-tauri/src/trail/learning/replay.rs, src-tauri/src/trail/learning/tiles.rs, src-tauri/src/trail/shortcut.rs, src-tauri/src/trail/shortcut/tests.rs, src-tauri/src/trail/learning/collection.rs, src-tauri/src/trail/learning.rs, src-tauri/src/trail/learning/tests.rs, src-tauri/src/trail/desktop.rs, src-tauri/src/lib.rs, src-tauri/src/navigation.rs, src-tauri/src/fishing.rs, src-tauri/src/android.rs, src-tauri/src/windows.rs, src-tauri/src/linux.rs, src-tauri/src/macos.rs, src-tauri/gen/android/app/src/main/java/com/acrux/next/TileWalk.kt, src-tauri/gen/android/app/src/main/java/com/acrux/next/CaptureService.kt, src-tauri/gen/android/app/src/test/java/com/acrux/next/TileWalkTest.kt, src-tauri/gen/android/app/src/test/java/com/acrux/next/CaptureModeTest.kt, frontend/route-learning.ts, frontend/route-learning.test.cjs]
+owners: [src-tauri/src/trail/terrain.rs, src-tauri/src/trail/terrain/verified.json, src-tauri/src/trail/terrain/tests.rs, src-tauri/src/trail/learning/phase.rs, src-tauri/src/trail/learning/screen.rs, src-tauri/src/trail/learning/replay/calibration.rs, src-tauri/src/trail/learning/replay.rs, src-tauri/src/trail/learning/tiles.rs, src-tauri/src/trail/shortcut.rs, src-tauri/src/trail/shortcut/tests.rs, src-tauri/src/trail/learning/collection.rs, src-tauri/src/trail/learning.rs, src-tauri/src/trail/learning/tests.rs, src-tauri/src/trail/desktop.rs, src-tauri/src/lib.rs, src-tauri/src/navigation.rs, src-tauri/src/fishing.rs, src-tauri/src/android.rs, src-tauri/src/windows.rs, src-tauri/src/linux.rs, src-tauri/src/macos.rs, src-tauri/gen/android/app/src/main/java/com/acrux/next/TileWalk.kt, src-tauri/gen/android/app/src/main/java/com/acrux/next/CaptureService.kt, src-tauri/gen/android/app/src/test/java/com/acrux/next/TileWalkTest.kt, src-tauri/gen/android/app/src/test/java/com/acrux/next/CaptureModeTest.kt, frontend/route-learning.ts, frontend/route-learning.test.cjs]
 tags: [alpha, navigation, verification]
 related: [D-004, spec-fishing, spec-acceptance, current-now, tasks]
 ---
@@ -19,6 +19,7 @@ related: [D-004, spec-fishing, spec-acceptance, current-now, tasks]
 
 | 빌드 | 관련 기능 | 확인한 내용 | 남은 확인 | 근거 |
 | --- | --- | --- | --- | --- |
+| dev · PC와 Android | MOVE-01 | 세 가지 기준 간격에서 올바른 제안이 늘고 무관한 장면의 오탐 횟수는 유지됐다. | 같은 길에서의 실제 도착률 | [위상 보정](#위상-보정) |
 | 알파 #120 · PC와 Android | MOVE-01 | 첫 판단을 보류한 뒤 새 표본이 들어오자 한 번 보정했다. 캡처 간격 150ms에 전달 지연이 섞여도 보정량을 유지했다. | 같은 길을 반복할 때의 실제 도착률 | [걷기 보정 재시도](#걷기-보정-재시도) |
 | dev · Linux x86_64 | MOVE-01, FISH-01, SELL-01 | Rust 기본 184개와 별도로 실행한 성능·재생 검사 3개 통과. 포맷과 Clippy 검사도 완료했다. 기존 경고는 남아 있다. | Sober 실기기 이동 | [공통 보정 테스트](../../src-tauri/src/trail/learning/tests.rs) |
 | dev · 타일 높이 | MOVE-02, MOVE-01 | 검증 목록과 화면 후보의 분리, 방향별 0·1·2, 점프 버튼이 없을 때의 원본 재생, 독립 동의와 철회를 확인했다. | 실제 턱과 벽에서의 방향별 결과 | [공통 목록 검사](../../src-tauri/src/trail/terrain/tests.rs) |
@@ -36,6 +37,33 @@ related: [D-004, spec-fishing, spec-acceptance, current-now, tasks]
 - 모의 키보드와 터치 시계에서 다섯 구간의 첫 걷기를 60ms 늘리고 마지막 걷기를 30ms 줄였다. 중간 대기와 점프는 유지됐고 3,150ms 경로가 3,180ms에 끝났다.
 - Android 보정 함수가 두 번 모두 예외를 반환해도 두 구간이 원래 2초에 맞춰 끝났다. 판매 버튼 위치에 같은 파란색이 계속 보인 경우 도착은 미확인으로 남았다.
 - 낚시 재개 후 실제 투척 반응을 나타내는 합성 화면, 판매 대화와 상점의 순차적인 글자 인식 결과로 도착을 확인했다. 취소·만료된 투척, 입력 중단, 다른 목적지, 시간 초과와 중복 표시는 성공으로 만들지 않았다. 기록 개수 제한과 재시작, 손상 파일 보존, 삭제도 검사했다.
+
+## 위상 보정
+
+2026년 12월 31일 Arch Linux에서 PC와 Android 공통 [걷기 보정](../../src-tauri/src/trail/learning/phase.rs)을 검사했다. 실제 게임의 이동과 도착은 측정하지 않았다. 이 검사는 장면 한 쌍으로 보정을 제안할지, 제안할 때 몇 ms를 조절할지 평가한다.
+
+### 계수 선택과 비교
+
+- [재생 검사](../../src-tauri/src/trail/learning/replay/calibration.rs)는 무늬 112~175를 16개씩 네 묶음으로 나눴다. 상쇄 시차 60~150ms를 15ms 간격으로, 보강 가중치를 0.125~0.5까지 0.125 간격으로 조합했다. 기준 화면 간격과 무늬 묶음별로 올바른 제안 수가 줄거나 오차가 큰 제안, 무관한 장면의 오탐 횟수와 최대 크기, 작은 시차에 대한 제안 수가 늘면 제외했다.
+- 시차가 있는 경우 목표는 알려진 시차의 절반을 ±100ms로 제한한 값이다. 대조군의 목표와 보류한 제안의 출력은 0이다. 제곱 오차의 합이 가장 작은 **150ms, 0.5**를 공통 계수로 골랐다. 기기에서 재학습하지 않는다. 초기 실험에서 캡처 간격 차이를 직접 감점하면 불규칙한 기준에서 유효한 제안이 줄었다. 최종 방식은 장면을 먼저 고르고 각 시차를 보간한 뒤 [일치도](../decisions/spawn-tiles.md#화면-보정과-결과-수집)를 구한다.
+- 최종 검증은 무늬 4096~4159, 대비 4단계, 속도 5단계, 위치 15개를 사용했다. 각 기준 간격에서 일정한 간격, 전달 간격 변동, 잡음을 섞은 장면에 ±125ms와 ±240ms의 시차를 줬다. 방향이 맞고 추정 오차가 65ms 미만일 때만 올바른 제안으로 셌다. 표의 분모에는 표본을 구하지 못한 시도도 포함한다.
+
+| 기준 간격 | 올바른 제안 230,400쌍 중 #120 → 위상 | 무관한 장면 76,800쌍 중 오탐 #120 → 위상 | 최대 오탐 보정량 #120 → 위상 |
+| --- | ---: | ---: | ---: |
+| 150ms | 58,851 → 60,451 | 23 → 23 | 22.26 → 22.25ms |
+| 150~210ms | 45,718 → 46,178 | 82 → 82 | 59.92 → 57.85ms |
+| 150~300ms | 35,510 → 35,542 | 49 → 49 | 29.78 → 29.75ms |
+
+- 세 조건에서 방향 오류와 65ms 이상 추정 오류는 없었다. 정시와 패널만 변한 대조군은 둘 다 0건이었다. 작은 시차 ±15·30·60ms의 제안은 두 방식 모두 345,600쌍 중 2,258건이다. 65ms 기준은 실제 시차가 아닌 추정값에 적용된다.
+- 후보 보강은 유지하고 일치도만 1로 고정하면 올바른 제안은 142,174건, 위상을 사용하면 142,171건, #120은 140,079건이었다. 제안 수의 개선은 주로 한쪽 장면만 애매한 후보를 다시 인정한 효과다. 위상은 불일치한 보정량을 낮춘다. 무관한 두 장면이 같은 방향으로 틀리면 걸러내지 못할 수 있다. 150~300ms 조건에서는 올바른 제안 수가 소폭 늘어도 목표 보정량에 대한 제곱 오차 합은 #120보다 소폭 커졌다.
+- 기여받은 정지 화면 87장에서 가로·세로 55% 영역을 여섯 방향, 세 거리로 움직였다. 전체 구간과 종료 직전 120~340ms, 세 기준 간격에서 시차가 있는 563,760쌍 중 올바른 제안이 73,363건에서 73,648건으로 늘었다. 65ms 이상 오차는 두 방식 모두 244건, 정시 오탐은 140,940쌍 중 31건이었다. 같은 이미지를 반복 사용한 추가 검사이며 사용자별 독립 표본이나 실제 이동 성공률로 해석할 수 없다. 원본은 배포하지 않는다.
+
+### 실행 범위
+
+- Rust 기본 213개, [기존 재생](../../src-tauri/src/trail/learning/replay.rs), 위상 계수 선택과 별도 검증, 데스크톱 검사 4개, Android ARM64 컴파일, Android Release 단위 검사 40개를 통과했다. 포맷과 Clippy를 확인했고 기존 경고는 남았다.
+- [이동 검사](../../src-tauri/src/trail/learning/tests.rs)에서 시차가 150ms와 300ms일 때 보류하고 다음 장면에서 두 값이 모두 300ms가 되자 한 번만 100ms를 연장했다. 반복 장면, 방향 대칭, 국소 변화, 동의 여부와 결과에 따른 불변성도 검사했다.
+- 임시 수집기로 결과 17건과 타일 17묶음을 재전송했다. 결과 번호가 중복되지 않았고 `fixed-v1` 1건, `fixed-v2` 1건, `phase-v1` 15건으로 유지됐다. 신규 방식은 기존 `timing` 요약이 있어야 하며 캡처 시각·화면·경로 번호를 추가하지 않는다.
+- 재현 명령은 `cargo test --manifest-path src-tauri/Cargo.toml --locked --lib phase_calibration -- --ignored --nocapture`다. 표의 합성 재생에는 기여 화면과 운영 수집 자료가 필요 없다.
 
 ## 걷기 보정 재시도
 

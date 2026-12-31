@@ -30,6 +30,8 @@ enum Policy {
     Single,
     #[serde(rename = "fixed-v2")]
     Paired,
+    #[serde(rename = "phase-v1")]
+    Phase,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -45,7 +47,7 @@ impl Ticket {
     pub(super) fn new(enabled: bool, reference: bool) -> Self {
         Self {
             id: uuid::Uuid::new_v4().simple().to_string(),
-            policy: Policy::Paired,
+            policy: Policy::Phase,
             build: option_env!("GITHUB_RUN_NUMBER")
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(0),

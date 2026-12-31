@@ -123,7 +123,7 @@
       ],
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "e5a8fd7c963957f0fd6e309d842c281e768c62a77611144e8937a5a0644cabc4",
+      "sha256": "ab05ad9538fdf2d607abdd7827fe4cee2e770a09005254dd347f2bc2015a977d",
       "outbound": [
         "D-001",
         "D-004",
@@ -295,6 +295,7 @@
         "src-tauri/src/trail/shortcut.rs",
         "src-tauri/src/trail/terrain.rs",
         "src-tauri/src/trail/terrain/verified.json",
+        "src-tauri/src/trail/learning/phase.rs",
         "src-tauri/src/trail/learning/screen.rs",
         "src-tauri/src/trail/learning/tiles.rs",
         "src-tauri/src/trail/desktop.rs",
@@ -323,7 +324,7 @@
       ],
       "path": "docs/decisions/spawn-tiles.md",
       "title": "D-004 스폰에서 시작하는 타일 이동",
-      "sha256": "4de7d816a489373c39d291883876a2bd9ee7bd52a255d515da32e8ccc760c647",
+      "sha256": "12b356a8bcc2c23921e62646d87140c642a930e328b6ef58094ba03614d03fc9",
       "outbound": [
         "alpha-guide",
         "spec-acceptance",
@@ -453,7 +454,7 @@
       ],
       "path": "docs/mocs/domains.md",
       "title": "기능별 소스 위치",
-      "sha256": "651a1092587e950e4d60985fdd6f35d9293af8613aba373dd97893a80f330f55",
+      "sha256": "5742f4f38e7d4eb132b01ebfee8d3da4a23fc0a6c570a4e7804bacc844179f79",
       "outbound": [
         "D-004",
         "current-now",
@@ -608,13 +609,14 @@
       ],
       "path": "docs/spec/acceptance.md",
       "title": "인수 기준과 결정 사항",
-      "sha256": "60acb0c2770cf7fb7558fa1294ba553717efba7c4af8d342d4916e5fb951a4b9",
+      "sha256": "27cfe20a18564b5f5c55f78e65eba69d02a7cf99634f64b38a070b934e92805e",
       "outbound": [
         "D-004",
         "spec-connections",
         "spec-home",
         "tasks",
-        "verify-alpha-114-fixes"
+        "verify-alpha-114-fixes",
+        "verify-route-learning"
       ],
       "inbound": [
         "D-004",
@@ -804,6 +806,7 @@
         "src-tauri/src/trail.rs",
         "src-tauri/src/trail/shortcut.rs",
         "src-tauri/src/trail/terrain.rs",
+        "src-tauri/src/trail/learning/phase.rs",
         "src-tauri/src/trail/learning/screen.rs",
         "src-tauri/src/trail/learning/tiles.rs",
         "src-tauri/src/activities.rs",
@@ -818,12 +821,13 @@
       ],
       "path": "docs/spec/fishing.md",
       "title": "낚시·이동·판매",
-      "sha256": "383d60aeb8b24bcdb2e5041b53805d075ac4d478a71750b14bdcccb1302e1638",
+      "sha256": "6b3a23c649ed611cafd199d364109225d6cc77dbab397a8ddc4cb32483685d80",
       "outbound": [
         "D-004",
         "alpha-guide",
         "spec-acceptance",
         "spec-home",
+        "verify-route-learning",
         "verify-spawn-input",
         "verify-tablet-tracking"
       ],
@@ -1870,7 +1874,9 @@
         "src-tauri/src/trail/terrain.rs",
         "src-tauri/src/trail/terrain/verified.json",
         "src-tauri/src/trail/terrain/tests.rs",
+        "src-tauri/src/trail/learning/phase.rs",
         "src-tauri/src/trail/learning/screen.rs",
+        "src-tauri/src/trail/learning/replay/calibration.rs",
         "src-tauri/src/trail/learning/replay.rs",
         "src-tauri/src/trail/learning/tiles.rs",
         "src-tauri/src/trail/shortcut.rs",
@@ -1907,7 +1913,7 @@
       ],
       "path": "docs/verification/route-learning.md",
       "title": "스폰 경로의 화면 보정과 도착 기록 검사",
-      "sha256": "850e7d260ac4b4821d60c104e3843e4029dbdac16e8f26a91479c5d47ed3bc3c",
+      "sha256": "39b2c4841325e7f7e56b2f1c3fdd95334b1d7423c28940a898e61840ba97b3af",
       "outbound": [
         "D-004",
         "current-now",
@@ -1921,6 +1927,8 @@
         "D-004",
         "alpha-guide",
         "current-now",
+        "spec-acceptance",
+        "spec-fishing",
         "tasks",
         "verify-alpha-117-update",
         "verify-direct-collection"

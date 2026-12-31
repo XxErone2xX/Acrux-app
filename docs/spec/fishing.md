@@ -4,7 +4,7 @@ type: domain
 status: active
 authority: source
 summary: 낚시 보정, 이동 경로와 복구, 판매 및 디버깅 기준을 정의한다.
-owners: [src-tauri/src/fishing.rs, src-tauri/src/vision.rs, src-tauri/src/navigation.rs, src-tauri/src/trail.rs, src-tauri/src/trail/shortcut.rs, src-tauri/src/trail/terrain.rs, src-tauri/src/trail/learning/screen.rs, src-tauri/src/trail/learning/tiles.rs, src-tauri/src/activities.rs, src-tauri/gen/android/app/src/main/java/com/acrux/next/TileWalk.kt]
+owners: [src-tauri/src/fishing.rs, src-tauri/src/vision.rs, src-tauri/src/navigation.rs, src-tauri/src/trail.rs, src-tauri/src/trail/shortcut.rs, src-tauri/src/trail/terrain.rs, src-tauri/src/trail/learning/phase.rs, src-tauri/src/trail/learning/screen.rs, src-tauri/src/trail/learning/tiles.rs, src-tauri/src/activities.rs, src-tauri/gen/android/app/src/main/java/com/acrux/next/TileWalk.kt]
 tags: [spec, fishing]
 related: [spec-acceptance]
 ---
@@ -64,6 +64,7 @@ related: [spec-acceptance]
 - 같은 출발 방향과 이동 속도를 전제로 한다. 이동 단계는 입력 완료를 기다린다. 도중 정지, 입력 실패나 게임 창 이탈 시 누른 입력을 해제하고 뒤의 조작을 보내지 않는다. 로그의 경로 좌표는 입력으로 계산한 목표다. 실측한 도착·착지나 장애물 통과로 기록하지 않는다.
 - 알파 #117에서는 [지름길 시도](../decisions/spawn-tiles.md#지름길-시도)가 기본으로 켜져 있다. 이동 직전에 겹친 왕복을 줄이고 가까운 직각 모퉁이를 대각선으로 잇는다. 원본과 최종 타일, 점프·대기 위치와 길이는 보존한다. 지름길을 끄면 같은 원본으로 다시 걸을 수 있다. 이동 기록에 예상 단축 시간과 도착 여부를 구분해 표시한다.
 - 알파 #117에서는 같은 실행 경로와 화면 크기에서 사용자가 지정한 화면 기준으로 걷는 시간을 보정할 수 있다. 연속 두 장면에서 같은 위치의 변화가 일치해야 한다. 작은 표시만 바뀌거나 화면이 막힌 것처럼 보이거나 캡처가 없어도 타일 경로는 계속 실행한다. [보정 범위와 수집 조건](../decisions/spawn-tiles.md#화면-보정과-결과-수집)을 따른다.
+- dev에서는 화면 두 장이 가리키는 지연이나 앞섬이 일치할수록 보정량을 유지한다. [두 시차가 150ms 이상 벌어지거나 다른 지점에서 같은 장면이 반복되면](../verification/route-learning.md#위상-보정) 판단을 보류한다. 이때도 스폰 기준 타일 경로와 입력은 이어진다.
 - 길 실행 뒤 해당 낚시 투척이나 판매 대화에 대한 게임 반응을 확인하면 도착 성공을 기록한다. 불분명한 도착은 사용자가 성공·실패로 표시할 때까지 미확인이다. 정지와 입력 중단은 별도로 남긴다. 결과 표시는 해당 기기의 보정 방식을 바꾸지 않는다. 사용자가 별도로 동의한 이후 시작한 이동의 확정 결과만 요약해 전송한다.
 - 자동 낚시와 판매의 화면 확인, 버튼 보정과 클릭은 각 기능에서 수행한다. [사용 절차](../next.md#스폰에서-길-지정)와 [검사 범위](../verification/spawn-input.md)를 함께 확인한다.
 

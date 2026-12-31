@@ -33,6 +33,10 @@ try {
         assert.equal(row.measured, 16);
         assert.equal(row.attempts, 16);
         assert.equal(row.missing, 16);
+        const policies = db.prepare(`SELECT json_extract(payload,'$.policy') AS policy,
+          count(*) AS n FROM samples GROUP BY policy`).all();
+        assert.deepEqual(Object.fromEntries(policies.map(r => [r.policy, r.n])),
+          { "fixed-v1": 1, "fixed-v2": 1, "phase-v1": 15 });
       }
       console.log(name, n, "unique submissions");
     } finally { db.close(); }

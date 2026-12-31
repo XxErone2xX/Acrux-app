@@ -15,6 +15,8 @@ related: [verify-biome-sessions, verify-device-input, verify-spawn-input, feedba
 
 2026년 12월 31일(한국 시간) 기준 정식 Windows는 [v3.3.16 · daaf183](https://github.com/XxErone2xX/Acrux-app/releases/tag/v3.3.16), 알파는 [#120 · d5e527f](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-d5e527fa6b13f9e33c0eb3a0bff6257c023d3647)이다. [정식판 배포](../verification/release-protection.md#정식판-배포)와 [알파 배포](../verification/alpha-117-update.md#알파-120-배포)에 플랫폼별 검사를 기록했다.
 
+**dev · 위상 보정**  PC와 Android에서 [두 장면의 시차를 비교](../verification/route-learning.md#위상-보정)해 걷는 시간을 조절한다. 기준 화면이 없거나 시차가 충돌하면 원래 입력을 이어 간다. 합성 재생과 기여 화면을 활용한 검사에서 보정 제안 수와 오차를 확인했다. 실기기 도착률은 미확인이다.
+
 **알파 #120 · 걷기 보정**  PC와 Android에서 [같은 구간에 새 화면이 들어오면 다시 판단](../verification/route-learning.md#걷기-보정-재시도)하고 시간은 한 번만 바꾼다. Android는 캡처 시각을 쓴다. 결과 공유를 허용한 경우에만 보정 시도와 사유별 횟수를 함께 보낸다.
 
 **알파 #119 · PC 업데이트 확인**  #118에서 앱 시작 시 [업데이트 확인 버튼이 보이지 않는 문제](../verification/alpha-117-update.md#확인-버튼-표시)를 수정했다. 홈 오른쪽 아래와 **기능 찾기**에서 버전을 확인할 수 있다. Arch Linux에서 #118 → #119 자동 업데이트와 오프라인 재실행을 확인했다. 제보 기기에서 설치 자체가 실패했는지는 확인되지 않았다.
