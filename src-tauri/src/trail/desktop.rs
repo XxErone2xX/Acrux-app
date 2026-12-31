@@ -181,6 +181,7 @@ fn run_adjusted(
         }
         report(index + 1, seg);
         let mut eligible = seg.input.moving() && !seg.input.jump && seg.end_us - from >= 600_000;
+        let mut next_check = Duration::from_millis(340);
         loop {
             let at = now();
             if at >= until {
@@ -190,12 +191,13 @@ fn run_adjusted(
                 }
                 break;
             }
-            if eligible
-                && until - at <= Duration::from_millis(340)
-                && until - at > Duration::from_millis(120)
-            {
-                eligible = false;
+            if eligible && until - at <= next_check && until - at > Duration::from_millis(120) {
                 let delta = adjust(index).clamp(-100_000, 100_000);
+                if delta == 0 {
+                    next_check = until - at - Duration::from_millis(40);
+                    continue;
+                }
+                eligible = false;
                 shift += i64::from(delta);
                 until = start
                     + Duration::from_micros(u64::from(seg.end_us).saturating_add_signed(shift));
@@ -223,6 +225,48 @@ mod tests {
     use super::super::{Input, Recording};
     use super::*;
     use std::cell::Cell;
+
+    #[test]
+    fn a_late_match_moves_one_deadline_without_waiting_for_a_frame() {
+        let mut rec = Recording::default();
+        rec.sample(Input::keys(&[0x57]), 0);
+        rec.sample(Input::default(), 600_000);
+        let plan = rec.finish().unwrap().plan(100.).unwrap();
+        for delta in [0, 48_000, -48_000] {
+            let now = Cell::new(Duration::ZERO);
+            let mut checks = vec![];
+            let mut keys = vec![];
+            assert!(run_adjusted(
+                &plan,
+                || true,
+                |key, down| {
+                    keys.push((key, down));
+                    true
+                },
+                || now.get(),
+                |d| now.set(now.get() + d),
+                |_, _| {},
+                |index| {
+                    assert_eq!(index, 0);
+                    checks.push(now.get().as_millis());
+                    if now.get().as_millis() < 300 {
+                        0
+                    } else {
+                        delta
+                    }
+                }
+            ));
+            assert_eq!(keys, [(0x57, true), (0x57, false)]);
+            assert_eq!(now.get().as_micros() as i32, 600_000 + delta);
+            assert_eq!(&checks[..2], &[264, 304]);
+            if delta != 0 {
+                assert_eq!(checks.len(), 2);
+            } else {
+                assert!(checks.len() <= 6);
+                assert!(checks.iter().all(|t| (260..480).contains(t)));
+            }
+        }
+    }
 
     #[test]
     fn corrections_shift_the_clock_but_preserve_waits_and_jumps() {

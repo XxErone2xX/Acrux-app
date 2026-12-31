@@ -98,6 +98,8 @@ struct Outcome {
     direction_milli: i32,
     error_ms: u32,
     confidence_milli: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    timing: Option<super::Timing>,
     #[serde(skip_serializing_if = "Option::is_none")]
     shortcut: Option<Shortcut>,
 }
@@ -122,6 +124,7 @@ impl Outcome {
             direction_milli: r.metrics.direction_sum * 1000 / n as i32,
             error_ms: r.metrics.error_ms_sum / n,
             confidence_milli: r.metrics.confidence_milli_sum / n,
+            timing: r.timing.clone(),
             shortcut: r.shortcut,
         }
     }

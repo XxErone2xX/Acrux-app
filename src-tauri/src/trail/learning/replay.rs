@@ -103,7 +103,7 @@ impl Counts {
                 };
                 a.ms = a.ms.checked_add_signed(delay).unwrap();
                 b.ms = b.ms.checked_add_signed(delay).unwrap();
-                if let Some((lag, confidence)) = a.lag(b, reference, 0, 3600) {
+                if let Ok((lag, confidence)) = a.lag(b, reference, 0, 3600) {
                     self.matched += 1;
                     // A different scene has no true lag. Count every match as spurious.
                     if trial == Different {

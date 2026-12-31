@@ -216,12 +216,12 @@ class CaptureService : Service() {
                 // Route input is driven by the gesture worker, never by these frames.
                 if (mode == CaptureMode.GUIDE && tapper?.gameVisible == true &&
                     (previousFrame == 0L || image.timestamp - previousFrame >= 150_000_000L)) {
-                    val id = Native.routeVisualId()
+                    val id = Native.routeVisualId(image.timestamp)
                     if (id != 0L) {
                         previousFrame = image.timestamp
                         val plane = image.planes[0]
                         Native.frame(plane.buffer, image.width, image.height, plane.rowStride,
-                            plane.pixelStride, tapper.debugVisible(), id)
+                            plane.pixelStride, tapper.debugVisible(), id, image.timestamp)
                     }
                 }
                 return
@@ -237,7 +237,7 @@ class CaptureService : Service() {
             if (image.timestamp > previousFrame && image.timestamp - previousFrame < interval * 1_000_000L) return
             previousFrame = image.timestamp
             val plane = image.planes[0]
-            val tap = Native.frame(plane.buffer, image.width, image.height, plane.rowStride, plane.pixelStride, tapper.debugVisible(), 0L)
+            val tap = Native.frame(plane.buffer, image.width, image.height, plane.rowStride, plane.pixelStride, tapper.debugVisible(), 0L, 0L)
             if (tap != null) tapper.input(tap)
             if (Native.routeOnly()) { tapper.scheduleRoute(); refresh() }
         }
@@ -277,7 +277,7 @@ class CaptureService : Service() {
             val active = running ?: Native.active()
             val route = active && Native.routeOnly()
             val next = CaptureMode.select(tapper?.gameVisible == true, active, tapper?.waitingForStick() == true,
-                route, route && !service.guideUnavailable && Native.routeVisualId() != 0L)
+                route, route && !service.guideUnavailable && Native.routeVisualId(0L) != 0L)
             if (service.requested == next) return
             service.requested = next
             service.handler.post { service.updateDisplay() }

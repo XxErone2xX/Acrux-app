@@ -123,7 +123,7 @@
       ],
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "7e6238d6167f9c972b9f4c0626dbb05d029df4bd82a047f3b3ccf49cc01f545d",
+      "sha256": "05215d5bab9855a2a0004c485f16e0f321b3bac497a457eda10989265a2c03c1",
       "outbound": [
         "D-001",
         "D-004",
@@ -323,7 +323,7 @@
       ],
       "path": "docs/decisions/spawn-tiles.md",
       "title": "D-004 스폰에서 시작하는 타일 이동",
-      "sha256": "87e3a3ee15f8d5e936db9fda508eda0358101c1a3bf603755542be7b29f3832e",
+      "sha256": "4de7d816a489373c39d291883876a2bd9ee7bd52a255d515da32e8ccc760c647",
       "outbound": [
         "alpha-guide",
         "spec-acceptance",
@@ -608,7 +608,7 @@
       ],
       "path": "docs/spec/acceptance.md",
       "title": "인수 기준과 결정 사항",
-      "sha256": "84cdabf84b63f1e56d51af22c01a7878fe67986af98d81cc5d293696ccc0e989",
+      "sha256": "60acb0c2770cf7fb7558fa1294ba553717efba7c4af8d342d4916e5fb951a4b9",
       "outbound": [
         "D-004",
         "spec-connections",
@@ -1905,7 +1905,7 @@
       ],
       "path": "docs/verification/route-learning.md",
       "title": "스폰 경로의 화면 보정과 도착 기록 검사",
-      "sha256": "a92933abaacd2503e298ace5ff99a37e96fdc4bd5f6b63cc0136c54ade71df2b",
+      "sha256": "1d2985f2884cf3bea3c611584af5ab0422672f74b430f78abd8f92e62ba02004",
       "outbound": [
         "D-004",
         "current-now",

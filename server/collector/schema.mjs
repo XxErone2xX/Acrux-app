@@ -21,9 +21,33 @@ function validShortcut(value, plannedMs) {
 
 const validId = id => typeof id === "string" && /^[a-f0-9]{12}4[a-f0-9]{3}[89ab][a-f0-9]{15}$/.test(id);
 
+export const rejectionKeys = ["noReference", "needFrames", "stale", "needPairs", "weakMatch",
+  "ambiguous", "localChange", "belowThreshold", "inconsistent"];
+
+// Older tickets have no timing object. Never infer zero attempts from them.
+function validTiming({ timing, policy, visual, legs, samples, changes }) {
+  if (policy !== "fixed-v2" || !timing || typeof timing !== "object" || Array.isArray(timing)
+      || Object.keys(timing).length !== 3) return false;
+  const { checkedLegs, attempts, rejected } = timing;
+  if (!Number.isSafeInteger(checkedLegs) || checkedLegs < changes || checkedLegs > legs
+      || !Number.isSafeInteger(attempts) || attempts < checkedLegs
+      || attempts > Math.min(3 * checkedLegs, checkedLegs + samples)
+      || !rejected || typeof rejected !== "object" || Array.isArray(rejected)) return false;
+  let total = changes;
+  for (const [reason, count] of Object.entries(rejected)) {
+    if (!rejectionKeys.includes(reason) || !Number.isSafeInteger(count) || count < 1 || count > attempts) return false;
+    total += count;
+  }
+  if (total !== attempts) return false;
+  if (visual === "off") return attempts === 0;
+  if (visual === "noReference") return attempts === checkedLegs && attempts === (rejected.noReference ?? 0);
+  return !Object.hasOwn(rejected, "noReference");
+}
+
 function validResult(r) {
   if (!r || typeof r !== "object" || Array.isArray(r)
-      || Object.keys(r).length !== 1 + Object.keys(ranges).length + Object.keys(allowed).length + Number(Object.hasOwn(r,"shortcut"))
+      || Object.keys(r).length !== 1 + Object.keys(ranges).length + Object.keys(allowed).length
+        + Number(Object.hasOwn(r,"shortcut")) + Number(Object.hasOwn(r,"timing"))
       || !validId(r.id)) return false;
   for (const [key, [low, high]] of Object.entries(ranges)) {
     if (!Number.isSafeInteger(r[key]) || r[key] < low || r[key] > high) return false;
@@ -32,6 +56,7 @@ function validResult(r) {
     if (!values.includes(r[key])) return false;
   }
   if (Object.hasOwn(r,"shortcut") && !validShortcut(r.shortcut, r.plannedMs)) return false;
+  if (Object.hasOwn(r,"timing") && !validTiming(r)) return false;
   if ((r.result === "cast" && r.goal !== "fish") || (r.result === "dialog" && r.goal !== "shop")) return false;
   if (r.visual === "off" && r.samples !== 0) return false;
   if (r.changes === 0) return !r.deltaMs && !r.errorMs && !r.confidenceMilli && !r.directionMilli;

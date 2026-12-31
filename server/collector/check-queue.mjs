@@ -26,6 +26,14 @@ try {
     try {
       const { n } = db.prepare("SELECT count(*) AS n FROM samples").get();
       assert.equal(n, 17);
+      if (name === "route-results") {
+        const row = db.prepare(`SELECT count(json_extract(payload,'$.timing')) AS measured,
+          sum(json_extract(payload,'$.timing.attempts')) AS attempts,
+          sum(json_extract(payload,'$.timing.rejected.noReference')) AS missing FROM samples`).get();
+        assert.equal(row.measured, 16);
+        assert.equal(row.attempts, 16);
+        assert.equal(row.missing, 16);
+      }
       console.log(name, n, "unique submissions");
     } finally { db.close(); }
   }

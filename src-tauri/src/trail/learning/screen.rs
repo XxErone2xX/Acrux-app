@@ -1,5 +1,5 @@
 //! Sparse, ordered screen evidence shared by timing and terrain review.
-use super::{Frame, MIN_INTERVAL_MS};
+use super::{Frame, Rejection, MIN_INTERVAL_MS};
 use serde::{Deserialize, Serialize};
 
 pub(super) const MIN_SHARED: u32 = 20;
@@ -170,8 +170,8 @@ impl Sample {
         reference: &[Self],
         begin: u32,
         end: u32,
-    ) -> Option<(f32, f32)> {
-        let span = last.ms.checked_sub(self.ms)?;
+    ) -> Result<(f32, f32), Rejection> {
+        let span = last.ms.checked_sub(self.ms).ok_or(Rejection::Stale)?;
         let start =
             reference.partition_point(|s| s.ms < begin.max(self.ms.saturating_sub(SEARCH_MS)));
         let window = &reference[start..];
@@ -213,33 +213,48 @@ impl Sample {
                 }
             }
         }
-        let (i, j, changes) = winner?;
+        let (i, j, changes) = winner.ok_or(Rejection::NeedPairs)?;
         let gap = runner_up - best;
         let a = self.ms as f32 - window[i].ms as f32;
         let b = last.ms as f32 - window[j].ms as f32;
-        if compared < 3
-            || best >= MAX_ERROR
-            || gap < MIN_GAP
-            || !dispersed(changes)
-            || a.signum() != b.signum()
-            || a.abs().min(b.abs()) < 65.
-        {
-            return None;
+        if compared < 3 {
+            return Err(Rejection::NeedPairs);
+        }
+        if best >= MAX_ERROR {
+            return Err(Rejection::WeakMatch);
+        }
+        if gap < MIN_GAP {
+            return Err(Rejection::Ambiguous);
+        }
+        if !dispersed(changes) {
+            return Err(Rejection::LocalChange);
+        }
+        if a.abs().min(b.abs()) < 65. {
+            return Err(Rejection::BelowThreshold);
+        }
+        if a.signum() != b.signum() {
+            return Err(Rejection::Inconsistent);
         }
         let direction = a.signum();
         let a = a - self.offset(window, i).unwrap_or_default();
         let b = b - last.offset(window, j).unwrap_or_default();
+        if a.abs().min(b.abs()) < 65. {
+            return Err(Rejection::BelowThreshold);
+        }
         if (direction * a).min(direction * b) < 65.
             || a.abs().max(b.abs()) > SEARCH_MS as f32
             || (a - b).abs() > MIN_INTERVAL_MS as f32
             || b - a >= span as f32
         {
-            return None;
+            return Err(Rejection::Inconsistent);
         }
         // A weak match can still be much better than its runner-up. Limit
         // its influence by its absolute quality as well as the margin.
         let confidence = (gap * 3.).min(1. - best / MAX_ERROR);
-        Some(((a + b) / 2., confidence))
+        if (confidence * 1000.).round() == 0. {
+            return Err(Rejection::WeakMatch);
+        }
+        Ok(((a + b) / 2., confidence))
     }
 }
 
@@ -306,14 +321,14 @@ mod tests {
         for (ms, lag) in [(600, 150.), (300, -150.)] {
             let a = sample(ms, 0);
             let b = sample(ms + 150, LEFT);
-            assert_eq!(a.lag(b, &reference, 0, 1200), Some((lag, 1.)));
+            assert_eq!(a.lag(b, &reference, 0, 1200), Ok((lag, 1.)));
         }
         reference[7].signs = LEFT;
         let a = sample(600, 0);
         let b = sample(750, LEFT);
-        assert!(a.lag(b, &reference, 0, 1200).is_none());
+        assert!(a.lag(b, &reference, 0, 1200).is_err());
         // A repeat outside the walking leg does not create ambiguity.
-        assert_eq!(a.lag(b, &reference, 0, 850), Some((150., 1.)));
+        assert_eq!(a.lag(b, &reference, 0, 850), Ok((150., 1.)));
     }
 
     #[test]
@@ -344,12 +359,12 @@ mod tests {
         a.mask = LEFT;
         b.mask = LEFT;
         assert_eq!(a.cost(reference[1]), 0.25);
-        assert!(a.lag(b, &reference, 0, 600).is_none());
+        assert!(a.lag(b, &reference, 0, 600).is_err());
         // Current captures can have an additional entire scale of contrast.
         a.mask = u128::MAX;
         b.mask = u128::MAX;
         b.signs |= ALL << 64;
-        assert_eq!(a.lag(b, &reference, 0, 600), Some((150., 1.)));
+        assert_eq!(a.lag(b, &reference, 0, 600), Ok((150., 1.)));
     }
 
     #[test]
@@ -379,10 +394,10 @@ mod tests {
             sample(450, STRIPES),
             sample(600, ALL),
         ];
-        assert!(a.lag(b, &reference, 0, 600).is_some());
+        assert!(a.lag(b, &reference, 0, 600).is_ok());
         a.mask = LEFT;
         b.mask = ALL ^ LEFT;
-        assert!(a.lag(b, &reference, 0, 600).is_none());
+        assert!(a.lag(b, &reference, 0, 600).is_err());
         a.mask = ALL;
         b.mask = ALL << 64;
         b.signs <<= 64;
@@ -391,11 +406,11 @@ mod tests {
             signs: s.signs | s.signs << 64,
             ..s
         });
-        assert!(a.lag(b, &both, 0, 600).is_none());
+        assert!(a.lag(b, &both, 0, 600).is_err());
         // Two scales over 19 sites are still only 19 sites.
         a.mask = 0x7ffff | 0x7ffff << 64;
         b.mask = a.mask;
         b.signs |= LEFT;
-        assert!(a.lag(b, &both, 0, 600).is_none());
+        assert!(a.lag(b, &both, 0, 600).is_err());
     }
 }

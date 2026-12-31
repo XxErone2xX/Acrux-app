@@ -359,8 +359,8 @@ object Native {
     @JvmStatic external fun setPoint(key: String, x: Double, y: Double): String?
     @JvmStatic external fun navigation(): String
     @JvmStatic external fun recordPad(generation: Int, x: Int, y: Int, jump: Boolean, micros: Long)
-    @JvmStatic external fun routeStep(generation: Int, index: Int)
-    @JvmStatic external fun routeVisualId(): Long
+    @JvmStatic external fun routeStep(generation: Int, index: Int, nowNanos: Long)
+    @JvmStatic external fun routeVisualId(captureNanos: Long): Long
     @JvmStatic external fun routeAdjust(generation: Int, index: Int): Int
     @JvmStatic external fun routeOnly(): Boolean
     @JvmStatic external fun routeTick(width: Int, height: Int): IntArray?
@@ -368,5 +368,5 @@ object Native {
     @JvmStatic external fun generation(): Int
     @JvmStatic external fun clearRoute(sell: Boolean): String?
     @JvmStatic external fun control(operation: Int): String?
-    @JvmStatic external fun frame(buffer: ByteBuffer, width: Int, height: Int, rowStride: Int, pixelStride: Int, debugMask: Boolean, routeId: Long): IntArray?
+    @JvmStatic external fun frame(buffer: ByteBuffer, width: Int, height: Int, rowStride: Int, pixelStride: Int, debugMask: Boolean, routeId: Long, captureNanos: Long): IntArray?
 }

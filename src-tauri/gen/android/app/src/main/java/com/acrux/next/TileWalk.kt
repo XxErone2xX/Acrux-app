@@ -165,8 +165,14 @@ internal object TileWalk {
                     }
                     var remaining = deadline - hand.nanos()
                     if (eligible && remaining in (120 * MS + 1)..(340 * MS)) {
-                        eligible = false
-                        val correction = try { adjustUs((i - HEADER) / 4) } catch (_: RuntimeException) { 0 }
+                        val correction = try {
+                            adjustUs((i - HEADER) / 4)
+                        } catch (_: RuntimeException) {
+                            eligible = false
+                            0
+                        }
+                        // A later stroke may have a new frame. Never wait for one.
+                        if (correction != 0) eligible = false
                         val delta = correction.coerceIn(-100_000, 100_000) * 1000L
                         deadline += delta
                         shift += delta

@@ -10,7 +10,12 @@ use collection::Ticket;
 use screen::Sample;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::{collections::VecDeque, io::Write, path::PathBuf, sync::Arc};
+use std::{
+    collections::{BTreeMap, VecDeque},
+    io::Write,
+    path::PathBuf,
+    sync::Arc,
+};
 
 const HISTORY: usize = 64;
 const TRACE_LIMIT: usize = 512;
@@ -67,6 +72,38 @@ struct Metrics {
     confidence_milli_sum: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Rejection {
+    NoReference,
+    NeedFrames,
+    Stale,
+    NeedPairs,
+    WeakMatch,
+    Ambiguous,
+    LocalChange,
+    BelowThreshold,
+    Inconsistent,
+}
+
+// Only counted for walks that started with a result-sharing ticket. Never
+// include frame times, scene signatures, leg numbers or route identifiers.
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Timing {
+    checked_legs: u32,
+    attempts: u32,
+    rejected: BTreeMap<Rejection, u32>,
+}
+
+#[derive(Default)]
+struct LegChecks {
+    index: usize,
+    samples: usize,
+    attempts: u8,
+    done: bool,
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 struct Record {
@@ -83,6 +120,8 @@ struct Record {
     delta_us: i32,
     #[serde(default)]
     metrics: Metrics,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    timing: Option<Timing>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     ticket: Option<Ticket>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -109,11 +148,12 @@ struct Walk {
     plan: Arc<[Segment]>,
     reference: Vec<Sample>,
     start: Option<f64>,
+    #[cfg(any(target_os = "android", test))]
+    capture_origin_ns: Option<i64>,
     shift: i32,
     windows: Vec<(u32, u32)>,
     consecutive: u32,
-    // One optional adjustment per leg. Never adjust the jump or wait clock.
-    adjusted: Option<usize>,
+    checks: LegChecks,
 }
 impl Walk {
     fn elapsed(&self, now: f64) -> u32 {
@@ -123,33 +163,67 @@ impl Walk {
         (self.elapsed(now) as i64 - i64::from(self.shift / 1000)).max(0) as u32
     }
 
+    fn estimate(&self, begin: u32, end: u32, now: f64) -> Result<(f32, f32), Rejection> {
+        if self.reference.is_empty() {
+            return Err(Rejection::NoReference);
+        }
+        let [.., prev, last] = self.record.trace.as_slice() else {
+            return Err(Rejection::NeedFrames);
+        };
+        if self.consecutive < 2 || prev.ms < begin {
+            return Err(Rejection::NeedFrames);
+        }
+        if self.position(now).saturating_sub(last.ms) > MIN_INTERVAL_MS + 75
+            || last.ms.saturating_sub(prev.ms) > MIN_INTERVAL_MS * 2
+            || last.ms <= prev.ms
+        {
+            return Err(Rejection::Stale);
+        }
+        prev.lag(*last, &self.reference, begin, end)
+    }
+
     fn adjustment(&mut self, index: usize, now: f64) -> Option<i32> {
         let seg = *self.plan.get(index)?;
-        if self.adjusted.is_some_and(|i| i >= index) {
+        if index < self.checks.index {
             return None;
         }
-        self.adjusted = Some(index);
         let begin = if index == 0 {
             0
         } else {
             self.plan[index - 1].end_us
         };
         let duration = seg.end_us - begin;
-        if seg.input.jump || !seg.input.moving() || duration < 600_000 || self.consecutive < 2 {
+        if seg.input.jump || !seg.input.moving() || duration < 600_000 {
             return None;
         }
-        let pos = self.position(now);
-        let last = self.record.trace.last()?;
-        let prev = self.record.trace.iter().rev().nth(1)?;
-        if prev.ms < begin / 1000
-            || pos.saturating_sub(last.ms) > MIN_INTERVAL_MS + 75
-            || last.ms.saturating_sub(prev.ms) > MIN_INTERVAL_MS * 2
-            || last.ms <= prev.ms
+        if index != self.checks.index {
+            self.checks = LegChecks {
+                index,
+                ..Default::default()
+            };
+        }
+        // The 220 ms window can include at most two fresh 150 ms samples
+        // after the first check. Polling the same evidence costs no attempt.
+        let samples = self.record.trace.len();
+        if self.checks.done
+            || self.checks.attempts >= 3
+            || (self.checks.attempts > 0 && self.checks.samples == samples)
         {
             return None;
         }
-        let (lag, confidence) =
-            prev.lag(*last, &self.reference, begin / 1000, seg.end_us / 1000)?;
+        self.checks.attempts += 1;
+        self.checks.samples = samples;
+        let estimate = self.estimate(begin / 1000, seg.end_us / 1000, now);
+        if let Some(stats) = &mut self.record.timing {
+            stats.checked_legs += u32::from(self.checks.attempts == 1);
+            stats.attempts += 1;
+            if let Err(reason) = estimate {
+                *stats.rejected.entry(reason).or_default() += 1;
+            }
+        }
+        // The reference is fixed at departure. Only new live evidence can change.
+        self.checks.done = estimate.is_ok() || self.reference.is_empty();
+        let (lag, confidence) = estimate.ok()?;
         // The scheduler asks before the end of the leg. Even a fully
         // confident prediction can only move its deadline by 8% or 100 ms.
         let limit = (duration as i32 / 100 * 8).min(100_000);
@@ -359,6 +433,7 @@ impl Learning {
             changes: 0,
             delta_us: 0,
             metrics: Metrics::default(),
+            timing: ticket.as_ref().map(|_| Timing::default()),
             ticket,
             shortcut,
             tiles: Vec::new(),
@@ -373,8 +448,10 @@ impl Learning {
             plan,
             reference: reference.map(|r| r.trace.clone()).unwrap_or_default(),
             start: None,
+            #[cfg(any(target_os = "android", test))]
+            capture_origin_ns: None,
             shift: 0,
-            adjusted: None,
+            checks: LegChecks::default(),
             consecutive: 0,
             windows,
         });
@@ -382,6 +459,48 @@ impl Learning {
     pub fn start(&mut self, now: f64) {
         if let Some(w) = &mut self.walk {
             w.start.get_or_insert(now);
+        }
+    }
+    #[cfg(any(target_os = "android", test))]
+    pub fn start_capture(&mut self, now: f64, origin_ns: i64) {
+        self.start(now);
+        if let Some(w) = &mut self.walk {
+            w.capture_origin_ns.get_or_insert(origin_ns);
+        }
+    }
+    // Align the two monotonic clocks once, at departure. Recomputing the
+    // offset on every callback would reintroduce delivery jitter.
+    #[cfg(any(target_os = "android", test))]
+    fn captured_at(&self, ns: i64, now: f64) -> Option<f64> {
+        let w = self.walk.as_ref()?;
+        let elapsed_ns = ns.checked_sub(w.capture_origin_ns?)?;
+        // Round before converting to seconds so two half-ms timestamps
+        // exactly 150 ms apart cannot end up 149 ms apart by cancellation.
+        let elapsed_ms = elapsed_ns.checked_add(500_000)? / 1_000_000;
+        let at = w.start? + elapsed_ms as f64 / 1000.;
+        (ns > 0 && elapsed_ns >= 0 && at <= now + 0.005).then_some(at)
+    }
+    #[cfg(any(target_os = "android", test))]
+    pub fn capture_id(&self, ns: i64, now: f64) -> i64 {
+        // Zero requests surface warm-up only. An early image must not start
+        // the 150 ms throttle before the sampling window actually opens.
+        let ready = if ns == 0 {
+            self.sample_wait_ms(now).is_some_and(|ms| ms <= 100)
+        } else {
+            self.captured_at(ns, now)
+                .and_then(|at| self.sample_wait_ms(at))
+                == Some(0)
+        };
+        if ready {
+            self.sample_id()
+        } else {
+            0
+        }
+    }
+    #[cfg(any(target_os = "android", test))]
+    pub fn sample_captured(&mut self, id: i64, ns: i64, now: f64, frame: &Frame<'_>) {
+        if let Some(at) = self.captured_at(ns, now) {
+            self.sample(id, at, frame);
         }
     }
     pub fn sample_id(&self) -> i64 {
@@ -528,6 +647,7 @@ impl Learning {
         {
             if !results {
                 run.ticket = None;
+                run.timing = None;
             }
             if !tiles {
                 run.tile_ticket = None;

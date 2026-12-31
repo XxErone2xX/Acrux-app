@@ -37,6 +37,32 @@ test("the existing opt-in summaries and separate coordinates are accepted", () =
   assert.ok(!validBatch(batch(sample()), true));
 });
 
+test("only measured attempts and known rejection counts can accompany a result", () => {
+  const timing = { checkedLegs: 1, attempts: 2, rejected: { needFrames: 1 } };
+  const measured = sample({ timing });
+  const unchanged = { changes: 0, deltaMs: 0, directionMilli: 0, errorMs: 0, confidenceMilli: 0 };
+  const empty = { checkedLegs: 0, attempts: 0, rejected: {} };
+  const missing = { checkedLegs: 1, attempts: 1, rejected: { noReference: 1 } };
+  assert.ok(validBatch(batch(sample(), measured, sample({ ...unchanged, timing: missing, visual: "noReference" }),
+    sample({ ...unchanged, timing: empty, visual: "off", samples: 0 }))));
+  for (const patch of [
+    null, [], {}, { ...timing, frames: [1] }, { ...timing, checkedLegs: 0 },
+    { ...timing, checkedLegs: 5 }, { ...timing, attempts: 1 }, { ...timing, attempts: 2.5 },
+    { ...timing, attempts: 4, rejected: { stale: 3 } }, { ...timing, rejected: [] },
+    { ...timing, rejected: { x: 1 } }, { ...timing, rejected: { stale: -1, needFrames: 2 } },
+    { ...timing, rejected: { noReference: 1 } }, { ...timing, rejected: { weakMatch: "1" } },
+  ]) assert.equal(validBatch(batch(sample({ timing: patch }))), false);
+  assert.equal(validBatch(batch(sample({ timing, policy: "fixed-v1" }))), false);
+  assert.equal(validBatch(batch(sample({ ...unchanged, timing: missing, visual: "off", samples: 0 }))), false);
+  const full = batch(...Array.from({ length: 8 }, () => sample({
+    timing: { checkedLegs: 4, attempts: 9, rejected: { needFrames: 1, stale: 1, needPairs: 1,
+      weakMatch: 1, ambiguous: 1, localChange: 1, belowThreshold: 1, inconsistent: 1 } },
+    shortcut: { corners: 1, backtracks: 2, savedMs: 90 },
+  })));
+  assert.ok(validBatch(full));
+  assert.ok(Buffer.byteLength(JSON.stringify(full)) <= 8192);
+});
+
 test("extra fields, inconsistent metrics, non-neighbours and malformed batches are rejected", () => {
   for (const patch of [{ screenshot: [] }, { user: 2 }, { coords: [1, 2] }, { id: "abc" },
     { visual: "off" }, { result: "unknown" }, { goal: "shop" }, { samples: 513 },
@@ -57,7 +83,7 @@ test("extra fields, inconsistent metrics, non-neighbours and malformed batches a
 
 test("POST receipts survive restarts, stores are separate, and HTTP cannot read them", async t => {
   const dir = temp(t);
-  const r = sample(), c = candidate();
+  const r = sample({ timing: { checkedLegs: 1, attempts: 2, rejected: { stale: 1 } } }), c = candidate();
   const received = [];
   for (let round = 0; round < 2; ++round) {
     const server = collector(dir).listen(0, "127.0.0.1");

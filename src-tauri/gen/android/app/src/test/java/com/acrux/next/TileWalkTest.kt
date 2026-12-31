@@ -46,12 +46,27 @@ class TileWalkTest {
                 checks.add(i)
                 if (!guide) 0 else if (i == 0) 60_000 else -30_000
             })
-            assertEquals(listOf(0,4),checks)
+            assertEquals(listOf(0,4),checks.distinct())
+            if (guide) assertEquals(2, checks.size) else assertTrue(checks.size > 2)
             val shift = if (guide) 60L else 0L
             assertEquals(listOf(0L,1000+shift,1200+shift,2000+shift,2150+shift),starts)
             assertEquals(if (guide) 3180L else 3150L, hand.ns/1_000_000)
             assertTrue(hand.released)
         }
+    }
+
+    @Test fun aLaterFrameCanCorrectAShortWalkOnlyOnce() {
+        val hand = FakeHand()
+        val checks = mutableListOf<Long>()
+        assertTrue(TileWalk.play(hand,packet(0,-1,0,600_000),{true},{}) { index ->
+            assertEquals(0, index)
+            checks.add(hand.ns / 1_000_000L)
+            if (checks.size == 1) 0 else 48_000
+        })
+        assertEquals(listOf(290L, 390L), checks)
+        assertEquals(648_000_000L, hand.ns)
+        assertTrue(hand.released)
+        assertEquals(listOf(Triple(hand.ns,true,false)), hand.lifts)
     }
 
     @Test fun unavailableGuideCannotCancelARecordedWalk() {

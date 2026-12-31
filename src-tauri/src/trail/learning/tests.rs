@@ -25,6 +25,10 @@ fn start(l: &mut Learning, goal: Goal) -> i64 {
 
 // Deterministic textured scenes with no saved images. None is a blank screen.
 fn sample(l: &mut Learning, id: i64, ms: u32, scene: Option<u8>) {
+    with_frame(scene, |frame| l.sample(id, ms as f64 / 1000., frame));
+}
+
+fn with_frame(scene: Option<u8>, read: impl FnOnce(&Frame<'_>)) {
     let (w, h) = SIZE;
     let mut pixels = vec![0; w * h * 4];
     if let Some(seed) = scene {
@@ -46,7 +50,7 @@ fn sample(l: &mut Learning, id: i64, ms: u32, scene: Option<u8>) {
         }
     }
     let f = Frame::new(&pixels, w, h, w * 4, 4, false).unwrap();
-    l.sample(id, ms as f64 / 1000., &f);
+    read(&f);
 }
 
 fn confirmed_route(l: &mut Learning) -> i64 {
@@ -73,6 +77,134 @@ fn replay(l: &mut Learning, first: u8) -> i32 {
     assert_eq!(l.adjust(0, 1.68), 0);
     l.finish(ResultKind::Unknown, 2.).unwrap();
     change
+}
+
+#[test]
+fn fresh_evidence_can_rescue_a_short_leg_but_only_one_change_is_applied() {
+    let mut l = Learning::default();
+    let mut plan = path();
+    let leg = &mut Arc::make_mut(&mut plan)[0];
+    leg.end_us = 600_000;
+    leg.y = -4_800_000;
+    l.begin(Goal::Fish, plan.clone(), SIZE, None);
+    l.start(0.);
+    let id = l.sample_id();
+    for i in 0..4 {
+        sample(&mut l, id, i * 150, Some(i as u8));
+    }
+    l.finish(ResultKind::Unknown, 0.6);
+    l.confirm(Goal::Fish, 3.).unwrap();
+    assert!(l.data.runs.back().unwrap().timing.is_none());
+    l.command("reference", Some(id)).unwrap();
+    l.command("share", None).unwrap();
+    l.begin(Goal::Fish, plan, SIZE, None);
+    l.start(0.);
+    let id = l.sample_id();
+    sample(&mut l, id, 0, Some(0));
+    sample(&mut l, id, 150, Some(0));
+    assert_eq!(l.adjust(0, 0.290), 0);
+    assert_eq!(l.adjust(0, 0.298), 0);
+    sample(&mut l, id, 300, Some(1));
+    assert_eq!(l.adjust(0, 0.390), 48_000);
+    sample(&mut l, id, 498, Some(2));
+    assert_eq!(l.adjust(0, 0.510), 0);
+    l.finish(ResultKind::Unknown, 0.648);
+    l.confirm(Goal::Fish, 1.).unwrap();
+    let event = &l.batch()[0];
+    assert_eq!(event["changes"], 1);
+    assert_eq!(event["deltaMs"], 48);
+    assert_eq!(event["timing"]["attempts"], 2);
+    assert_eq!(event["timing"]["checkedLegs"], 1);
+    assert_eq!(event["timing"]["rejected"].as_object().unwrap().len(), 1);
+}
+
+#[test]
+fn android_sample_spacing_uses_capture_time_despite_delivery_jitter() {
+    const ORIGIN: i64 = 9_000_000_000_000;
+    for receipts in [[1350, 1500, 1650], [1351, 1500, 1653]] {
+        let mut l = Learning::default();
+        baseline(&mut l);
+        l.begin(Goal::Fish, path(), SIZE, None);
+        l.start_capture(42., ORIGIN);
+        let id = l.sample_id();
+        assert_ne!(id, 0);
+        assert_eq!(l.capture_id(ORIGIN - 1, 42.), 0);
+        assert_eq!(l.capture_id(ORIGIN + 300_000_000, 42.1), 0);
+        for (i, arrival) in receipts.into_iter().enumerate() {
+            let ns = ORIGIN + (1350 + i as i64 * 150) * 1_000_000;
+            let now = 42. + arrival as f64 / 1000.;
+            assert_eq!(l.capture_id(ns, now), id);
+            with_frame(Some(8 + i as u8), |f| {
+                l.sample_captured(id - 1, ns, now, f);
+                l.sample_captured(id, ns, now, f);
+                l.sample_captured(id, ns, now + 0.2, f);
+            });
+        }
+        let trace = &l.walk.as_ref().unwrap().record.trace;
+        assert_eq!(
+            trace.iter().map(|s| s.ms).collect::<Vec<_>>(),
+            [1350, 1500, 1650]
+        );
+        assert_eq!(l.adjust(0, 43.69), 75_000);
+    }
+}
+
+#[test]
+fn warming_the_surface_does_not_consume_the_first_in_window_frame() {
+    let mut l = Learning::default();
+    let mut plan = path();
+    Arc::make_mut(&mut plan)[0].end_us = 3_000_000;
+    l.begin(Goal::Fish, plan, SIZE, None);
+    l.start_capture(0., 1_000_000_000);
+    assert_eq!(l.capture_id(0, 0.89), 0);
+    assert_eq!(l.capture_id(0, 0.92), l.sample_id());
+    assert_eq!(l.capture_id(1_920_000_000, 1.01), 0);
+    assert_eq!(l.capture_id(2_000_000_000, 1.01), l.sample_id());
+}
+
+#[test]
+fn android_rounds_half_milliseconds_before_adding_the_walk_origin() {
+    let mut l = Learning::default();
+    l.begin(Goal::Fish, path(), SIZE, None);
+    l.start_capture(42., 1_000_000_000);
+    let id = l.sample_id();
+    for ns in [1_001_500_000, 1_151_500_000] {
+        with_frame(Some(4), |f| l.sample_captured(id, ns, 42.2, f));
+    }
+    let trace = &l.walk.as_ref().unwrap().record.trace;
+    assert_eq!(trace.iter().map(|s| s.ms).collect::<Vec<_>>(), [2, 152]);
+}
+
+#[test]
+fn timing_distinguishes_no_reference_missing_stale_and_aligned_evidence() {
+    let mut l = Learning::default();
+    l.command("share", None).unwrap();
+    baseline(&mut l);
+    assert_eq!(
+        l.batch()[0]["timing"],
+        serde_json::json!({"attempts":1,"checkedLegs":1,"rejected":{"noReference":1}})
+    );
+    let id = start(&mut l, Goal::Fish);
+    sample(&mut l, id, 1200, Some(8));
+    sample(&mut l, id, 1350, Some(9));
+    assert_eq!(l.adjust(0, 1.66), 0);
+    sample(&mut l, id, 1670, None);
+    sample(&mut l, id, 1680, Some(11));
+    assert_eq!(l.adjust(0, 1.7), 0);
+    sample(&mut l, id, 1830, Some(12));
+    assert_eq!(l.adjust(0, 1.85), 0);
+    l.finish(ResultKind::Unknown, 2.);
+    l.command("failure", Some(id)).unwrap();
+    let event = &l.batch()[1];
+    assert_eq!(
+        event["timing"],
+        serde_json::json!({"attempts":3,"checkedLegs":1,
+        "rejected":{"stale":1,"needFrames":1,"belowThreshold":1}})
+    );
+    assert_eq!(event["changes"], 0);
+    l.command("withdraw", None).unwrap();
+    assert!(l.data.runs.iter().all(|r| r.timing.is_none()));
+    assert!(l.batch().is_empty());
 }
 
 #[test]
@@ -384,6 +516,7 @@ fn jump_samples(l: &mut Learning, landing: Option<u8>) -> i64 {
     ] {
         sample(l, id, ms, scene);
     }
+    assert_eq!(l.adjust(2, 1.1), 0);
     l.finish(ResultKind::Unknown, 1.4).unwrap();
     id
 }
@@ -594,7 +727,8 @@ fn retry_across_restarts_uses_only_the_same_public_fields_and_one_random_event_i
             "id":uuid,"policy":"fixed-v2","os":std::env::consts::OS,"build":option_env!("GITHUB_RUN_NUMBER").and_then(|s|s.parse::<u32>().ok()).unwrap_or(0),
             "visual":"reference","goal":"fish","result":"failure","legs":1,"plannedMs":2000,"elapsedMs":2000,
             "samples":2,"changes":1,"deltaMs":change/1000,"directionMilli":1000,"errorMs":150,
-            "confidenceMilli":event["confidenceMilli"]
+            "confidenceMilli":event["confidenceMilli"],
+            "timing":{"checkedLegs":1,"attempts":1,"rejected":{}}
         })
     );
     assert!(event["confidenceMilli"].as_u64().unwrap() <= 1000);
@@ -627,6 +761,7 @@ fn legacy_samples_and_pending_summaries_retain_their_original_meaning() {
     original.data.runs[0].ticket = Some(Ticket::new(true, false));
     original.data.outbox = Default::default();
     let mut legacy = serde_json::to_value(&original.data).unwrap();
+    legacy["runs"][0].as_object_mut().unwrap().remove("timing");
     legacy["runs"][0]["ticket"]
         .as_object_mut()
         .unwrap()
@@ -643,6 +778,8 @@ fn legacy_samples_and_pending_summaries_retain_their_original_meaning() {
     let rows = restored.batch();
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0]["policy"], "fixed-v1");
+    assert!(rows[0].get("timing").is_none());
+    assert!(rows[1].get("timing").is_some());
     assert_eq!(rows[1]["policy"], "fixed-v2");
 }
 
@@ -861,6 +998,8 @@ fn pending_receipts_end_to_end() {
     for _ in 0..17 {
         jump_samples(&mut legacy, Some(4));
     }
+    // Simulate a mixed-version queue after an update.
+    legacy.data.runs[0].timing = None;
     for run in &mut legacy.data.runs {
         run.result = ResultKind::Failure;
     }
