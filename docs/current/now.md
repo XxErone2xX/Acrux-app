@@ -15,6 +15,8 @@ related: [verify-biome-sessions, verify-device-input, verify-spawn-input, feedba
 
 2026년 12월 31일(한국 시간) 기준 정식 Windows는 [v3.3.16 · daaf183](https://github.com/XxErone2xX/Acrux-app/releases/tag/v3.3.16), 알파는 [#118 · df06b92](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-df06b928124ceea75d2fef9219eade345bd7cf7c)이다. [정식판 배포](../verification/release-protection.md#정식판-배포)와 [알파 배포](../verification/alpha-117-update.md#알파-118-배포)에 플랫폼별 검사를 기록했다.
 
+**PC 알파 업데이트 확인**  #118에서 첫 상태를 받는 시점에 따라 [업데이트 확인 버튼이 보이지 않는 경우](../verification/alpha-117-update.md#확인-버튼-표시)를 재현했다. 수정본은 홈을 열기 전에 버튼을 만들고 **기능 찾기**에서도 확인 창을 연다.
+
 **정식 Windows v3.3.16**  앱과 디스코드의 새 진단 문구에서 링크와 인증 정보를 가린다. 실행기 12에서 업데이트 주소와 파일 검사를 강화했다. 정식 Android는 이번에 배포하지 않았다.
 
 **알파 #118 · 이동 기록 공유**  PC와 Android에서 처음 열 때 [이동 기록을 공유할지 한 번 묻는다](../verification/direct-collection.md#첫-실행-동의). #117에서 이동 결과나 타일 중 하나만 허용했다면 해당 범위를 유지한다.

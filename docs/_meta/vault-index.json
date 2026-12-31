@@ -123,7 +123,7 @@
       ],
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "c14e0789f86aa96e65510b4b6ccfd709b225d22deafcdb3dbc4c21bc00a5ea05",
+      "sha256": "f768d2afa94c20a5c38b078fd2026fe465f986dc561efb1e689c93d417c9b10f",
       "outbound": [
         "D-001",
         "D-004",
@@ -424,7 +424,7 @@
       ],
       "path": "docs/flows/desktop-update.md",
       "title": "PC 알파 업데이트 호출 경로",
-      "sha256": "95b2c363dafab12aa0bf1d7a55302f30776db77249d1ef00402d63163ecf5dc6",
+      "sha256": "f0242d237d879f5d3e800c8b1b360c1d23d33ba0fcc9f7cbb8ac0afe4dca0fce",
       "outbound": [
         "D-001",
         "docsdb"
@@ -608,7 +608,7 @@
       ],
       "path": "docs/spec/acceptance.md",
       "title": "인수 기준과 결정 사항",
-      "sha256": "5052ca4b6f5495145a0b13251525890ec6ba17e5979c9755ac9f682a0d6aec33",
+      "sha256": "84cdabf84b63f1e56d51af22c01a7878fe67986af98d81cc5d293696ccc0e989",
       "outbound": [
         "D-004",
         "spec-connections",
@@ -694,7 +694,7 @@
       ],
       "path": "docs/spec/app.md",
       "title": "앱과 공통 동작",
-      "sha256": "275aacd651db7684fc098387cf824545be2939b4022514d045ea1fbf31415708",
+      "sha256": "00a35e3279e44ea022c7ebb0978dd64a4fb27531b78ced2262922ef68b2dc697",
       "outbound": [
         "D-001",
         "D-003",
@@ -1457,7 +1457,7 @@
       ],
       "path": "docs/verification/alpha-117-update.md",
       "title": "알파 #117 이후 PC 자동 업데이트 검사",
-      "sha256": "5746ba0f5f8c8090e88ad1660496436024f94ba7e22a6ef459f989ea657abe58",
+      "sha256": "46bdf35f4704a59aa1e6a7ef03e57db83d362991a2ceaa1f701017a164e27cac",
       "outbound": [
         "D-001",
         "flow-desktop-update",

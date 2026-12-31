@@ -845,6 +845,7 @@ function addSessionActions() {
   const actions = document.createElement("div");
   actions.className = "desktop-session";
   updateButton = document.createElement("button");
+  updateButton.id = "desktopUpdateCheck";
   updateButton.type = "button";
   updateButton.className = "btn ghost";
   updateButton.hidden = true;
@@ -868,13 +869,15 @@ function openDesktop() {
   const desktopWindow = window as Window & { acruxDesktopApi?: typeof desktopApi; acruxFinder?: typeof openFinder };
   desktopWindow.acruxDesktopApi = desktopApi;
   desktopWindow.acruxFinder = openFinder;
+  // app.js can apply the first status before its load event. Mount the
+  // controls first so an unchanged status never leaves the button hidden.
+  if ("__TAURI_INTERNALS__" in window) addSessionActions();
   const script = document.createElement("script");
   script.src = new URL("app.js", location.href).href;
   script.addEventListener("load", () => {
     addConnectionRow();
     if ("__TAURI_INTERNALS__" in window) {
       (window as ShellWindow).acruxRequestClose = quit => requestClose(quit ? "quit" : "background");
-      addSessionActions();
       void invoke("desktop_window", { action: "ready" }).catch(error => reportError(String(error)));
     }
   });

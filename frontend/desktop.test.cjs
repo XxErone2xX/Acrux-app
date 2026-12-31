@@ -186,6 +186,26 @@ function updateReport(overrides = {}) {
     canInstall: true, startupIssue: null, ...overrides };
 }
 
+test('the update button survives an initial status arriving before the desktop script load event', async () => {
+  for (const available of [null, { run: 119, commit: 'b'.repeat(40) }]) {
+    const app = desktop({ startup: () => ({ phase: 'ready' }) });
+    await flush();
+    Object.assign(app.current, { alphaBuild: 118, update: updateReport({ available }) });
+    await app.api('state', {});
+    app.elements.find(el => el.tag === 'script').emit('load');
+    await app.api('poll', {});
+    const rows = app.elements.filter(el => el.className === 'desktop-session');
+    assert.equal(rows.length, 1);
+    const button = rows[0].children[0];
+    assert.equal(button.hidden, false);
+    assert.equal(button.textContent, available ? '새 버전 있음' : '업데이트 확인');
+    await button.onclick();
+    assert.ok(app.elements.some(el => el.className === 'card alpha-update' && !el.removed));
+    const actions = app.calls.filter(([name]) => name === 'desktop_window').map(([,p]) => p.action);
+    assert.deepEqual(actions, available ? ['ready'] : ['ready', 'check']);
+  }
+});
+
 test('update dismissal survives a new settings window only within the same native session', async () => {
   const storage = new Map();
   async function open(started) {

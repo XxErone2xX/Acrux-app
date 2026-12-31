@@ -3242,6 +3242,18 @@ function openDesktopFinder() {
       open: () => visitSetting(key, section, selector) });
   }
   for (const link of Object.values(desktopLinks)) add(...link);
+  const update = $('desktopUpdateCheck');
+  if (update && !update.hidden) {
+    entries.push({
+      title: I18N.t('업데이트 확인'), group: I18N.t('앱 설정'),
+      keywords: '업데이트 확인 업뎃 버전 새 버전 있음 check for updates version 更新を確認 バージョン',
+      open: async () => {
+        if (current) await closePage();
+        update.focus();
+        update.click();
+      },
+    });
+  }
   for (const menu of [...MENU, CREDIT_ENTRY]) {
     const page = $('page-' + menu.key);
     if (!page) continue;

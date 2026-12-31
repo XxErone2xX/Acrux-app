@@ -26,7 +26,7 @@
       "id": "current-now",
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "c14e0789f86aa96e65510b4b6ccfd709b225d22deafcdb3dbc4c21bc00a5ea05",
+      "sha256": "f768d2afa94c20a5c38b078fd2026fe465f986dc561efb1e689c93d417c9b10f",
       "status": "active",
       "requirement_refs": []
     },
@@ -85,7 +85,7 @@
       "id": "flow-desktop-update",
       "path": "docs/flows/desktop-update.md",
       "title": "PC 알파 업데이트 호출 경로",
-      "sha256": "95b2c363dafab12aa0bf1d7a55302f30776db77249d1ef00402d63163ecf5dc6",
+      "sha256": "f0242d237d879f5d3e800c8b1b360c1d23d33ba0fcc9f7cbb8ac0afe4dca0fce",
       "status": "active",
       "requirement_refs": [
         "APP-06"
@@ -160,7 +160,7 @@
       "id": "spec-acceptance",
       "path": "docs/spec/acceptance.md",
       "title": "인수 기준과 결정 사항",
-      "sha256": "5052ca4b6f5495145a0b13251525890ec6ba17e5979c9755ac9f682a0d6aec33",
+      "sha256": "84cdabf84b63f1e56d51af22c01a7878fe67986af98d81cc5d293696ccc0e989",
       "status": "active",
       "requirement_refs": [
         "API-01",
@@ -214,7 +214,7 @@
       "id": "spec-app",
       "path": "docs/spec/app.md",
       "title": "앱과 공통 동작",
-      "sha256": "275aacd651db7684fc098387cf824545be2939b4022514d045ea1fbf31415708",
+      "sha256": "00a35e3279e44ea022c7ebb0978dd64a4fb27531b78ced2262922ef68b2dc697",
       "status": "active",
       "requirement_refs": [
         "APP-01",
@@ -480,7 +480,7 @@
       "id": "verify-alpha-117-update",
       "path": "docs/verification/alpha-117-update.md",
       "title": "알파 #117 이후 PC 자동 업데이트 검사",
-      "sha256": "5746ba0f5f8c8090e88ad1660496436024f94ba7e22a6ef459f989ea657abe58",
+      "sha256": "46bdf35f4704a59aa1e6a7ef03e57db83d362991a2ceaa1f701017a164e27cac",
       "status": "historical",
       "requirement_refs": [
         "APP-03",
@@ -1565,6 +1565,17 @@
       "path": "docs/spec/acceptance.md",
       "line": 46,
       "requirements": [
+        "APP-03",
+        "APP-06"
+      ],
+      "label": "APP-03·APP-06 PC 업데이트 확인 (dev)",
+      "scenario": "첫 상태가 화면 스크립트 로드 전후에 도착하는 두 경우와 같은 상태를 다시 받는 경우를 검사한다. 홈과 설정에서 업데이트를 검색한다.",
+      "expected": "홈의 업데이트 버튼은 하나만 보인다. 검색으로 열면 현재 빌드와 새 버전 유무를 확인할 수 있다. 확인만으로 설치나 재시작을 하지 않는다."
+    },
+    {
+      "path": "docs/spec/acceptance.md",
+      "line": 47,
+      "requirements": [
         "APP-06"
       ],
       "label": "APP-06 PC 배포 정보",
@@ -1573,7 +1584,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 47,
+      "line": 48,
       "requirements": [
         "APP-09"
       ],
@@ -1583,7 +1594,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 48,
+      "line": 49,
       "requirements": [
         "APP-09"
       ],
@@ -1593,7 +1604,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 49,
+      "line": 50,
       "requirements": [
         "APP-10"
       ],
@@ -1603,7 +1614,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 50,
+      "line": 51,
       "requirements": [
         "API-01"
       ],
@@ -1613,7 +1624,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 51,
+      "line": 52,
       "requirements": [
         "API-02"
       ],
@@ -1623,7 +1634,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 52,
+      "line": 53,
       "requirements": [
         "API-03"
       ],
@@ -1633,7 +1644,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 53,
+      "line": 54,
       "requirements": [
         "APP-08"
       ],
@@ -1643,7 +1654,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 54,
+      "line": 55,
       "requirements": [
         "APP-08"
       ],
@@ -1653,7 +1664,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 55,
+      "line": 56,
       "requirements": [
         "FISH-01"
       ],
@@ -1663,7 +1674,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 56,
+      "line": 57,
       "requirements": [
         "FISH-01"
       ],
@@ -1673,7 +1684,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 57,
+      "line": 58,
       "requirements": [
         "FISH-01",
         "FISH-02"
@@ -1684,7 +1695,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 58,
+      "line": 59,
       "requirements": [
         "FISH-01"
       ],
@@ -1694,7 +1705,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 59,
+      "line": 60,
       "requirements": [
         "FISH-01"
       ],
@@ -1704,7 +1715,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 60,
+      "line": 61,
       "requirements": [
         "FISH-02"
       ],
@@ -1714,7 +1725,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 61,
+      "line": 62,
       "requirements": [
         "FISH-02"
       ],
@@ -1724,7 +1735,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 62,
+      "line": 63,
       "requirements": [
         "FISH-03"
       ],
@@ -1734,7 +1745,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 63,
+      "line": 64,
       "requirements": [
         "MOVE-01"
       ],
@@ -1744,7 +1755,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 64,
+      "line": 65,
       "requirements": [
         "MOVE-01"
       ],
@@ -1754,7 +1765,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 65,
+      "line": 66,
       "requirements": [
         "MOVE-01"
       ],
@@ -1764,7 +1775,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 66,
+      "line": 67,
       "requirements": [
         "MOVE-01"
       ],
@@ -1774,7 +1785,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 67,
+      "line": 68,
       "requirements": [
         "MOVE-01"
       ],
@@ -1784,7 +1795,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 68,
+      "line": 69,
       "requirements": [
         "MOVE-01"
       ],
@@ -1794,7 +1805,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 69,
+      "line": 70,
       "requirements": [
         "MOVE-01",
         "MOVE-02"
@@ -1805,7 +1816,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 70,
+      "line": 71,
       "requirements": [
         "MOVE-01"
       ],
@@ -1815,7 +1826,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 71,
+      "line": 72,
       "requirements": [
         "MOVE-01"
       ],
@@ -1825,7 +1836,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 72,
+      "line": 73,
       "requirements": [
         "MOVE-01"
       ],
@@ -1835,7 +1846,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 73,
+      "line": 74,
       "requirements": [
         "MOVE-01"
       ],
@@ -1845,7 +1856,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 74,
+      "line": 75,
       "requirements": [
         "MOVE-01"
       ],
@@ -1855,7 +1866,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 75,
+      "line": 76,
       "requirements": [
         "MOVE-02"
       ],
@@ -1865,7 +1876,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 76,
+      "line": 77,
       "requirements": [
         "MOVE-02"
       ],
@@ -1875,7 +1886,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 77,
+      "line": 78,
       "requirements": [
         "MOVE-01",
         "MOVE-02"
@@ -1886,7 +1897,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 78,
+      "line": 79,
       "requirements": [
         "APP-03",
         "MOVE-01",
@@ -1898,7 +1909,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 79,
+      "line": 80,
       "requirements": [
         "MOVE-02"
       ],
@@ -1908,7 +1919,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 80,
+      "line": 81,
       "requirements": [
         "MOVE-02"
       ],
@@ -1918,7 +1929,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 81,
+      "line": 82,
       "requirements": [
         "MOVE-02"
       ],
@@ -1928,7 +1939,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 82,
+      "line": 83,
       "requirements": [
         "MOVE-02"
       ],
@@ -1938,7 +1949,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 83,
+      "line": 84,
       "requirements": [
         "MOVE-02"
       ],
@@ -1948,7 +1959,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 84,
+      "line": 85,
       "requirements": [
         "MOVE-02"
       ],
@@ -1958,7 +1969,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 85,
+      "line": 86,
       "requirements": [
         "MOVE-02"
       ],
@@ -1968,7 +1979,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 86,
+      "line": 87,
       "requirements": [
         "SELL-01"
       ],
@@ -1978,7 +1989,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 87,
+      "line": 88,
       "requirements": [
         "SELL-02"
       ],
@@ -1988,7 +1999,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 88,
+      "line": 89,
       "requirements": [
         "ITEM-01",
         "ITEM-02"
@@ -1999,7 +2010,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 89,
+      "line": 90,
       "requirements": [
         "POP-01",
         "BLOOD-01"
@@ -2010,7 +2021,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 90,
+      "line": 91,
       "requirements": [
         "MERCH-01",
         "CRAFT-01"
@@ -2021,7 +2032,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 91,
+      "line": 92,
       "requirements": [
         "MATCH-01"
       ],
@@ -2031,7 +2042,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 92,
+      "line": 93,
       "requirements": [
         "BIO-01",
         "BIO-02"
@@ -2042,7 +2053,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 93,
+      "line": 94,
       "requirements": [
         "BIO-01",
         "BIO-02",
@@ -2054,7 +2065,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 94,
+      "line": 95,
       "requirements": [
         "DC-01"
       ],
@@ -2064,7 +2075,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 95,
+      "line": 96,
       "requirements": [
         "PS-01",
         "PS-02"
@@ -2077,7 +2088,7 @@
   "comparison": [
     {
       "path": "docs/spec/acceptance.md",
-      "line": 101,
+      "line": 102,
       "requirements": [
         "APP-05"
       ],
@@ -2086,7 +2097,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 102,
+      "line": 103,
       "requirements": [
         "APP-06"
       ],
@@ -2095,7 +2106,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 103,
+      "line": 104,
       "requirements": [
         "APP-03",
         "MOVE-01"
@@ -2105,7 +2116,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 104,
+      "line": 105,
       "requirements": [
         "FISH-01",
         "FISH-02"
@@ -2115,7 +2126,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 105,
+      "line": 106,
       "requirements": [
         "FISH-03"
       ],
@@ -2124,7 +2135,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 106,
+      "line": 107,
       "requirements": [
         "ITEM-02"
       ],
@@ -2133,7 +2144,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 107,
+      "line": 108,
       "requirements": [
         "BIO-02"
       ],
@@ -2142,7 +2153,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 108,
+      "line": 109,
       "requirements": [
         "DC-01",
         "PS-01",
@@ -2153,7 +2164,7 @@
     },
     {
       "path": "docs/spec/acceptance.md",
-      "line": 109,
+      "line": 110,
       "requirements": [
         "MERCH-01",
         "CRAFT-01",
@@ -2928,6 +2939,18 @@
       "line": 22,
       "requirements": [
         "APP-03",
+        "APP-06"
+      ],
+      "build": "#118 이후 PC 수정본",
+      "verified": "첫 상태가 먼저 도착할 때 확인 버튼이 사라지는 경우를 재현했다. 수정 후 버튼 노출과 세 언어 검색을 확인했다.",
+      "pending": "제보 기기의 실제 빌드와 새 파일 실행 여부",
+      "evidence": "[확인 버튼 표시](#확인-버튼-표시)"
+    },
+    {
+      "path": "docs/verification/alpha-117-update.md",
+      "line": 23,
+      "requirements": [
+        "APP-03",
         "APP-06",
         "APP-10"
       ],
@@ -2938,7 +2961,7 @@
     },
     {
       "path": "docs/verification/alpha-117-update.md",
-      "line": 23,
+      "line": 24,
       "requirements": [
         "APP-03",
         "APP-06"
@@ -2950,7 +2973,7 @@
     },
     {
       "path": "docs/verification/alpha-117-update.md",
-      "line": 24,
+      "line": 25,
       "requirements": [
         "APP-06"
       ],
@@ -2961,7 +2984,7 @@
     },
     {
       "path": "docs/verification/alpha-117-update.md",
-      "line": 25,
+      "line": 26,
       "requirements": [
         "APP-06"
       ],
@@ -2972,7 +2995,7 @@
     },
     {
       "path": "docs/verification/alpha-117-update.md",
-      "line": 26,
+      "line": 27,
       "requirements": [
         "APP-06"
       ],
