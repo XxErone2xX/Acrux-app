@@ -2,7 +2,7 @@
 
 저자: Shebern_Park / Maintainer
 
-2026년 12월 30일 [정식 v3.3.15](https://github.com/XxErone2xX/Acrux-app/releases/tag/v3.3.15) 소스 `71e8ac4`을 기준으로 확인했다. 공개 실행기는 11이고 이 브랜치의 실행기는 12다. 앱과 런타임의 배포 번호는 유지했다.
+2026년 12월 30일 [정식 v3.3.15](https://github.com/XxErone2xX/Acrux-app/releases/tag/v3.3.15) 소스 `71e8ac4`을 기준으로 확인했다. 12월 31일 정식 PC v3.3.16 배포를 위해 실행기는 11에서 12로 올리고 런타임은 4로 유지했다.
 
 ## 진단 정보
 
