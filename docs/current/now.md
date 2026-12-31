@@ -13,9 +13,9 @@ related: [verify-biome-sessions, verify-device-input, verify-spawn-input, feedba
 
 저자: Shebern_Park / Maintainer
 
-2026년 12월 31일(한국 시간) 기준 정식 Windows는 [v3.3.16 · daaf183](https://github.com/XxErone2xX/Acrux-app/releases/tag/v3.3.16), 알파는 [#120 · d5e527f](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-d5e527fa6b13f9e33c0eb3a0bff6257c023d3647)이다. [정식판 배포](../verification/release-protection.md#정식판-배포)와 [알파 배포](../verification/alpha-117-update.md#알파-120-배포)에 플랫폼별 검사를 기록했다.
+2026년 12월 31일(한국 시간) 기준 정식 Windows는 [v3.3.16 · daaf183](https://github.com/XxErone2xX/Acrux-app/releases/tag/v3.3.16), 알파는 [#121 · ac7d231](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-ac7d2315b92a9dd55761d6f002aa98eb5b62d9f3)이다. [정식판 배포](../verification/release-protection.md#정식판-배포)와 [알파 배포](../verification/alpha-117-update.md#알파-121-배포)에 플랫폼별 검사를 기록했다.
 
-**dev · 위상 보정**  PC와 Android에서 [두 장면의 시차를 비교](../verification/route-learning.md#위상-보정)해 걷는 시간을 조절한다. 기준 화면이 없거나 시차가 충돌하면 원래 입력을 이어 간다. 합성 재생과 기여 화면을 활용한 검사에서 보정 제안 수와 오차를 확인했다. 실기기 도착률은 미확인이다.
+**알파 #121 · 위상 보정**  PC와 Android에서 [두 장면의 시차를 비교](../verification/route-learning.md#위상-보정)해 걷는 시간을 조절한다. 기준 화면이 없거나 시차가 충돌하면 원래 입력을 이어 간다. 합성 재생과 기여 화면을 활용한 검사에서 보정 제안 수와 오차를 확인했다. 실기기 도착률은 미확인이다.
 
 **알파 #120 · 걷기 보정**  PC와 Android에서 [같은 구간에 새 화면이 들어오면 다시 판단](../verification/route-learning.md#걷기-보정-재시도)하고 시간은 한 번만 바꾼다. Android는 캡처 시각을 쓴다. 결과 공유를 허용한 경우에만 보정 시도와 사유별 횟수를 함께 보낸다.
 

@@ -3,7 +3,7 @@ id: verify-alpha-117-update
 type: history
 status: historical
 authority: historical
-summary: "알파 #117 이후 트레이 복귀와 설치 중단, #118의 업데이트 버튼 누락을 재현하고 공개 #120까지의 배포 파일과 Linux 자동 업데이트를 검사했다."
+summary: "알파 #117 이후 트레이 복귀와 설치 중단, #118의 업데이트 버튼 누락을 재현하고 공개 #121까지의 배포 파일과 Linux 자동 업데이트를 검사했다."
 owners: [src-tauri/src/updates.rs, src-tauri/src/updates/install.rs, src-tauri/src/background.rs, src-tauri/src/lib.rs, frontend/desktop.ts, frontend/desktop.test.cjs]
 tags: [alpha, desktop, updates, verification]
 related: [D-001, flow-desktop-update, verify-window-input, tasks]
@@ -19,6 +19,7 @@ related: [D-001, flow-desktop-update, verify-window-input, tasks]
 
 | 빌드 | 관련 기능 | 확인한 내용 | 남은 확인 | 근거 |
 | --- | --- | --- | --- | --- |
+| 공개 알파 #121 | MOVE-01, APP-06 | 위상 보정 포함 네 플랫폼 공개 파일과 업데이트 서명, Linux #120 → #121 업데이트와 기준 화면 보존 확인 | Windows·macOS·Android 실기기 업데이트와 게임 도착률 | [알파 121 배포](#알파-121-배포) |
 | 공개 알파 #120 | MOVE-01, APP-06 | 네 플랫폼의 버전, 파일과 서명 확인. Linux에서 #119 → #120 자동 업데이트와 서버 연결 실패 시 재실행 확인 | Windows·macOS·Android 실기기 업데이트와 게임 도착률 | [알파 120 배포](#알파-120-배포) |
 | 공개 알파 #119 | APP-03, APP-06, APP-10 | PC 배포 서명과 Android 패키지 확인. Linux에서 #118 → #119 자동 업데이트, 버튼과 검색, 오프라인 재실행 확인 | Windows·macOS·Android 실기기 업데이트 | [알파 119 배포](#알파-119-배포) |
 | #118 이후 PC 수정본 | APP-03, APP-06 | 첫 상태가 먼저 도착할 때 확인 버튼이 사라지는 경우를 재현했다. 수정 후 버튼 노출과 세 언어 검색을 확인했다. | 제보 기기의 실제 빌드와 새 파일 실행 여부 | [확인 버튼 표시](#확인-버튼-표시) |
@@ -27,6 +28,17 @@ related: [D-001, flow-desktop-update, verify-window-input, tasks]
 | 공개 알파 #117 | APP-06 | Windows·macOS·Linux 배포 정보의 서명, Windows 실행 파일 크기와 SHA-256 일치. Linux #116에서 #117로 자동 전환 후 일반 설정에 Roblox 백그라운드 실행 표시 | 제보 기기의 실제 빌드와 실행 권한 | [공개 파일 검사](#공개-파일-검사) |
 | 로컬 수정본 · Linux | APP-06 | 트레이 복귀, 닫은 알림 다시 열기, 재시작 후 설치, 설치 중단 복구, 오프라인 실행과 설정 보존 확인 | Windows·macOS 실기기에서 같은 순서로 검사 | [실행 검사](#실행-검사) |
 | 로컬 수정본 · 공통 | APP-06 | Linux Rust 193개 통과, 4개 제외. 프런트엔드 빌드와 테스트 36개 통과. Windows x64 MSVC와 macOS arm64 대상 Rust 코드 및 테스트의 컴파일 검사 통과 | Apple SDK를 사용하는 네이티브 빌드와 실제 설치 확인 | [인수 작업 WP-002](../tasks/README.md#작업-목록) |
+
+## 알파 121 배포
+
+2026년 12월 31일 15시 51분(한국 시간)에 [dev의 ac7d231](https://github.com/XxErone2xX/Acrux-app/commit/ac7d2315b92a9dd55761d6f002aa98eb5b62d9f3)에서 만든 [알파 #121](https://github.com/XxErone2xX/Acrux-app/actions/runs/52916454092)의 [전체 패키지](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-ac7d2315b92a9dd55761d6f002aa98eb5b62d9f3)를 공개했다. [위상 보정](route-learning.md#위상-보정)은 PC와 Android에서 공통으로 적용한다. 정식 최신 릴리스는 v3.3.16을 유지했다.
+
+- Windows와 Android의 공개 업데이트 정보가 같은 커밋을 가리켰고 각 파일의 SHA-256이 일치했다. Windows 업데이트 서명과 실행 파일은 공개 키로 검증했다.
+- Android APK는 `com.acrux.next`, 버전 코드 `1000121`, arm64-v8a다. #120과 서명 인증서, 요청 권한 12개가 일치했다. 선언된 네이티브 함수 36개가 모두 들어 있었다.
+- 앱 공개 전에 수집기에서 기존 두 보정 방식과 `phase-v1`을 섞은 요약을 메모리에서 검사했다. 신규 방식에 통계가 없거나 화면 필드를 추가하면 거부했다. 두 공개 경로에서 읽기 요청이 405로 거절됐다. 운영 데이터에 시험용 결과를 추가하지 않았다.
+- Windows, Android, Linux·macOS의 공개 버전 파일 세 개가 모두 #121과 같은 커밋을 가리켰다. 전체 패키지의 파일 7개가 체크섬과 일치했다. Windows·Linux·macOS의 업데이트 서명과 파일 크기, 압축본과 내부 실행 파일의 해시를 검사했다. 소스 패키지의 일반 파일 205개가 검증한 소스와 일치했다.
+- Mac 빌드 환경에서 앱을 열어 프로세스를 확인했다. ZIP의 Intel·Apple Silicon 실행 파일에 모두 새 보정 방식이 포함됐다. Linux DEB·RPM의 실행 파일은 TAR.GZ와 비교해 형식을 나타내는 3바이트만 달랐다.
+- Arch Linux에서 별도 사용자 폴더와 Xvfb로 공개 #120을 열었다. 서명과 실행 파일을 검증한 #121이 설치되고 1392×903 창이 열렸다. 업데이트 서버 연결을 실패시킨 뒤 기존 #120을 열어도 설치된 #121이 실행됐다. 두 번 모두 한국어, 입질 대기 49초, 클릭 간격 55ms, 지름길 끔, 접속 통계와 두 기록 공유 끔을 유지했다. 시험용으로 지정한 기준 화면을 포함한 기록 파일도 바이트 단위로 같았다. 실제 게임에서 도착률을 측정하지 않았다.
 
 ## 알파 120 배포
 

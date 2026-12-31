@@ -123,7 +123,7 @@
       ],
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "ab05ad9538fdf2d607abdd7827fe4cee2e770a09005254dd347f2bc2015a977d",
+      "sha256": "36bbc4b775343731491b5c960ef090cabc42161caa8ab9412abc4bcea8da0500",
       "outbound": [
         "D-001",
         "D-004",
@@ -1438,7 +1438,7 @@
       "type": "history",
       "status": "historical",
       "authority": "historical",
-      "summary": "알파 #117 이후 트레이 복귀와 설치 중단, #118의 업데이트 버튼 누락을 재현하고 공개 #120까지의 배포 파일과 Linux 자동 업데이트를 검사했다.",
+      "summary": "알파 #117 이후 트레이 복귀와 설치 중단, #118의 업데이트 버튼 누락을 재현하고 공개 #121까지의 배포 파일과 Linux 자동 업데이트를 검사했다.",
       "owners": [
         "src-tauri/src/updates.rs",
         "src-tauri/src/updates/install.rs",
@@ -1461,7 +1461,7 @@
       ],
       "path": "docs/verification/alpha-117-update.md",
       "title": "알파 #117 이후 PC 자동 업데이트 검사",
-      "sha256": "0f9fa6727729141c65371fe1a3b5c92dda3afb62901b81592ebdeeaf6f195480",
+      "sha256": "ebc68423153f27d9772ae65512a34e4ac9eef0a4960001604880b725b68b95c6",
       "outbound": [
         "D-001",
         "flow-desktop-update",
@@ -1913,7 +1913,7 @@
       ],
       "path": "docs/verification/route-learning.md",
       "title": "스폰 경로의 화면 보정과 도착 기록 검사",
-      "sha256": "39b2c4841325e7f7e56b2f1c3fdd95334b1d7423c28940a898e61840ba97b3af",
+      "sha256": "97d030e727a58e97cb71309f8724e24be0a923b7d3c7a741c733528141341641",
       "outbound": [
         "D-004",
         "current-now",
