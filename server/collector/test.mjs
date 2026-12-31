@@ -1,0 +1,131 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { DatabaseSync } from "node:sqlite";
+import { test } from "node:test";
+import { Store } from "./store.mjs";
+import { validBatch } from "./schema.mjs";
+import { collector } from "./service.mjs";
+
+const id = () => randomUUID().replaceAll("-", "");
+const sample = (changes = {}) => ({
+  id: id(), os: "android", build: 117, policy: "fixed-v2", visual: "reference",
+  goal: "fish", result: "cast", legs: 4, plannedMs: 2000, elapsedMs: 2075,
+  samples: 10, changes: 1, deltaMs: 75, directionMilli: 1000, errorMs: 150,
+  confidenceMilli: 1000, ...changes,
+});
+const candidate = () => ({ id: id(), tiles: [{ from: [0, 1], to: [1, 1], height: 1 }] });
+const batch = (...results) => ({ schema: 1, results });
+
+function temp(t) {
+  const path = mkdtempSync(join(tmpdir(), "acrux-collector-test-"));
+  t.after(() => rmSync(path, { recursive: true, force: true }));
+  return path;
+}
+
+test("the existing opt-in summaries and separate coordinates are accepted", () => {
+  for (const os of ["android", "linux", "windows", "macos"]) {
+    const record = sample({ os, shortcut: { corners: 1, backtracks: 0, savedMs: 130 } });
+    assert.ok(validBatch(batch(record, sample({ policy: "fixed-v1", result: "failure" }))));
+  }
+  const entry = candidate();
+  assert.ok(validBatch(batch(entry), true));
+  assert.ok(!validBatch(batch(entry)));
+  assert.ok(!validBatch(batch(sample()), true));
+});
+
+test("extra fields, inconsistent metrics, non-neighbours and malformed batches are rejected", () => {
+  for (const patch of [{ screenshot: [] }, { user: 2 }, { coords: [1, 2] }, { id: "abc" },
+    { visual: "off" }, { result: "unknown" }, { goal: "shop" }, { samples: 513 },
+    { deltaMs: 101 }, { changes: 0 }, { shortcut: { corners: 1, backtracks: 0, savedMs: 12, x: 3 } }]) {
+    assert.equal(validBatch(batch(sample(), sample(patch))), false);
+  }
+  for (const patch of [{ height: 3 }, { from: [5, 6] }, { to: [1, 2, 3] }, { key: 1 }]) {
+    const c = candidate();
+    Object.assign(c.tiles[0], patch);
+    assert.equal(validBatch(batch(c), true), false);
+  }
+  const a = sample();
+  for (const invalid of [null, {}, batch(), batch(a, a), batch(...Array.from({ length: 9 }, () => sample())),
+    { ...batch(a), extra: true }, { ...batch(a), schema: 2 }]) {
+    assert.equal(validBatch(invalid), false);
+  }
+});
+
+test("POST receipts survive restarts, stores are separate, and HTTP cannot read them", async t => {
+  const dir = temp(t);
+  const r = sample(), c = candidate();
+  const received = [];
+  for (let round = 0; round < 2; ++round) {
+    const server = collector(dir).listen(0, "127.0.0.1");
+    try {
+      await once(server, "listening");
+      const api = "http://127.0.0.1:" + server.address().port + "/api/";
+      for (const [name, record] of [["route-results", r], ["tile-candidates", c]]) {
+        const url = api + name;
+        const post = (body, type = "application/json") => fetch(url, {
+          method: "POST", body, headers: { "content-type": type, "cf-connecting-ip": "192.0.2.99" },
+        });
+        assert.equal((await fetch(url)).status, 405);
+        assert.equal((await fetch(url + "?after=0")).status, 404);
+        assert.equal((await post("{}","text/plain")).status, 415);
+        assert.equal((await post("[")).status, 400);
+        assert.equal((await post("a".repeat(8193))).status, 413);
+        assert.equal((await post(JSON.stringify(batch(record, {extra: true})))).status, 400);
+        const response = await post(JSON.stringify(batch(record)));
+        assert.equal(response.status, 200);
+        assert.deepEqual(await response.json(), { accepted: 1 });
+        received.push(record.id);
+      }
+    } finally {
+      await new Promise(resolve => server.close(resolve));
+    }
+    if (round === 0) {
+      r.result = "failure";
+      c.tiles[0].height = 2;
+    }
+  }
+  assert.equal(received.length, 4);
+  for (const [name, expected] of [["route-results", "cast"], ["tile-candidates", 1]]) {
+    const db = new DatabaseSync(join(dir, name + ".sqlite"), { readOnly: true });
+    const rows = db.prepare("SELECT * FROM samples").all();
+    db.close();
+    assert.equal(rows.length, 1);
+    assert.ok(!JSON.stringify(rows).includes("192.0.2.99"));
+    const data = JSON.parse(rows[0].payload);
+    assert.equal(data.result ?? data.tiles[0].height, expected);
+    assert.ok(!("id" in data));
+  }
+});
+
+test("a failed batch leaves no partial samples and can be retried", t => {
+  const db = new Store(temp(t), "atomic");
+  try {
+    const s = sample();
+    assert.throws(() => db.add([s, { id: null }], "k"));
+    assert.equal(db.db.prepare("SELECT count(*) AS n FROM samples").get().n, 0);
+    assert.ok(db.add([s], "k"));
+  } finally { db.close(); }
+});
+
+test("source limit resets, idle retention expires, and only the newest 50,000 rows remain", t => {
+  const db = new Store(temp(t), "bounded");
+  try {
+    const now = Date.now();
+    const chunk = Array.from({ length: 8 }, () => sample());
+    for (let i = 0; i < 15; i++) assert.ok(db.add(chunk, "a", now));
+    assert.equal(db.add(chunk, "a", now), false);
+    assert.ok(db.add(chunk, "b", now));
+    assert.ok(db.add(chunk, "a", now + 600_000));
+    db.db.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 50000)
+      INSERT INTO samples(event,expires_day,payload) SELECT 'fixture-'||i,999999,'{}' FROM n`);
+    assert.ok(db.add([sample()], "a", now + 600_000));
+    const count = () => db.db.prepare("SELECT COUNT(*) AS n FROM samples").get().n;
+    assert.equal(count(), 50000);
+    db.prune(now + 91 * 86400_000);
+    assert.equal(count(), 49999);
+  } finally { db.close(); }
+});

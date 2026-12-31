@@ -4,7 +4,7 @@ type: decision
 status: active
 authority: source
 summary: 스폰을 원점으로 이동 입력의 거리와 방향을 타일 좌표에 누적한다. 화면 대조는 걷는 시간만 보정하고 동의한 경우에만 공통 모델용 결과를 수집한다.
-owners: [src-tauri/src/trail/learning/collection.rs, src-tauri/src/trail.rs, src-tauri/src/trail/shortcut.rs, src-tauri/src/trail/terrain.rs, src-tauri/src/trail/terrain/verified.json, src-tauri/src/trail/learning/screen.rs, src-tauri/src/trail/learning/tiles.rs, src-tauri/src/trail/desktop.rs, src-tauri/src/navigation.rs, src-tauri/src/mobile_routes.rs, src-tauri/src/lib.rs, src-tauri/src/android.rs, src-tauri/gen/android/app/src/main/java/com/acrux/next/TileWalk.kt, src-tauri/src/trail/learning.rs, frontend/route-learning.ts]
+owners: [server/collector/service.mjs, server/collector/schema.mjs, server/collector/store.mjs, src-tauri/src/trail/learning/collection.rs, src-tauri/src/trail.rs, src-tauri/src/trail/shortcut.rs, src-tauri/src/trail/terrain.rs, src-tauri/src/trail/terrain/verified.json, src-tauri/src/trail/learning/screen.rs, src-tauri/src/trail/learning/tiles.rs, src-tauri/src/trail/desktop.rs, src-tauri/src/navigation.rs, src-tauri/src/mobile_routes.rs, src-tauri/src/lib.rs, src-tauri/src/android.rs, src-tauri/gen/android/app/src/main/java/com/acrux/next/TileWalk.kt, src-tauri/src/trail/learning.rs, frontend/route-learning.ts]
 tags: [alpha, navigation, tiles]
 related: [spec-fishing, spec-app, spec-acceptance, tasks, verify-tablet-tracking, verify-spawn-input, verify-alpha-114-fixes, verify-route-learning]
 ---
@@ -85,11 +85,17 @@ PC와 Android는 이동 직전에만 [앱에 포함된 공통 목록](../../src-
 
 ## 동의와 전송 범위
 
+#117 이후 PC와 Android 개발판에서는 설정 두 곳을 찾아갈 필요가 없도록 [첫 화면](../../frontend/route-learning.ts)에서 이동 결과·통계, 게임 내 좌표·높이, 운영체제와 앱 버전을 함께 안내한다. **공유하기**를 선택하면 두 종류의 공유를 함께 켠다. **공유 안 함**과 팝업 닫기도 선택으로 저장한다. **공유 끄기**는 두 종류 모두에 적용한다.
+
+#117은 두 항목을 따로 선택했으며 미선택과 두 항목 모두 거절을 구별할 수 없다. 두 항목이 모두 꺼져 있던 경우 업데이트 후 한 번 묻고, 한쪽이라도 켜져 있으면 묻지 않고 기존 범위를 그대로 유지한다.
+
 - [결과 공유](../../src-tauri/src/trail/learning/collection.rs)의 기본값은 꺼짐이다. 접속 통계, 오류 보고, 화면 캡처와 별도로 동의한다. 동의 후 시작한 경로마다 임의 번호를 한 번 생성한다. 동의 이전에 시작한 경로는 결과를 나중에 입력해도 제외한다.
 - 자동 투척·상점 확인과 사용자 성공·실패를 구분한다. OS와 빌드, 보정 방식, 목적지 종류, 계획·실행 시간, 구간·표본·보정 횟수, 보정 시간의 합, 평균 방향·절대 오차·일치 신뢰도를 임의 번호와 함께 전송한다. 지름길을 적용한 경우에만 `shortcut`에 왕복 단축 횟수(`backtracks`), 모퉁이 단축 횟수(`corners`), 예상 단축 시간(`savedMs`)을 더한다. 이 결과 공유에는 계정·설치 번호, 시각, 경로 식별값·좌표, 화면 크기와 밝기 비교 비트열은 보내지 않는다.
-- **타일 후보 공유**는 결과 공유와 독립된 선택이며 기본은 꺼짐이다. 동의 이후 시작한 실행의 확정 결과에 대응하는 후보만 `/api/tile-candidates`로 보낸다. 결과 공유와 다른 무작위 전송 번호와 각 후보의 `from`, `to`, `height`만 보낸다. 계정, 기기 식별자, 화면이나 특징값, 전체 입력, 이동 순서와 목적지는 보내지 않는다. 철회와 재시도도 각각 처리한다.
-- 전송은 이동 입력과 별도 스레드에서 최근 64건 중 최대 8건씩 처리한다. 서버가 수신을 확인하지 않으면 같은 번호로 재시도한다. 철회하면 진행 중인 경로와 미전송 기록을 대상에서 제거한다. 이미 전송한 기록은 서버에서 최대 90일 또는 최근 5만 건까지 보관한다.
-- 서버 계약은 AcruxMacroWeb의 `docs/route-results.md`에 있다. 개별 결과를 즉시 배포하거나 기기에서 학습하지 않는다.
+- **타일 후보 공유**의 기본값도 꺼짐이다. 동의 이후 시작한 실행의 확정 결과에 대응하는 후보만 `/api/tile-candidates`로 보낸다. 결과 공유와 다른 무작위 전송 번호와 각 후보의 `from`, `to`, `height`만 보낸다. 계정, 기기 식별자, 화면이나 특징값, 전체 입력, 이동 순서와 목적지는 보내지 않는다. 두 전송은 각각 재시도한다.
+- 알파 #117은 전송할 기록을 기기의 최근 실행 64건에서 고른다. 결과가 확정되기 전에는 보내지 않는다. 이동 중에는 새 전송을 시작하지 않는다. 전송은 별도 스레드에서 최대 8건씩 처리한다. 철회하면 해당 종류의 진행 중인 경로와 미전송 기록을 전송 대상에서 제거한다. 이미 전송한 기록은 서버에서 최대 90일 또는 최근 5만 건까지 보관한다.
+- #117 이후 dev에서는 확정된 미전송 결과 요약과 타일 후보를 같은 파일에서 실행 이력과 분리해 각각 64건까지 보관한다. 기존 파일에 남은 전송 번호와 보정 방식을 유지하고, 동의 전에 시작한 실행에 번호를 새로 부여하지 않는다. 한 종류가 가득 차면 기존 대기를 보존하고 그동안 시작한 이동은 해당 종류에 한해 기기에만 기록한다. 전체 기록을 지우면 두 종류의 대기도 지운다.
+- 앱 시작과 연결 복구 시 자동으로 전송한다. 응답이 없거나 수신 수량이 다르면 같은 번호를 사용해 30초부터 최대 15분까지 간격을 늘려 다시 시도한다. 한 종류가 실패해도 다른 종류는 계속 처리한다. 수신이 확인된 묶음의 번호만 제거한다. [이전 파일과 응답 유실 검사](../verification/direct-collection.md#대기열-복구-검사)를 참조한다.
+- 알파 #117의 두 전송 경로는 운영 PC의 [전용 수집기](../../server/collector/service.mjs)로 바로 연결한다. [수신 규격](../../server/collector/schema.mjs)을 통과한 자료는 종류별 SQLite 파일에 저장한다. 공개 경로는 저장만 가능하고 건수는 운영 PC에서만 확인한다. [배포 확인](../verification/direct-collection.md)에 시험 범위와 파일 위치를 기록했다. 개별 결과를 즉시 배포하거나 기기에서 학습하지 않는다.
 
 ## 공통 모델 후보
 

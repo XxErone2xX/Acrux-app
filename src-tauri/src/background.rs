@@ -92,21 +92,49 @@ fn show(app: &AppHandle) -> tauri::Result<()> {
     window.set_focus()
 }
 
-fn finish(app: &AppHandle, quit: bool) -> tauri::Result<()> {
-    if quit {
-        let (done, worker) = mpsc::channel();
+fn update_idle(state: &crate::Runtime, biome_enabled: bool) -> bool {
+    !state.phase().active() && state.crash_until.is_none() && !biome_enabled
+}
+
+fn exit_session(app: &AppHandle, update: bool) -> Result<(), String> {
+    let (done, worker) = mpsc::channel();
+    {
+        let state = crate::runtime();
+        if update {
+            if !crate::updates::can_restart() {
+                return Err("설치할 새 버전을 확인해 주세요.".into());
+            }
+            if !update_idle(&state, crate::biome::settings().enabled) {
+                return Err(
+                    "매크로, 길 기록, 자동 복귀와 바이옴 감시를 멈춘 뒤 업데이트해 주세요.".into(),
+                );
+            }
+        }
         if QUIT.set(done).is_err() {
             return Ok(());
         }
+    }
+    if update {
+        crate::desktop::cancel_pick();
+    } else {
         stop();
-        // Let the native loop release held inputs before Tauri exits. An
-        // unavailable device or an update still starting must not trap Quit.
-        let handle = app.clone();
-        tauri::async_runtime::spawn_blocking(move || {
-            let _ = worker.recv_timeout(std::time::Duration::from_secs(1));
+    }
+    // Let the native loop release held inputs before Tauri exits. An
+    // unavailable device or an update still starting must not trap Quit.
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _ = worker.recv_timeout(std::time::Duration::from_secs(1));
+        if update {
+            handle.request_restart();
+        } else {
             handle.exit(0);
-        });
-    } else if let Some(window) = app.get_webview_window("main") {
+        }
+    });
+    Ok(())
+}
+
+fn hide(app: &AppHandle) -> tauri::Result<()> {
+    if let Some(window) = app.get_webview_window("main") {
         // A machine without a usable tray must still have a way back in.
         if app.tray_by_id(TRAY).is_none() {
             return window.minimize();
@@ -125,6 +153,9 @@ fn finish(app: &AppHandle, quit: bool) -> tauri::Result<()> {
 pub(crate) fn dispatch(app: &AppHandle, command: Command) {
     if quit_request().is_some() {
         return;
+    }
+    if command == Command::Show {
+        crate::updates::refresh();
     }
     let result = match command {
         // WebView2 cannot synchronously create a WebView in an event handler.
@@ -160,8 +191,11 @@ pub(crate) fn dispatch(app: &AppHandle, command: Command) {
                 } else {
                     "window.acruxRequestClose(false)"
                 })
+            } else if quit {
+                let _ = exit_session(app, false);
+                Ok(())
             } else {
-                finish(app, quit)
+                hide(app)
             }
         }
     };
@@ -176,14 +210,18 @@ pub(crate) enum WindowAction {
     Ready,
     Background,
     Quit,
+    Check,
+    Update,
 }
 
 #[tauri::command]
 pub(crate) async fn desktop_window(app: AppHandle, action: WindowAction) -> Result<(), String> {
     match action {
         WindowAction::Ready => READY.store(true, Ordering::Release),
-        WindowAction::Background => finish(&app, false).map_err(|e| e.to_string())?,
-        WindowAction::Quit => finish(&app, true).map_err(|e| e.to_string())?,
+        WindowAction::Background => hide(&app).map_err(|e| e.to_string())?,
+        WindowAction::Quit => exit_session(&app, false)?,
+        WindowAction::Check => crate::updates::refresh(),
+        WindowAction::Update => exit_session(&app, true)?,
     }
     Ok(())
 }
@@ -287,6 +325,23 @@ pub(crate) fn init(app: &AppHandle, command: Command) {
 #[cfg(test)]
 mod tests {
     use super::Command;
+    #[test]
+    fn an_update_restart_requires_an_idle_session() {
+        let mut state = crate::Runtime::default();
+        assert!(super::update_idle(&state, false));
+        assert!(!super::update_idle(&state, true));
+        state.coordinator.running = true;
+        assert!(!super::update_idle(&state, false));
+        state.coordinator.running = false;
+        state.crash_until = Some(crate::now() + 10.);
+        assert!(!super::update_idle(&state, false));
+        state.crash_until = None;
+        state.returning_until = crate::now() + 10.;
+        assert!(!super::update_idle(&state, false));
+        state.returning_until = 0.;
+        state.fishing.phase = crate::Phase::Calibrating;
+        assert!(!super::update_idle(&state, false));
+    }
     #[test]
     fn allow_only_explicit_single_switches() {
         for command in [

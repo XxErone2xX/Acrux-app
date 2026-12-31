@@ -24,6 +24,8 @@ const DAMAGED: &str = "업데이트 파일을 검증할 수 없습니다.";
 const STORAGE: &str = "업데이트를 저장하지 못했습니다.";
 const OFFLINE: &str = "업데이트 서버에 연결하지 못했습니다.";
 const SKIP: &str = "이번 업데이트를 건너뛰었습니다.";
+const INTERRUPTED: &str = "이전 업데이트를 실행할 수 없습니다. 릴리스에서 직접 설치하세요.";
+const ELEVATED: &str = "관리자 권한으로 실행 중입니다. 완전 종료 후 일반 권한으로 열어 주세요.";
 type Result<T> = std::result::Result<T, &'static str>;
 
 #[cfg(target_os = "windows")]
@@ -73,7 +75,7 @@ fn advance(phase: &'static str, run: u64, percent: u64) -> Result<()> {
 
 pub(crate) fn status(app: &AppHandle, skip: bool) -> serde_json::Value {
     if skip {
-        resume(app, true);
+        resume(app, Some(SKIP));
     }
     serde_json::json!(*progress())
 }
@@ -82,6 +84,21 @@ struct Installed {
     run: u64,
     commit: &'static str,
     root: PathBuf,
+}
+
+fn elevated() -> bool {
+    #[cfg(unix)]
+    unsafe {
+        libc::geteuid() == 0 || libc::geteuid() != libc::getuid()
+    }
+    #[cfg(windows)]
+    unsafe {
+        windows_sys::Win32::UI::Shell::IsUserAnAdmin() != 0
+    }
+}
+
+pub(super) fn enabled(issue: Option<&str>) -> bool {
+    issue != Some(INTERRUPTED) && Installed::current().is_some()
 }
 
 impl Installed {
@@ -95,12 +112,7 @@ impl Installed {
             return None;
         }
         // Never launch a user-writable cached binary from an elevated process.
-        #[cfg(unix)]
-        if unsafe { libc::geteuid() == 0 || libc::geteuid() != libc::getuid() } {
-            return None;
-        }
-        #[cfg(windows)]
-        if unsafe { windows_sys::Win32::UI::Shell::IsUserAnAdmin() != 0 } {
+        if elevated() {
             return None;
         }
         Some(Self {
@@ -383,34 +395,40 @@ fn activate(local: &Installed) -> Result<bool> {
     Ok(true)
 }
 
-fn check(app: &AppHandle, local: &Installed) -> Result<bool> {
-    if activate(local)? {
-        crate::runtime().push_log(format!("Alpha #{} 업데이트 완료", local.run));
-        return Ok(false);
+// An interruption after the atomic rename can leave a complete new build
+// without a current receipt. Only retry the exact signed release, and only
+// once if a previous child was started but never reached setup.
+fn retry_handoff(dest: &Path, update: &Release, signed: &[u8]) -> Result<File> {
+    let manifest = dest.join("release.update");
+    if !dest.symlink_metadata().is_ok_and(|m| m.is_dir())
+        || !manifest.symlink_metadata().is_ok_and(|m| m.is_file())
+        || metadata(File::open(manifest).map_err(|_| INTERRUPTED)?)? != signed
+    {
+        return Err(INTERRUPTED);
     }
-    let client = Client::builder()
-        .https_only(true)
-        .connect_timeout(Duration::from_secs(5))
-        .redirect(reqwest::redirect::Policy::custom(|attempt| {
-            if attempt.previous().len() < 5
-                && attempt.url().scheme() == "https"
-                && matches!(
-                    attempt.url().host_str(),
-                    Some(
-                        "github.com"
-                            | "release-assets.githubusercontent.com"
-                            | "objects.githubusercontent.com"
-                    )
-                )
-            {
-                attempt.follow()
-            } else {
-                attempt.stop()
-            }
-        }))
-        .user_agent("Acrux-Alpha")
-        .build()
-        .map_err(|_| OFFLINE)?;
+    update.executable(dest).map_err(|_| INTERRUPTED)?;
+    advance("opening", update.run, 100)?;
+    let gate = dest.join("handoff");
+    if gate
+        .symlink_metadata()
+        .is_ok_and(|m| m.is_file() && m.len() == 0)
+    {
+        let file = File::open(&gate).map_err(|_| INTERRUPTED)?;
+        file.try_lock().map_err(|_| INTERRUPTED)?;
+        File::create_new(dest.join("retry")).map_err(|_| INTERRUPTED)?;
+        Ok(file)
+    } else {
+        new_handoff(dest)
+    }
+}
+
+fn new_handoff(dest: &Path) -> Result<File> {
+    let file = File::create_new(dest.join("handoff")).map_err(|_| STORAGE)?;
+    file.try_lock().map_err(|_| STORAGE)?;
+    Ok(file)
+}
+
+fn manifest(client: &Client) -> Result<Vec<u8>> {
     let response = client
         .get(format!("{RELEASES}/download/alpha/{ASSET}.update"))
         .header("Cache-Control", "no-cache")
@@ -420,7 +438,23 @@ fn check(app: &AppHandle, local: &Installed) -> Result<bool> {
     if !response.status().is_success() {
         return Err(OFFLINE);
     }
-    let bytes = metadata(response)?;
+    metadata(response)
+}
+
+fn check(app: &AppHandle, local: &Installed) -> Result<bool> {
+    if activate(local)? {
+        crate::runtime().push_log(format!("Alpha #{} 업데이트 완료", local.run));
+        return Ok(false);
+    }
+    let client = super::release_client().map_err(|_| OFFLINE)?;
+    let bytes = match manifest(&client) {
+        Err(OFFLINE) => {
+            thread::sleep(Duration::from_millis(400));
+            advance("checking", 0, 0)?;
+            manifest(&client)?
+        }
+        result => result?,
+    };
     let update = Release::verify(&bytes)?;
     if !local.newer(&update) {
         return Ok(false);
@@ -431,22 +465,45 @@ fn check(app: &AppHandle, local: &Installed) -> Result<bool> {
             return Err(INVALID);
         }
     }
-    if dest.exists() {
-        return Err("이전 업데이트를 실행할 수 없습니다. 릴리스에서 직접 설치하세요.");
+    let gate = if dest.exists() {
+        advance("verifying", update.run, 100)?;
+        retry_handoff(&dest, &update, &bytes)?
+    } else {
+        stage_update(&client, local, &update, &bytes, &dest)?
+    };
+    let mut next = Command::new(dest.join(EXECUTABLE));
+    if crate::background::resident() {
+        next.arg(crate::background::Command::Background.switch());
     }
+    next.spawn().map_err(|_| "새 버전을 실행하지 못했습니다.")?;
+    let _ = HANDOFF.set(gate);
+    app.exit(0);
+    Ok(true)
+}
+
+fn stage_update(
+    client: &Client,
+    local: &Installed,
+    update: &Release,
+    bytes: &[u8],
+    dest: &Path,
+) -> Result<File> {
     advance("downloading", update.run, 0)?;
     fs::create_dir_all(&local.root).map_err(|_| STORAGE)?;
     let stage = tempfile::tempdir_in(&local.root).map_err(|_| STORAGE)?;
     let dir = stage.path();
     let source = client
         .get(update.url())
+        .header("Cache-Control", "no-cache")
         .timeout(Duration::from_secs(120))
         .send()
         .map_err(|_| OFFLINE)?;
-    if !source.status().is_success()
-        || source
-            .content_length()
-            .is_some_and(|len| len != update.size)
+    if !source.status().is_success() {
+        return Err(OFFLINE);
+    }
+    if source
+        .content_length()
+        .is_some_and(|len| len != update.size)
     {
         return Err(DAMAGED);
     }
@@ -461,23 +518,16 @@ fn check(app: &AppHandle, local: &Installed) -> Result<bool> {
     // Only the startup worker can reach this point. After Skip, no later
     // download result may trigger a restart while the macro is running.
     advance("opening", update.run, 100)?;
-    fs::rename(dir, &dest).map_err(|_| STORAGE)?;
-    let gate = File::create_new(dest.join("handoff")).map_err(|_| STORAGE)?;
-    gate.lock().map_err(|_| STORAGE)?;
-    let mut next = Command::new(dest.join(EXECUTABLE));
-    if crate::background::resident() {
-        next.arg(crate::background::Command::Background.switch());
-    }
-    next.spawn().map_err(|_| "새 버전을 실행하지 못했습니다.")?;
-    let _ = HANDOFF.set(gate);
-    app.exit(0);
-    Ok(true)
+    fs::rename(dir, dest).map_err(|_| STORAGE)?;
+    new_handoff(dest)
 }
 
-fn resume(app: &AppHandle, skip: bool) {
+fn resume(app: &AppHandle, issue: Option<&'static str>) {
     {
         let mut state = progress();
-        if matches!(state.phase, "ready" | "starting") || (skip && state.phase == "opening") {
+        if matches!(state.phase, "ready" | "starting")
+            || (issue == Some(SKIP) && state.phase == "opening")
+        {
             return;
         }
         state.phase = "starting";
@@ -488,31 +538,32 @@ fn resume(app: &AppHandle, skip: bool) {
     }
     crate::desktop_ui::watch_disconnect();
     crate::discord::start();
-    super::watch(app.clone());
+    super::watch(app.clone(), issue);
     progress().phase = "ready";
 }
 
 pub(crate) fn start(app: AppHandle) {
     let Some(local) = Installed::current() else {
-        resume(&app, false);
+        resume(&app, elevated().then_some(ELEVATED));
         return;
     };
     let handle = app.clone();
     if thread::Builder::new()
         .name("acrux-startup-update".into())
         .spawn(move || {
-            match check(&handle, &local) {
+            let issue = match check(&handle, &local) {
                 Ok(true) => return,
                 Err(error) if error != SKIP => {
                     crate::runtime().push_log(format!("현재 버전으로 시작합니다. {error}"));
+                    Some(error)
                 }
-                _ => {}
-            }
-            resume(&handle, false);
+                _ => None,
+            };
+            resume(&handle, issue);
         })
         .is_err()
     {
-        resume(&app, false);
+        resume(&app, Some("업데이트 확인을 시작하지 못했습니다."));
     }
 }
 
@@ -646,6 +697,60 @@ mod tests {
             update.download(PAYLOAD, std::io::sink(), |_| Err(SKIP)),
             Err(SKIP)
         );
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    #[test]
+    fn interrupted_handoff_rechecks_both_files_and_allows_only_one_retry() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let (signed, key) = sign(fields());
+        let update = Release::signed(&signed, &key).unwrap();
+        let exe = dir.join(EXECUTABLE);
+        let manifest = dir.join("release.update");
+        fs::write(&exe, PAYLOAD).unwrap();
+        fs::write(&manifest, b"wrong release").unwrap();
+        assert_eq!(
+            retry_handoff(dir, &update, &signed).unwrap_err(),
+            INTERRUPTED
+        );
+        fs::write(&manifest, &signed).unwrap();
+        fs::write(&exe, b"changed").unwrap();
+        assert_eq!(
+            retry_handoff(dir, &update, &signed).unwrap_err(),
+            INTERRUPTED
+        );
+        assert!(!dir.join("handoff").exists());
+        fs::write(&exe, PAYLOAD).unwrap();
+        let first = retry_handoff(dir, &update, &signed).unwrap();
+        assert!(dir.join("handoff").exists());
+        assert!(retry_handoff(dir, &update, &signed).is_err());
+        assert!(!dir.join("retry").exists());
+        drop(first);
+        drop(retry_handoff(dir, &update, &signed).unwrap());
+        assert_eq!(
+            retry_handoff(dir, &update, &signed).unwrap_err(),
+            INTERRUPTED
+        );
+        assert!(!enabled(Some(INTERRUPTED)));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn interrupted_handoff_does_not_follow_a_redirected_release_directory() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let (signed, key) = sign(fields());
+        let update = Release::signed(&signed, &key).unwrap();
+        fs::write(dir.join(EXECUTABLE), PAYLOAD).unwrap();
+        fs::write(dir.join("release.update"), &signed).unwrap();
+        let link = dir.join("link");
+        std::os::unix::fs::symlink(dir, &link).unwrap();
+        assert_eq!(
+            retry_handoff(&link, &update, &signed).unwrap_err(),
+            INTERRUPTED
+        );
+        assert!(!dir.join("handoff").exists());
     }
 
     #[cfg(any(target_os = "linux", target_os = "windows"))]

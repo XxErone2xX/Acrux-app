@@ -417,6 +417,79 @@ fn flat_hints_need_movement_and_change_and_cannot_train_the_local_planner() {
 }
 
 #[test]
+fn sharing_choice_is_saved_once_and_only_applies_to_new_walks() {
+    let dir = tempfile::tempdir().unwrap();
+    let profile = dir.path().join("profile.json");
+    let open = || {
+        let mut l = Learning::default();
+        l.load(&profile);
+        assert!(!l.problem);
+        l
+    };
+    let mut l = open();
+    assert_eq!(l.command("needsConsent", None).unwrap(), true);
+    let old = jump_samples(&mut l, Some(4));
+    l.command("declineSharing", None).unwrap();
+    let mut l = open();
+    assert_eq!(l.command("needsConsent", None).unwrap(), false);
+    assert!(!l.data.sharing && !l.data.share_tiles);
+    start(&mut l, Goal::Fish);
+    l.command("acceptSharing", None).unwrap();
+    let current = &l.walk.as_ref().unwrap().record;
+    assert!(current.ticket.is_none() && current.tile_ticket.is_none());
+    l.cancel(1.);
+    l.command("failure", Some(old)).unwrap();
+    assert!(l.data.outbox.empty());
+    let mut l = open();
+    assert_eq!(l.command("needsConsent", None).unwrap(), false);
+    assert!(l.data.sharing && l.data.share_tiles);
+    let id = jump_samples(&mut l, Some(4));
+    l.command("failure", Some(id)).unwrap();
+    assert_eq!(l.batch().len(), 1);
+    assert_eq!(l.tile_batch().len(), 1);
+    start(&mut l, Goal::Shop);
+    l.command("declineSharing", None).unwrap();
+    let current = &l.walk.as_ref().unwrap().record;
+    assert!(current.ticket.is_none() && current.tile_ticket.is_none());
+    let mut l = open();
+    assert!(l.data.outbox.empty());
+    assert!(!l.data.sharing && !l.data.share_tiles);
+    assert!(!l.data.runs.is_empty());
+    l.command("clear", None).unwrap();
+    assert_eq!(open().command("needsConsent", None).unwrap(), false);
+}
+
+#[test]
+fn first_prompt_preserves_each_117_permission_and_never_grants_on_read_or_write_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join(STORE);
+    for (results, tiles) in [(false, false), (true, false), (false, true), (true, true)] {
+        let previous = serde_json::json!({
+            "vision_off":false, "runs":[], "sharing":results, "share_tiles":tiles
+        });
+        let bytes = serde_json::to_vec(&previous).unwrap();
+        std::fs::write(&file, &bytes).unwrap();
+        let mut l = Learning::default();
+        l.load(&file);
+        assert!(!l.problem);
+        assert_eq!(l.command("needsConsent", None).unwrap(), !results && !tiles);
+        assert_eq!((l.data.sharing, l.data.share_tiles), (results, tiles));
+        assert_eq!(std::fs::read(&file).unwrap(), bytes);
+    }
+    std::fs::write(&file, "broken").unwrap();
+    let mut broken = Learning::default();
+    broken.load(&file);
+    assert_eq!(broken.command("needsConsent", None).unwrap(), false);
+    assert!(broken.command("acceptSharing", None).is_err());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "broken");
+    let mut unwritable = Learning::default();
+    unwritable.load(&dir.path().join("missing/profile.json"));
+    assert!(unwritable.command("acceptSharing", None).is_err());
+    assert!(!unwritable.data.sharing && !unwritable.data.share_tiles);
+    assert!(!unwritable.data.sharing_decided);
+}
+
+#[test]
 fn tile_consent_is_not_retroactive_and_withdrawal_does_not_touch_other_results() {
     let mut l = Learning::default();
     l.command("share", None).unwrap();
@@ -550,6 +623,9 @@ fn legacy_samples_and_pending_summaries_retain_their_original_meaning() {
     let mut original = Learning::default();
     original.command("share", None).unwrap();
     baseline(&mut original);
+    // Reproduce the legacy file with a ticket embedded in a confirmed run.
+    original.data.runs[0].ticket = Some(Ticket::new(true, false));
+    original.data.outbox = Default::default();
     let mut legacy = serde_json::to_value(&original.data).unwrap();
     legacy["runs"][0]["ticket"]
         .as_object_mut()
@@ -625,4 +701,210 @@ fn corrupt_history_does_not_block_walking_or_get_overwritten_without_reset() {
     l.command("clear", None).unwrap();
     assert!(!l.problem);
     l.command("on", None).unwrap();
+}
+
+#[test]
+fn old_tickets_survive_history_rollover_and_only_matching_receipts_remove_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let profile = dir.path().join("profile.json");
+    let mut legacy = Learning::default();
+    legacy.command("share", None).unwrap();
+    legacy.command("shareTiles", None).unwrap();
+    jump_samples(&mut legacy, Some(4));
+    // #117 saved the verdict and both tickets together in each history entry.
+    let template = legacy.data.runs.pop_front().unwrap();
+    for index in 0..HISTORY {
+        let mut r = template.clone();
+        r.id += index as i64;
+        r.result = ResultKind::Failure;
+        r.ticket = Some(Ticket::new(true, false));
+        r.tile_ticket = Some(uuid::Uuid::new_v4().simple().to_string());
+        legacy.data.runs.push_back(r);
+    }
+    let original = serde_json::to_value(&legacy.data).unwrap();
+    assert!(original.get("outbox").is_none());
+    std::fs::write(
+        dir.path().join(STORE),
+        serde_json::to_vec(&original).unwrap(),
+    )
+    .unwrap();
+
+    let mut l = Learning::default();
+    l.load(&profile);
+    assert!(!l.problem);
+    let first = l.batch();
+    let first_tiles = l.tile_batch();
+    assert_eq!(first[0]["id"], original["runs"][0]["ticket"]["id"]);
+    assert_eq!(first_tiles[0]["id"], original["runs"][0]["tileTicket"]);
+    for _ in 0..=HISTORY {
+        start(&mut l, Goal::Fish);
+        l.finish(ResultKind::Unknown, 2.);
+        l.confirm(Goal::Fish, 3.).unwrap();
+    }
+    assert_eq!(l.data.runs.len(), HISTORY);
+    assert!(l.data.runs.iter().all(|r| r.result == ResultKind::Cast));
+    let mut restored = Learning::default();
+    restored.load(&profile);
+    assert!(!restored.problem);
+    assert_eq!(restored.batch(), first);
+    assert_eq!(restored.tile_batch(), first_tiles);
+    let outbox = serde_json::to_value(&restored.data.outbox).unwrap();
+    for key in ["trace", "key", "size", "from", "to", "tiles", "tileTicket"] {
+        assert!(outbox["results"][0].get(key).is_none());
+    }
+    assert_eq!(outbox["tiles"][0].as_object().unwrap().len(), 2);
+    let mut remaining = HISTORY;
+    while remaining > 0 {
+        let batch = restored.batch();
+        assert_eq!(batch.len(), 8);
+        restored.acknowledge(&batch, false);
+        restored.acknowledge(&batch, false);
+        remaining -= batch.len();
+        let status = restored.command("status", None).unwrap();
+        assert_eq!(status["pending"], remaining);
+        assert_eq!(status["pendingTiles"], HISTORY);
+    }
+    restored.command("withdrawTiles", None).unwrap();
+    let mut reopened = Learning::default();
+    reopened.load(&profile);
+    reopened.command("shareTiles", None).unwrap();
+    assert!(reopened.tile_batch().is_empty());
+    assert!(reopened.batch().is_empty());
+}
+
+#[test]
+fn failed_uploads_retry_separately_and_do_not_bypass_a_walk_or_withdrawal() {
+    use std::time::{Duration, Instant};
+    let now = Instant::now();
+    let mut l = Learning::default();
+    l.command("share", None).unwrap();
+    l.command("shareTiles", None).unwrap();
+    let id = jump_samples(&mut l, Some(4));
+    l.command("failure", Some(id)).unwrap();
+    let results = l.start_batch(false, now);
+    let tiles = l.start_batch(true, now);
+    assert_eq!(results.len(), 1);
+    assert_eq!(tiles.len(), 1);
+    assert!(l.start_batch(false, now).is_empty());
+    l.finish_batch(&results, false, false, now);
+    l.finish_batch(&tiles, true, false, now);
+    assert_eq!(l.next_retry(), Some(now + Duration::from_secs(30)));
+    assert!(l.start_batch(false, now).is_empty());
+    assert!(l.start_batch(true, now).is_empty());
+    l.command("online", None).unwrap();
+    assert_eq!(l.start_batch(false, now), results);
+    assert_eq!(l.start_batch(true, now), tiles);
+    l.finish_batch(&tiles, true, false, now);
+    l.finish_batch(&results, false, true, now);
+    assert!(l.batch().is_empty());
+    assert!(l.start_batch(true, now).is_empty());
+    start(&mut l, Goal::Shop);
+    l.command("online", None).unwrap();
+    assert!(l.start_batch(true, now).is_empty());
+    l.cancel(0.8);
+    assert_eq!(l.start_batch(true, now), tiles);
+    l.command("withdrawTiles", None).unwrap();
+    l.command("online", None).unwrap();
+    assert!(l.next_retry().is_none());
+    assert!(l.start_batch(true, now).is_empty());
+    assert!(!l.data.share_tiles);
+    l.command("shareTiles", None).unwrap();
+    let id = jump_samples(&mut l, Some(4));
+    l.command("failure", Some(id)).unwrap();
+    l.finish_batch(&tiles, true, false, now);
+    assert!(l.next_retry().is_none());
+    let next = l.start_batch(true, now);
+    assert_eq!(next.len(), 1);
+    assert_ne!(next[0]["id"], tiles[0]["id"]);
+}
+
+#[test]
+fn automatic_retry_keeps_ids_and_caps_the_delay_at_fifteen_minutes() {
+    use std::time::{Duration, Instant};
+    let mut l = Learning::default();
+    l.command("share", None).unwrap();
+    let id = jump_samples(&mut l, Some(4));
+    l.command("failure", Some(id)).unwrap();
+    let mut now = Instant::now();
+    let batch = l.batch();
+    assert_eq!(batch.len(), 1);
+    for wait in [30, 60, 120, 240, 480, 900, 900] {
+        assert_eq!(l.start_batch(false, now), batch);
+        l.finish_batch(&batch, false, false, now);
+        now += Duration::from_secs(wait);
+        assert_eq!(l.next_retry(), Some(now));
+        assert!(l
+            .start_batch(false, now - Duration::from_secs(1))
+            .is_empty());
+    }
+    assert_eq!(l.start_batch(false, now), batch);
+    l.finish_batch(&batch, false, true, now);
+    assert!(l.next_retry().is_none());
+    assert!(l.batch().is_empty());
+}
+
+#[test]
+#[ignore = "run node server/collector/check-queue.mjs with an isolated loopback collector"]
+fn pending_receipts_end_to_end() {
+    use std::{
+        sync::mpsc,
+        time::{Duration, Instant},
+    };
+    let port = std::env::var("ACRUX_TEST_COLLECTOR_PORT")
+        .unwrap()
+        .parse::<u16>()
+        .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let mut legacy = Learning::default();
+    legacy.command("share", None).unwrap();
+    legacy.command("shareTiles", None).unwrap();
+    for _ in 0..17 {
+        jump_samples(&mut legacy, Some(4));
+    }
+    for run in &mut legacy.data.runs {
+        run.result = ResultKind::Failure;
+    }
+    let file = dir.path().join(STORE);
+    std::fs::write(&file, serde_json::to_vec(&legacy.data).unwrap()).unwrap();
+    let (tx, rx) = mpsc::sync_channel(1);
+    {
+        let mut state = crate::runtime();
+        state.learning.load(&dir.path().join("profile.json"));
+        state.learning.delivery = Some(tx);
+        state.learning.notify_collection();
+    }
+    let worker = std::thread::spawn(move || {
+        let mut first = true;
+        collection::deliver(rx, |url, batch| {
+            let endpoint = url.rsplit('/').next().unwrap();
+            let url = format!("http://127.0.0.1:{port}/api/{endpoint}");
+            assert!(collection::send(&url, batch));
+            // Lose just the first receipt *after* commit. Tile batches must
+            // still finish, then reconnecting must reuse the same IDs.
+            !std::mem::take(&mut first)
+        })
+    });
+    let until = Instant::now() + Duration::from_secs(15);
+    let mut retried = false;
+    loop {
+        let mut state = crate::runtime();
+        let l = &mut state.learning;
+        if !retried && l.next_retry().is_some() && l.data.outbox.count(true) == 0 {
+            assert_eq!(l.data.outbox.count(false), 17);
+            l.command("online", None).unwrap();
+            retried = true;
+        }
+        if l.data.outbox.empty() {
+            l.delivery = None;
+            break;
+        }
+        drop(state);
+        assert!(Instant::now() < until);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    worker.join().unwrap();
+    assert!(retried);
+    let mut restart = Learning::default();
+    restart.load(&file);
+    assert!(!restart.problem && restart.data.outbox.empty());
 }

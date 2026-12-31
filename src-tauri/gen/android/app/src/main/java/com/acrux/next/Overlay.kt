@@ -12,7 +12,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -34,12 +33,7 @@ class Overlay(private val service: TapService) {
     private var updatePopup: TextView? = null
     private val debug = DebugOverlay(service)
     fun debugVisible() = debug.visible
-    private var status: TextView? = null
-    private var biome: TextView? = null
-    private var biomeStart: TextView? = null
-    private var biomeStop: TextView? = null
     private var biomeBusy = false
-    private var run: TextView? = null
     private var lang = ""
     private val dictionary = mutableMapOf<String, String>()
     private val categories = listOf("낚시", "조이스틱", "스폰", "길", "판매", "서버 체크", "아이템 사용")
@@ -100,27 +94,13 @@ class Overlay(private val service: TapService) {
         debug.update(if (inGame) Native.debugGeometry(prefs.getBoolean("debug", false)) else null)
         val phase = Native.overlayPhase()
         updateGuide(phase)
-        status?.setTextIfChanged(t(if (Native.captureReady() || phase > 0) Native.message().let { if (it == "대기 중") "대기" else it } else "화면 캡처 꺼짐 · 앱에서 시작"))
-        biome?.apply {
-            val indicator = Native.biomeIndicator()
-            biomeStart?.enabledState(!biomeBusy && indicator == Native.BIOME_OFF)
-            biomeStop?.enabledState(!biomeBusy && indicator != Native.BIOME_OFF)
-            val color = when (indicator) {
-                Native.BIOME_OFF -> MUTED
-                Native.BIOME_WATCHING -> GREEN
-                else -> YELLOW
-            }
-            if (currentTextColor != color) setTextColor(color)
-        }
         if (recording != null && (phase != 3 || !service.routes.isRecording(Native.generation()))) {
             service.routes.stop()
             recording?.let { panel?.removeView(it) }
             recording = null
         }
         if (phase == 3 && recording == null && inGame) showRecorder()
-        run?.apply {
-            setTextIfChanged(t(if (phase > 0) "정지" else "시작"))
-        }
+        panel?.sync(phase)
     }
 
     // A separate, touch-through window never changes the control panel bounds
@@ -164,11 +144,13 @@ class Overlay(private val service: TapService) {
         val ready = when (step.optString("check")) {
             "inputReady" -> true
             "captureReady" -> Native.captureReady()
+            "quiet" -> Quiet.granted(service)
             "calibrated" -> Native.calibrated()
             "movement" -> {
                 val nav = JSONObject(Native.navigation())
                 val points = nav.getJSONObject("positions")
                 when {
+                    step.optString("position") == "stick_edge" -> points.has("stick_center") && points.has("stick_edge")
                     step.has("position") -> points.has(step.getString("position"))
                     step.has("route") -> nav.optInt(step.getString("route")) > 0
                     else -> listOf("dialog_pos","sell_fish_pos","first_fish_pos","sell_all_pos","confirm_sell_pos","shop_close_pos").all { points.has(it) }
@@ -182,7 +164,10 @@ class Overlay(private val service: TapService) {
         guideKey = key
         val group = LinearLayout(service).apply { orientation = LinearLayout.VERTICAL }
         val title = step.getString("title")
-        group.addView(text("${guideIndex + 1}/${guideSteps.length()}  $title", 12, FG, true))
+        val heading = LinearLayout(service).apply { gravity = Gravity.CENTER_VERTICAL }
+        heading.addView(text("${guideIndex + 1}/${guideSteps.length()}  $title", 12, FG, true),
+            LinearLayout.LayoutParams(0, -2, 1f))
+        group.addView(heading, LinearLayout.LayoutParams(-1, -2))
         group.addView(ScrollView(service).apply {
             addView(text(step.getString("body"), 12, MUTED))
         }, LinearLayout.LayoutParams(dp(230), dp(75)))
@@ -191,8 +176,9 @@ class Overlay(private val service: TapService) {
             val id = guideId
             guideIndex = next
             MainActivity.guideIndex(id, next)
-            updateGuide(Native.overlayPhase())
+            refresh()
         }
+        heading.addView(button("닫기", MUTED) { move(-1) })
         buttons.addView(button(if (guideIndex == 0) "나중에" else "이전", MUTED) { move(guideIndex - 1) })
         if (step.optBoolean("optional") && !ready) buttons.addView(button("건너뛰기", MUTED) { move(guideIndex + 1) })
         buttons.addView(button(if (guideIndex == guideSteps.length() - 1) "완료" else "다음", ACCENT) { move(guideIndex + 1) }.apply {
@@ -231,31 +217,7 @@ class Overlay(private val service: TapService) {
     private fun show() {
         readLang()
         val view = Panel()
-        val padding = dp(10)
-        view.setPadding(padding, padding, padding, padding)
         view.background = Deco()
-        val title = text("ACRUX MACRO", 12, FG, true)
-        title.letterSpacing = 0.12f
-        view.addView(title)
-        status = text("대기", 11, MUTED).apply { maxWidth = dp(170) }
-        view.addView(status, rowParams(2))
-        val buttons = LinearLayout(service)
-        val bioButtons = LinearLayout(service).apply { gravity = Gravity.CENTER_VERTICAL }
-        val bio = text("바이옴", 12, MUTED, true)
-        val begin = button("시작", MUTED) { setBiome(true) }
-        val end = button("정지", MUTED) { setBiome(false) }
-        biomeStart = begin
-        biomeStop = end
-        bioButtons.addView(bio)
-        bioButtons.addView(begin, rowParams().apply { leftMargin = dp(6) })
-        bioButtons.addView(end, rowParams().apply { leftMargin = dp(4) })
-        view.addView(bioButtons, rowParams(8))
-        val start = button("시작", ACCENT) { operation(if (Native.overlayPhase() > 0) 0 else 2) }
-        biome = bio
-        run = start
-        buttons.addView(start, LinearLayout.LayoutParams(0, -2, 1f))
-        buttons.addView(button("⚙", MUTED, ::toggleMenu), rowParams().apply { leftMargin = dp(4) })
-        view.addView(buttons, rowParams(6).apply { width = -1 })
         params.x = prefs.getInt("x", dp(12))
         params.y = prefs.getInt("y", dp(12))
         view.alpha = prefs.getInt("alpha", 90) / 100f
@@ -264,11 +226,6 @@ class Overlay(private val service: TapService) {
             wm.addView(view, params)
         } catch (error: RuntimeException) {
             panel = null
-            status = null
-            biome = null
-            biomeStart = null
-            biomeStop = null
-            run = null
         }
     }
 
@@ -282,11 +239,6 @@ class Overlay(private val service: TapService) {
         panel?.let { wm.removeView(it) }
         panel = null
         menu = null
-        status = null
-        biome = null
-        biomeStart = null
-        biomeStop = null
-        run = null
     }
 
     fun contains(x: Float, y: Float): Boolean {
@@ -318,14 +270,17 @@ class Overlay(private val service: TapService) {
             !Quiet.granted(service) -> Quiet.NEED
             else -> return true
         }
-        feedback(error)
+        actionError(error)
         Native.platformLog(error, 'y')
         return false
     }
 
     private fun operation(operation: Int) {
-        if (operation != 0 && !readyToRun()) return
-        Native.control(operation)?.let { Toast.makeText(service, t(it), Toast.LENGTH_SHORT).show() }
+        if (operation != 0 && !readyToRun()) {
+            refresh()
+            return
+        }
+        actionError(Native.control(operation))
         CaptureService.refresh()
         refresh()
     }
@@ -352,55 +307,83 @@ class Overlay(private val service: TapService) {
     }
 
     private fun toggleMenu() {
-        val view = panel ?: return
-        menu?.let {
-            view.removeView(it)
-            menu = null
+        if (menu != null) {
+            closeMenu()
+            refresh()
             return
         }
-        showMenu(prefs.getInt("category", 0).coerceIn(categories.indices))
+        val step = guideSteps.optJSONObject(guideIndex)
+        val category = step?.let { guideCategory(it.optString("check"), it.optString("position"), it.optString("route")) }
+        showMenu(category ?: prefs.getInt("category", 0).coerceIn(categories.indices))
     }
 
     fun showRequestedMenu(name: String) = showMenu(categories.indexOf(name).coerceAtLeast(0))
 
     private fun showMenu(category: Int) {
         val view = panel ?: return
+        view.clearIssue()
         menu?.let { view.removeView(it) }
+        val step = guideSteps.optJSONObject(guideIndex)
+        val target = step?.takeIf {
+            category == guideCategory(it.optString("check"), it.optString("position"), it.optString("route"))
+        }
         prefs.edit().putInt("category", category).apply()
         val wrapper = LinearLayout(service).apply { orientation = LinearLayout.VERTICAL }
-        val tabs = LinearLayout(service)
-        categories.forEachIndexed { index, label ->
-            val chip = button(label, MUTED) { showMenu(index) }.apply {
-                setPadding(dp(8), dp(5), dp(8), dp(5))
-                setTextColor(if (category == index) FG else MUTED)
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (category == index) 0x295865f2 else PANEL)
-                    setStroke(dp(1), if (category == index) ACCENT else LINE)
+        categories.withIndex().chunked(4).forEach { row ->
+            val tabs = LinearLayout(service)
+            for ((index, label) in row) {
+                val chip = button(label, MUTED) { showMenu(index) }.apply {
+                    setPadding(dp(3), dp(5), dp(3), dp(5))
+                    minimumHeight = dp(36)
+                    isSelected = category == index
+                    setTextColor(if (isSelected) WHITE else FG)
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(if (isSelected) 0x445865f2 else PANEL)
+                        setStroke(dp(1), if (isSelected) ACCENT else LINE)
+                    }
                 }
+                tabs.addView(chip, LinearLayout.LayoutParams(0, -1, 1f).apply {
+                    if (tabs.childCount > 0) leftMargin = dp(3)
+                })
             }
-            tabs.addView(chip, rowParams().apply { if (index > 0) leftMargin = dp(4) })
+            wrapper.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
         }
-        wrapper.addView(HorizontalScrollView(service).apply { isHorizontalScrollBarEnabled = false; addView(tabs) })
         val body = LinearLayout(service).apply { orientation = LinearLayout.VERTICAL }
         val data = JSONObject(Native.navigation())
         val points = data.optJSONObject("positions") ?: JSONObject()
         fun heading(label: String) = body.addView(text(label, 11, MUTED, true), rowParams(7))
-        fun item(label: String, action: (() -> Unit)? = null) {
+        var highlight: TextView? = null
+        fun mark(entry: TextView) {
+            entry.setBackgroundColor(ACCENT)
+            entry.setTextColor(WHITE)
+            highlight = entry
+        }
+        fun item(label: String, selected: Boolean = false, action: (() -> Unit)? = null) {
             val entry = text(label, 12, FG).apply {
                 setPadding(dp(6), dp(6), dp(6), dp(6))
-                if (action != null) setOnClickListener { action() }
+                if (action != null) {
+                    minimumHeight = dp(36)
+                    gravity = Gravity.CENTER_VERTICAL
+                    setOnClickListener { action() }
+                }
             }
+            if (selected) mark(entry)
             body.addView(entry, LinearLayout.LayoutParams(-1, -2))
         }
         fun position(key: String, label: String) {
-            item((if (points.has(key)) "✓ " else "· ") + t(label)) { pick(key, label) }
+            item((if (points.has(key)) "✓ " else "· ") + t(label), target?.optString("position") == key) { pick(key, label) }
         }
         fun route(sell: Boolean) {
             heading(if (sell) "물고기 판매 장소" else "낚시 장소")
             val count = data.optInt(if (sell) "sell" else "fish")
             item(if (count > 0) "✓ " + t("스폰 경로 · {0}구간").replace("{0}", count.toString()) else "· " + t("스폰 경로를 지정하세요"))
             val row = LinearLayout(service)
-            row.addView(button("길 기록", ACCENT) { task(if (sell) "recordSell" else "recordFish") })
+            val chosen = target?.optString("route") == (if (sell) "sell" else "fish")
+            val record = button("길 기록", if (target == null || chosen) ACCENT else MUTED) {
+                task(if (sell) "recordSell" else "recordFish")
+            }
+            if (chosen) mark(record)
+            row.addView(record)
             row.addView(button("지우기", MUTED) {
                 feedback(Native.clearRoute(sell))
                 showMenu(category)
@@ -411,16 +394,19 @@ class Overlay(private val service: TapService) {
         when (category) {
             0 -> {
                 heading("낚시")
-                item("낚시 자동 보정") { closeMenu(); operation(1) }
+                item("낚시 자동 보정", target != null) { closeMenu(); operation(1) }
                 item("낚시 테스트") { closeMenu(); operation(3) }
                 item("보정 · 테스트 · 길 기록 중에는 [정지] 로 멈춤")
             }
             1 -> {
                 heading("조이스틱 (W · A · S · D)")
                 item(if (points.has("stick_edge")) "✓ " + t("조이스틱 저장됨") else "· " + t("조이스틱 없음 — 로블록스 설정 → 이동 방식: 조이스틱"))
-                item("조이스틱 찾기 (화면에서 자동으로)") {
+                item("조이스틱 찾기 (화면에서 자동으로)", target?.optString("position") == "stick_edge") {
                     val error = service.findStick()
-                    if (error == null) closeMenu() else feedback(error)
+                    if (error == null) {
+                        closeMenu()
+                        refresh()
+                    } else feedback(error)
                 }
                 item("조이스틱 직접 지정 (가운데 → 가장자리)") {
                     pick("stick_center", "조이스틱 가운데") { pick("stick_edge", "조이스틱 가장자리") }
@@ -448,8 +434,8 @@ class Overlay(private val service: TapService) {
                 position("dialog_pos", "대화창")
                 position("sell_fish_pos", "Sell Fish 버튼")
                 heading("상점")
-                item("판매 자동 보정 (NPC 앞에서 시작 → 대화 버튼은 직접)") { task("calibrateSale") }
-                item("  판매 위치 " + SELL.count { points.has(it.first) } + " / 6 저장됨")
+                item("판매 자동 보정 (NPC 앞에서 시작 → 대화 버튼은 직접)", target != null && !target.has("position")) { task("calibrateSale") }
+                item(t("판매 위치 {0} / 6 저장됨").replace("{0}", SELL.count { points.has(it.first) }.toString()))
                 SELL.drop(2).forEach { (key, label) -> position(key, label) }
                 heading("테스트")
                 item("판매 한 번 해 보기") { task("sell") }
@@ -472,9 +458,21 @@ class Overlay(private val service: TapService) {
             }
         }
         val scroller = ScrollView(service).apply { addView(body) }
-        wrapper.addView(scroller, LinearLayout.LayoutParams(-1, dp(260).coerceAtMost(service.resources.displayMetrics.heightPixels * 2 / 3 - dp(40))))
+        val available = (service.resources.displayMetrics.heightPixels - dp(184)).coerceAtLeast(dp(64))
+        wrapper.addView(scroller, LinearLayout.LayoutParams(-1, minOf(dp(215), available)))
         menu = wrapper
-        view.addView(wrapper, LinearLayout.LayoutParams(dp(250), -2).apply { topMargin = dp(6) })
+        view.addView(wrapper, LinearLayout.LayoutParams(dp(268), -2))
+        highlight?.let { focus ->
+            scroller.post {
+                if (menu === wrapper) {
+                    val rect = android.graphics.Rect()
+                    focus.getDrawingRect(rect)
+                    body.offsetDescendantRectToMyCoords(focus, rect)
+                    scroller.scrollTo(0, (rect.top - scroller.height / 3).coerceAtLeast(0))
+                }
+            }
+        }
+        refresh()
     }
 
     private fun closeMenu() {
@@ -486,12 +484,24 @@ class Overlay(private val service: TapService) {
         error?.let { Toast.makeText(service, t(it), Toast.LENGTH_SHORT).show() }
     }
 
+    private fun actionError(error: String?) {
+        val view = panel
+        view?.clearIssue()
+        if (error == null) return
+        if (view == null || !inGame || menu != null || guideBox != null || recording != null) {
+            Toast.makeText(service, t(error), Toast.LENGTH_LONG).show()
+            return
+        }
+        val cause = error.removePrefix("자동 낚시를 시작하려면 이동과 판매 설정을 마쳐 주세요. ")
+        view.showIssue(cause, recoveryCategory(cause))
+    }
+
     private fun task(name: String) {
         if (!readyToRun(name == "sell" || name == "calibrateSale")) return
         val error = Native.task(name)
         if (error == null && Native.routeOnly()) service.scheduleRoute()
         CaptureService.refresh()
-        feedback(error)
+        actionError(error)
         if (error == null) closeMenu()
         refresh()
     }
@@ -512,8 +522,14 @@ class Overlay(private val service: TapService) {
                 if (point != null) {
                     val error = Native.setPoint(key, point.first, point.second)
                     feedback(error)
-                    if (error == null && saved != null) saved()
-                    else showMenu(prefs.getInt("category", 0))
+                    when {
+                        error == null && saved != null -> saved()
+                        error == null && guideSteps.optJSONObject(guideIndex)?.optString("position") == key -> {
+                            closeMenu()
+                            refresh()
+                        }
+                        else -> showMenu(prefs.getInt("category", 0))
+                    }
                 }
             }
         } catch (error: RuntimeException) {
@@ -553,7 +569,112 @@ class Overlay(private val service: TapService) {
         private var y = 0
         private var moving = false
         private var inMenu = false
-        init { orientation = VERTICAL; isClickable = true }
+        private var collapsed = prefs.getBoolean("collapsed", false)
+        private var mode: PanelMode? = null
+        private val details = LinearLayout(service).apply { orientation = VERTICAL }
+        private val status = text("대기", 11, MUTED).apply { maxWidth = dp(184); maxLines = 3 }
+        private val bio = text("바이옴", 12, MUTED, true)
+        private val begin = button("시작", MUTED) { setBiome(true) }
+        private val end = button("정지", MUTED) { setBiome(false) }
+        private val controls = LinearLayout(service)
+        private var issue: LinearLayout? = null
+        private val run = button("시작", ACCENT) { operation(if (Native.overlayPhase() > 0) 0 else 2) }
+        private val miniStop = button("바이옴 정지", MUTED) { setBiome(false) }
+        private val settings = button("⚙", MUTED, ::toggleMenu)
+        private val fold = button("접기", MUTED) {
+            clearIssue()
+            collapsed = !collapsed
+            prefs.edit().putBoolean("collapsed", collapsed).apply()
+            refresh()
+        }
+
+        init {
+            orientation = VERTICAL
+            isClickable = true
+            val title = text("ACRUX MACRO", 12, FG, true)
+            title.letterSpacing = 0.12f
+            details.addView(title)
+            details.addView(status, rowParams(2))
+            val buttons = LinearLayout(service).apply { gravity = Gravity.CENTER_VERTICAL }
+            buttons.addView(bio)
+            buttons.addView(begin, rowParams().apply { leftMargin = dp(6) })
+            buttons.addView(end, rowParams().apply { leftMargin = dp(4) })
+            details.addView(buttons, rowParams(6))
+            addView(details)
+            for (control in listOf(run, miniStop, settings, fold)) {
+                control.minimumHeight = dp(40)
+                control.minimumWidth = dp(44)
+                controls.addView(control, rowParams().apply { if (control !== run) leftMargin = dp(4) })
+            }
+            addView(controls)
+        }
+
+        fun clearIssue() {
+            issue?.let { removeView(it) }
+            issue = null
+        }
+
+        fun showIssue(error: String, category: Int?) {
+            val box = LinearLayout(service).apply { orientation = VERTICAL }
+            box.addView(text(error, 12, YELLOW).apply { maxWidth = dp(218) })
+            val actions = LinearLayout(service)
+            if (category != null) actions.addView(button("⚙ " + t(categories[category]), MUTED) { showMenu(category) })
+            actions.addView(button("닫기", MUTED, ::clearIssue), rowParams().apply { leftMargin = dp(4) })
+            box.addView(actions, rowParams(4))
+            issue = box
+            addView(box, rowParams(6))
+        }
+
+        fun sync(phase: Int) {
+            if (issue != null && (phase > 0 || guideBox != null)) clearIssue()
+            val indicator = Native.biomeIndicator()
+            val active = indicator != Native.BIOME_OFF
+            val next = panelMode(collapsed, phase, menu != null, guideBox != null)
+            if (mode != next) {
+                mode = next
+                val compact = next == PanelMode.COMPACT
+                val normal = next == PanelMode.FULL
+                val padding = dp(if (compact) 5 else 9)
+                setPadding(padding, padding, padding, padding)
+                details.visibility = if (normal) VISIBLE else GONE
+                fold.visibility = if (normal || compact) VISIBLE else GONE
+                fold.setTextIfChanged(t(if (compact) "펼치기" else "접기"))
+                settings.visibility = if (compact || next == PanelMode.RECORDING) GONE else VISIBLE
+                settings.setTextIfChanged(if (next == PanelMode.MENU) t("닫기") else "⚙")
+                settings.contentDescription = t(if (next == PanelMode.MENU) "닫기" else "설정")
+                controls.layoutParams = LinearLayout.LayoutParams(if (compact) -2 else -1, -2).apply {
+                    if (normal) topMargin = dp(6)
+                }
+                run.layoutParams = if (compact || next == PanelMode.RECORDING) rowParams()
+                    else LinearLayout.LayoutParams(0, -2, 1f)
+            }
+            run.setTextIfChanged(t(if (phase > 0) "정지" else "시작"))
+            miniStop.visibility = if (active && next != PanelMode.FULL) VISIBLE else GONE
+            if (miniStop.visibility == VISIBLE) miniStop.enabledState(!biomeBusy)
+            if (next != PanelMode.FULL) return
+            val message = if (Native.captureReady() || phase > 0) Native.message() else "화면 캡처 꺼짐 · 앱에서 시작"
+            status.setTextIfChanged(t(if (message == "대기 중") "대기" else message))
+            begin.enabledState(!biomeBusy && !active)
+            end.enabledState(!biomeBusy && active)
+            val color = when (indicator) {
+                Native.BIOME_OFF -> MUTED
+                Native.BIOME_WATCHING -> GREEN
+                else -> YELLOW
+            }
+            if (bio.currentTextColor != color) bio.setTextColor(color)
+        }
+
+        // Expanding near the right or bottom edge must keep the controls reachable.
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            val metrics = resources.displayMetrics
+            val left = clampPosition(params.x, w, metrics.widthPixels)
+            val top = clampPosition(params.y, h, metrics.heightPixels)
+            if (left == params.x && top == params.y) return
+            params.x = left
+            params.y = top
+            post { if (panel === this && isAttachedToWindow) wm.updateViewLayout(this, params) }
+        }
 
         override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
@@ -562,7 +683,8 @@ class Overlay(private val service: TapService) {
                 x = params.x
                 y = params.y
                 moving = false
-                inMenu = recording != null || menu?.let { event.y >= it.top } == true
+                inMenu = recording != null || menu?.let { event.y >= it.top } == true ||
+                    guideBox?.let { event.y >= it.top } == true
             }
             if (!inMenu && event.actionMasked == MotionEvent.ACTION_MOVE && dragged(event)) {
                 moving = true
@@ -576,8 +698,8 @@ class Overlay(private val service: TapService) {
 
         private fun move(event: MotionEvent) {
             val metrics = resources.displayMetrics
-            params.x = (x + (event.rawX - startX).toInt()).coerceIn(0, (metrics.widthPixels - width).coerceAtLeast(0))
-            params.y = (y + (event.rawY - startY).toInt()).coerceIn(0, (metrics.heightPixels - height).coerceAtLeast(0))
+            params.x = clampPosition(x + (event.rawX - startX).toInt(), width, metrics.widthPixels)
+            params.y = clampPosition(y + (event.rawY - startY).toInt(), height, metrics.heightPixels)
             wm.updateViewLayout(this, params)
         }
 
@@ -628,7 +750,38 @@ class Overlay(private val service: TapService) {
         override fun getOpacity() = PixelFormat.TRANSLUCENT
     }
 
+    internal enum class PanelMode { FULL, COMPACT, GUIDE, MENU, RECORDING }
+
     companion object {
+        internal fun guideCategory(check: String, position: String, route: String): Int? = when {
+            check == "calibrated" -> 0
+            check != "movement" -> null
+            position == "jump_btn" || position == "stick_edge" -> 1
+            SPAWN.any { it.first == position } -> 2
+            route == "fish" || route == "sell" -> 3
+            else -> 4
+        }
+
+        internal fun recoveryCategory(error: String): Int? = when {
+            "조이스틱" in error || "점프 버튼" in error -> 1
+            "스폰 재설정" in error -> 2
+            "길을" in error || "경로" in error -> 3
+            "판매 위치" in error || "대화 버튼" in error -> 4
+            "낚시 자동 보정" in error -> 0
+            else -> null
+        }
+
+        internal fun panelMode(collapsed: Boolean, phase: Int, menu: Boolean, guide: Boolean): PanelMode = when {
+            phase == 3 -> PanelMode.RECORDING
+            menu -> PanelMode.MENU
+            guide -> PanelMode.GUIDE
+            collapsed -> PanelMode.COMPACT
+            else -> PanelMode.FULL
+        }
+
+        internal fun clampPosition(value: Int, size: Int, screen: Int) =
+            value.coerceIn(0, (screen - size).coerceAtLeast(0))
+
         internal fun freeCorner(width: Int, height: Int, w: Int, h: Int, pad: Int, points: List<Pair<Int,Int>>): Pair<Int,Int>? {
             if (w <= 0 || h <= 0 || width < w + 2*pad || height < h + 2*pad) return null
             for (y in listOf(pad, height - h - pad)) {

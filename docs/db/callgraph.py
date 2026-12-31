@@ -12,7 +12,7 @@ LANGUAGES = {".rs": "rust", ".ts": "typescript", ".kt": "kotlin", ".java": "java
              ".mjs": "javascript"}
 ROOTS = ("src-tauri/src", "src-tauri/build.rs", "src-tauri/native",
          "src-tauri/gen/android/app/src", "frontend", "src", "android/app/src",
-         "android/tools", "launcher", "mods/build.py", "tests", "packaging", "server/online")
+         "android/tools", "launcher", "mods/build.py", "tests", "packaging", "server/online", "server/collector")
 SKIP = {"build", "target", "dist", "out", "node_modules", "vendor", "third_party", "generated", "__pycache__"}
 CLASSES = {"class_declaration", "class_definition", "object_declaration", "trait_item",
            "class_implementation", "impl_item", "mod_item", "enum_declaration"}

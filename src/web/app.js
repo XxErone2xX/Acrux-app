@@ -128,6 +128,15 @@ function setTab(tab, animate = true, dir = 0) {
     if (on) p.classList.remove('left', 'right');
   });
   // 이름 줄: 지금 탭은 가운데, 이전 탭은 왼쪽, 다음 탭은 오른쪽 (돌아가며)
+  if (window.acruxDesktopApi) {
+    for (const button of $('tabTrack').children) {
+      const active = button.dataset.tab === tab;
+      button.classList.toggle('on', active);
+      button.setAttribute('aria-pressed', String(active));
+    }
+    if (config && config.menu_tab !== tab) queueSave({ menu_tab: tab });
+    return;
+  }
   // 글자 길이가 달라도 보이는 간격이 양쪽 똑같게: 가운데 글자 끝에서 같은 거리만큼 떨어뜨림
   const onBtn = document.querySelector(`.tab-name[data-tab="${tab}"]`);
   // 글자는 큰 크기로 그려져 있음: 지금 탭은 그대로, 옆 탭은 1/배율로 줄어 보임
@@ -300,7 +309,7 @@ const shell = document.getElementById('shell');
 const fly = document.getElementById('flyHead');
 const decoBox = document.getElementById('decoBox');
 let current = null, busy = false;
-const GROW_MS = 420, SHRINK_MS = 380;
+const GROW_MS = window.acruxDesktopApi ? 150 : 420, SHRINK_MS = window.acruxDesktopApi ? 120 : 380;
 const EASE = 'cubic-bezier(.65,0,.35,1)';
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 // 화면 배율: 창이 기본 크기보다 작으면 UI 전체를 그만큼 축소 (기본 크기 이상이면 그대로)
@@ -339,13 +348,14 @@ function showFly(html, rect) {
   fly.style.transform = tr(rect);
 }
 
-async function openPage(key) {
+async function openPage(key, section) {
   if (busy || current) return;
   busy = true;
   Tutorial.onNavigate();
   closeLangMenus();
   Quick.hide();
   document.body.classList.add('in-page');
+  if (window.acruxDesktopApi) $('main').inert = true;
   const card = document.querySelector(`[data-key="${key}"].menu-card`);
   const page = document.getElementById('page-' + key);
   const cardRect = card.getBoundingClientRect();
@@ -385,9 +395,10 @@ async function openPage(key) {
   shell.style.display = 'none';
   fly.style.display = 'none';
   current = key;
-  if (!page.querySelector('.side .item.active')) selectSection(page, page.querySelector('.side .item')?.dataset.sec);
+  if (section) selectSection(page, section, true);
+  else if (!page.querySelector('.side .item.active')) selectSection(page, page.querySelector('.side .item')?.dataset.sec);
   const n = page.querySelectorAll('.side .item').length;
-  await wait(n * 55 + 320);
+  if (!window.acruxDesktopApi) await wait(n * 55 + 320);
   busy = false;
   Tutorial.onNavigated();
 }
@@ -403,7 +414,7 @@ async function closePage() {
 
   page.classList.remove('reveal');
   page.classList.add('leaving');
-  await wait(n * 40 + 180);
+  if (!window.acruxDesktopApi) await wait(n * 40 + 180);
 
   const headFrom = page.querySelector('[data-head]').getBoundingClientRect();
   const headTo = card.querySelector('.head').getBoundingClientRect();
@@ -429,11 +440,12 @@ async function closePage() {
   fly.style.display = 'none';
   current = null;
   document.body.classList.remove('in-page');
+  if (window.acruxDesktopApi) $('main').inert = false;
   busy = false;
   Tutorial.onNavigated();
 }
 
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closePage(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) closePage(); });
 // 메인 화면에서 ← → 로 설정 탭 넘기기 (입력칸에 있을 때 · 다른 화면 · 튜토리얼 중엔 안 함)
 document.addEventListener('keydown', e => {
   if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || current || busy || Tutorial.isOpen()) return;
@@ -448,13 +460,13 @@ function unleave(x) {
 }
 // 왼쪽 목록(탭)으로 칸을 바꿀 때: 나가는 칸은 잠깐 겹쳐 둔 채 흐려지며 빠지고,
 // 들어오는 칸은 누른 방향(위 · 아래)에서 줄마다 조금씩 늦게 미끄러져 들어옴 (윈도우 애니메이션 효과 설정과 상관없이)
-function selectSection(page, sec) {
+function selectSection(page, sec, immediate = false) {
   if (!sec) return;
   const items = [...page.querySelectorAll('.side .item')];
   const from = items.findIndex(i => i.classList.contains('active')), to = items.findIndex(i => i.dataset.sec === sec);
   const old = page.querySelector('.content .sec.active');
   const el = page.querySelector(`.content .sec[data-sec="${sec}"]`);
-  const move = !!(el && old && el !== old && from >= 0 && from !== to);
+  const move = !immediate && !!(el && old && el !== old && from >= 0 && from !== to);
   // 앞에서 빠지던 칸이 남아 있으면 정리 (빠르게 여러 번 누른 경우)
   page.querySelectorAll('.content .sec.leaving').forEach(unleave);
   if (move) {
@@ -571,7 +583,7 @@ async function writePending() {
     for (const [k, v] of Object.entries(keep)) if (v && (!rejected || !(k in p) || k in pending)) config[k] = v;
     saveFails = 0;
     if (rejected) {
-      toast(result.error);
+      desktopProblem(result.error);
       const refresh = { game_background: fillGameBackground, play: fillPlay, biome: fillBiome, pop: fillMpop, ret: fillRet, mpop: fillMpop,
         mfish: renderMfish, mitem: renderMitem, mmerch: renderMmerch, mcraft: renderMcraft, mmatch: renderMmatch, mblood: renderMblood };
       for (const k of Object.keys(p)) if (!(k in pending)) refresh[k]?.();
@@ -671,12 +683,22 @@ if (window.acruxDesktopApi) {
   $('mgBiome').addEventListener('click', () => setBioEnabled(!bio().enabled));
 }
 let macroClickAt = 0;                        // 화면에서 누른 직후엔 서버 값으로 되돌리지 않음 (저장이 늦게 갈 수 있음)
-$('mgMacro').addEventListener('click', () => {
+let starting = false;
+$('mgMacro').addEventListener('click', async () => {
   const on = !config.macro_on;
+  if (window.acruxDesktopApi && on && !macroFeatures()) return Quick.show('macro');
+  starting = !!window.acruxDesktopApi && on;
   config.macro_on = on; macroClickAt = Date.now();
   queueSave({ macro_on: on });
   if (!on) { api('mpop_stop'); api('mfish_stop'); }
   syncMainTiles();
+  if (window.acruxDesktopApi) {
+    const ok = await flushSave();
+    starting = false;
+    syncMainTiles();
+    if (!ok || !!config.macro_on !== on) return;
+    if ($('desktopProblem')?.dataset.source === 'action') $('desktopProblem').hidden = true;
+  }
   toast('매크로 ' + (on ? '켜짐' : '꺼짐'));
 });
 // 메인 타일 이름 → 그 설정 탭 (모드 타일도 같이 · 나중에 붙어도 되게 위임)
@@ -693,6 +715,7 @@ document.addEventListener('click', e => {
 
 // 설정 화면의 한 칸 바로 열기 (예: Acrux → 디스코드 연결) — 다른 탭이면 그 탭으로 넘긴 뒤
 function openSec(key, sec) {
+  if (window.acruxDesktopApi) return visitSetting(key, sec);
   const m = MENU.find(x => x.key === key);
   const go = () => openPage(key).then(() => { const pg = document.getElementById('page-' + key); if (pg) selectSection(pg, sec); });
   if (current) return;
@@ -709,8 +732,8 @@ function syncMainTiles() {
   setText($('mtBiome'), bOn ? `작동 중 · ${cur ? bioName(cur) : '바이옴 확인 중'}`
     : (bio().player ? '꺼짐' : '꺼짐 · 플레이어 이름 필요'));
   const mOn = !!config.macro_on, n = macroFeatures();
-  setTile('macro', mOn, mOn ? '중지 · F3' : '시작 · F3');
-  const mText = !mOn ? (n ? `꺼짐 · 기능 ${n}개 켜짐` : '꺼짐')
+  setTile('macro', mOn, mOn ? '중지 · F3' : window.acruxDesktopApi && !n ? '기능 선택' : '시작 · F3');
+  const mText = starting ? '시작 중…' : !mOn ? (n ? `꺼짐 · 기능 ${n}개 켜짐` : '꺼짐')
     : lastMpop && lastMpop.running ? (lastMpop.msg || '포션 사용 중')
     : lastMblood && lastMblood.running ? (lastMblood.msg || '블러드 레인 만드는 중')
     : lastMitem && lastMitem.running ? (lastMitem.msg || '아이템 사용 중')
@@ -722,15 +745,23 @@ function syncMainTiles() {
   setText($('mtMacro'), mText);
   // 매크로 설정 화면 위쪽: 매크로 버튼 상태
   setData($('macroDot'), 's', mOn ? 'flux' : '');
-  setText($('macroState'), mOn ? `매크로 켜짐 · ${mText}` : (n ? `매크로 꺼짐 · 기능 ${n}개 켜짐` : '매크로 꺼짐'));
+  setText($('macroState'), starting ? mText : mOn ? `매크로 켜짐 · ${mText}` : (n ? `매크로 꺼짐 · 기능 ${n}개 켜짐` : '매크로 꺼짐'));
+  if (window.acruxDesktopApi && $('setupHint')) updateDesktopHint(mOn, n, mText);
   const on = [bOn && '바이옴 매크로', mOn && '매크로', ...Mods.emit('active')].filter(Boolean);
   syncFeatItems();
   Mods.emit('tiles');
 }
 
+let statusError = '';
 function setStatus([state, text]) {
   document.querySelectorAll('[data-status-dot]').forEach(d => setData(d, 's', state));
   document.querySelectorAll('[data-status-text]').forEach(t => setText(t, text));
+  if (!window.acruxDesktopApi) return;
+  const issue = state === 'error' ? text : '';
+  if (statusError === issue) return;
+  statusError = issue;
+  if (issue) desktopProblem(issue, 'status');
+  else if ($('desktopProblem')?.dataset.source === 'status') $('desktopProblem').hidden = true;
 }
 
 // ---------------------------------------------------------------- 주기적으로 엔진 상태 받기
@@ -2242,7 +2273,13 @@ const Jump = (() => {
   const refresh = () => document.querySelectorAll('.sec[data-jump].active').forEach(build);
   let rt = 0;
   addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(refresh, 120); });
-  return { build, refresh };
+  function reveal(sec, target) {
+    stop(sec);
+    const bar = sec.querySelector(':scope > .jump');
+    sec.scrollTop = offIn(target, sec) - (bar?.offsetHeight || 0) - GAP;
+    mark(sec, true);
+  }
+  return { build, refresh, reveal };
 })();
 
 // ---------------------------------------------------------------- 통계 (Acrux 탭) — 이번 실행 (Acrux 를 켠 뒤부터) · 올타임 (지금까지 전부)
@@ -2513,7 +2550,8 @@ async function setBioEnabled(on) {
     try {
       if (on && await flushSave() === false) return;
       const result = await api('biome_control', { enabled: on });
-      if (result.error) { toast(result.error); return; }
+      if (result.error) { desktopProblem(result.error); return; }
+      if ($('desktopProblem')?.dataset.source === 'action') $('desktopProblem').hidden = true;
       bio().enabled = result.enabled;
     } finally {
       bioBusy = false;
@@ -3146,7 +3184,195 @@ const Tutorial = (() => {
   };
 })();
 
-window.addEventListener('acrux-desktop-error', e => toast(e.detail));
+// Tauri 홈은 기존 설정과 같은 화면·준비 상태를 사용한다. 검색 결과는
+// 설정으로 이동만 하고, 게임 조작이나 설정 변경 버튼은 누르지 않는다.
+const desktopLinks = {
+  fish: ['낚시 보정', 'mfeat', 'mf-fish', '[data-mpos-group="win"]', '낚시 자동 보정 창 영역 Fish calibrate 釣り 自動補正'],
+  route: ['길 기록', 'mfeat', 'mf-fish', '[data-mpos-group="move"]', '스폰 경로 이동 길찾기 낚시 판매 WASD route path record 経路記録'],
+  sell: ['판매 자동 보정', 'mfeat', 'mf-fish', '[data-mpos-group="sell"]', '상점 물고기 판매 위치 sell shop'],
+  notice: ['알림 영역', 'mfeat', 'mf-base', '[data-mpos-group="notice"]', '낚시 인벤토리 알림 notice'],
+  history: ['지름길과 이동 기록', 'mfeat', 'mf-base', 'acrux-route-learning', '이동 기록 공유 타일 후보 결과 공유 화면 보정 동의 history share route data shortcut 移動記録の共有'],
+  webhooks: ['디스코드 웹후크', 'biome', 'bio-hooks', '', '웹훅 바이옴 알림 webhook discord'],
+  player: ['플레이어 이름', 'biome', 'bio-basic', '#bioPlayer', '닉네임 유저 아이디 계정 player username'],
+  server: ['브섭 링크', 'biome', 'bio-basic', '#bioPs', '서버 주소 비공개 서버 private server link'],
+  rejoin: ['내 브섭 링크', 'recover', 'ret-set', '#retLink', '비공개 서버 주소 복구 재접속 자동 복귀 rejoin server'],
+  buy: ['살 아이템', 'mfeat', 'mf-merchant', '#mmerchItems', '상인 구매 수량 merchant buy'],
+  log: ['로그', 'log', '', '', '기록 진단 오류 error log ログ'],
+  game: ['게임 연결', 'recover', 'play', '#robloxState', '화면 확인 권한 Roblox 스크린샷 캡처 macOS capture permissions'],
+  background: ['Roblox 백그라운드 실행 (실험)', 'acrux', 'ac-gen', '#acGameBackground', '창 전용 background'],
+  language: ['언어', 'acrux', 'ac-gen', '#acLang', 'Language 한국어 English 日本語 言語'],
+  folder: ['데이터 폴더', 'acrux', 'ac-gen', '#acFolder', '저장 위치 data folder'],
+};
+
+async function visitSetting(key, section, selector) {
+  if (busy || Tutorial.isOpen()) return;
+  if ($('desktopProblem')) $('desktopProblem').hidden = true;
+  if (current && current !== key) await closePage();
+  const page = $('page-' + key);
+  if (!page) return;
+  if (!current) {
+    const tab = MENU.find(m => m.key === key)?.tab;
+    if (tab && curTab !== tab) setTab(tab, false);
+    await openPage(key, section);
+  } else if (section) selectSection(page, section, true);
+  const sec = page.querySelector('.sec.active');
+  const hit = typeof selector === 'function' ? selector() : selector ? sec?.querySelector(selector) : null;
+  const target = hit?.closest('.row') || hit || sec?.querySelector('.sec-head') || page.querySelector('[data-back]');
+  if (!target) return;
+  if (target.tabIndex < 0) target.tabIndex = -1;
+  target.focus({ preventScroll: true });
+  if (hit) {
+    Jump.reveal(sec, target);
+    target.classList.add('setting-hit');
+    setTimeout(() => target.classList.remove('setting-hit'), 2000);
+    if (hit.id === 'robloxState') hit.click();
+  } else if (section && sec) sec.scrollTop = 0;
+}
+
+function openDesktopFinder() {
+  if (busy || Tutorial.isOpen() || !$('confirm').hidden) return;
+  Quick.hide();
+  closeLangMenus();
+  const entries = [];
+  function add(title, key, section, selector = '', keywords = '') {
+    const parent = MENU.find(m => m.key === key)?.title || 'Acrux';
+    const side = section && $('page-' + key)?.querySelector(`.side [data-sec="${section}"] b`);
+    const group = selector && side ? I18N.source(side) : parent;
+    entries.push({ title: I18N.t(title), group: I18N.t(group), keywords: [group, title, keywords].join(' '),
+      open: () => visitSetting(key, section, selector) });
+  }
+  for (const link of Object.values(desktopLinks)) add(...link);
+  for (const menu of [...MENU, CREDIT_ENTRY]) {
+    const page = $('page-' + menu.key);
+    if (!page) continue;
+    const items = page.querySelectorAll('.side .item[data-sec]');
+    if (!items.length) add(menu.title, menu.key, '', '', menu.desc);
+    for (const item of items) {
+      const title = I18N.source(item.querySelector('b'));
+      if (item.dataset.sec !== 'bio-hooks') add(title, menu.key, item.dataset.sec);
+    }
+  }
+  for (const [feat, spec] of Object.entries(MPOS)) {
+    for (const [id, name] of spec.tabs) {
+      if ((feat === 'mfish' && ['win', 'sell', 'move'].includes(id)) || (feat === 'base' && id === 'notice')) continue;
+      add(name, 'mfeat', FEAT_SEC[feat] || 'mf-base', `[data-mpos-group="${id}"]`, id === 'move' ? '길 기록 route' : '');
+    }
+  }
+  window.acruxFinder(entries);
+}
+
+function buildDesktopHome() {
+  const col = document.querySelector('#main > .col');
+  col.classList.add('alpha-home');
+  const run = document.createElement('div'), settings = document.createElement('div');
+  run.className = 'home-run';
+  settings.className = 'home-settings';
+  const hint = document.createElement('div');
+  hint.id = 'setupHint';
+  hint.innerHTML = '<div role="status"><b></b><small></small></div><button type="button" class="btn ghost"></button>';
+  run.append(col.querySelector('.brand'), col.querySelector('.status-card'), $('mains'), hint, $('dcBar'));
+  const shortcut = /Mac/.test(navigator.platform) ? '⌘ K' : 'Ctrl K';
+  settings.innerHTML = `<button type="button" class="find-open" aria-haspopup="dialog"><b>기능 찾기</b><kbd data-notr>${shortcut}</kbd></button>
+    <div class="home-links"></div>`;
+  for (const key of ['fish', 'route', 'webhooks', 'log']) {
+    const [label, page, sec, selector] = desktopLinks[key];
+    const link = document.createElement('button');
+    link.type = 'button';
+    link.textContent = key === 'webhooks' ? '웹후크' : label;
+    link.onclick = () => visitSetting(page, sec, selector);
+    settings.querySelector('.home-links').append(link);
+  }
+  col.querySelector('.label').remove();
+  settings.append($('tabs'), $('menu'));
+  col.append(run, settings);
+  const tab = id => $('tabTrack').querySelector(`[data-tab="${id}"]`);
+  tab('acrux').removeAttribute('data-notr');
+  tab('acrux').textContent = '앱 설정';
+  tab('extra').textContent = '모드';
+  settings.querySelector('.find-open').onclick = openDesktopFinder;
+  for (const nav of document.querySelectorAll('.page nav.side')) {
+    const find = document.createElement('button');
+    find.type = 'button';
+    find.className = 'find-open';
+    find.textContent = '기능 찾기';
+    find.setAttribute('aria-haspopup', 'dialog');
+    find.onclick = openDesktopFinder;
+    nav.prepend(find);
+  }
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.isComposing && e.code === 'KeyK') {
+      e.preventDefault();
+      openDesktopFinder();
+    }
+  });
+}
+
+function updateDesktopHint(on, count, status) {
+  const hint = $('setupHint');
+  const show = (title, message, label, open) => {
+    setText(hint.querySelector('b'), title);
+    setText(hint.querySelector('small'), message);
+    const button = hint.querySelector('button');
+    setText(button, label);
+    button.onclick = open;
+  };
+  if (on) return show(starting ? '시작 중…' : '매크로 실행 중', status, '로그', () => visitSetting('log'));
+  if (!count) return show('매크로 시작하기', '기능 선택에서 사용할 기능을 켠 뒤 설정을 마치고 F3을 누르세요.', '설정 안내', () => Tutorial.start('macro'));
+  for (const feature of FEATS) {
+    if (!featCfg(feature).enabled) continue;
+    const missing = featMissing(feature)[0];
+    if (!missing) continue;
+    const task = FEAT_TASKS[feature].map(id => TASKS[id]).find(task => task.label === missing);
+    const open = () => {
+      if (missing === '플레이어 이름') return visitSetting(...desktopLinks.player.slice(1, 4));
+      if (missing === '살 아이템') return visitSetting(...desktopLinks.buy.slice(1, 4));
+      const field = task?.keys?.find(key => !featCfg(task.feat)[key]);
+      const selector = task?.places ? `[data-mpos-custom="places:${feature}"]`
+        : task?.auto ? task.auto.target
+        : field ? `[data-mpos-pick="${field}"], [data-mpos-region="${field}"]` : '';
+      return visitSetting('mfeat', task?.sec || FEAT_SEC[feature], selector);
+    };
+    return show(FEAT_NAME[feature], missing + ' · 설정 필요', '설정 열기', open);
+  }
+  show('준비 완료', '게임을 열고 시작 또는 F3을 누르세요.', '게임 연결', () => $('robloxState').click());
+}
+
+function desktopProblem(reason, source = 'action') {
+  const error = String(reason);
+  let box = $('desktopProblem');
+  if (!box) {
+    box = document.createElement('aside');
+    box.id = 'desktopProblem';
+    box.innerHTML = '<span role="alert"></span><button type="button" class="btn ghost"></button><button type="button" class="btn ghost">닫기</button>';
+    document.body.append(box);
+    box.lastElementChild.onclick = () => { box.hidden = true; };
+  }
+  box.dataset.source = source;
+  const choose = /실행할 기능|켜진 기능/.test(error);
+  const target = /플레이어 이름/.test(error) ? desktopLinks.player
+    : /브섭|비공개 서버|서버 링크/.test(error) ? desktopLinks.server
+    : /제작 장소/.test(error) ? ['포션 자동 제작', 'mfeat', 'mf-craft', '[data-mpos-group="move"]']
+    : /메모리 매치 장소/.test(error) ? ['오토 메모리 매치', 'mfeat', 'mf-memory', '[data-mpos-group="move"]']
+    : /판매 장소|낚시 장소|경로|길을/.test(error) ? desktopLinks.route
+    : /판매/.test(error) ? desktopLinks.sell
+    : /낚시.*보정|낚시 버튼|릴링 영역/.test(error) ? desktopLinks.fish
+    : /캡처|게임 입력|게임 창|권한|Roblox 창/.test(error) ? desktopLinks.game
+    : /웹[후훅]/.test(error) ? desktopLinks.webhooks : desktopLinks.log;
+  setText(box.firstElementChild, error);
+  const button = box.querySelector('button');
+  setText(button, choose ? '기능 선택' : target[0]);
+  button.onclick = async event => {
+    if (!choose) return visitSetting(...target.slice(1, 4));
+    event.stopPropagation();
+    box.hidden = true;
+    if (current) await closePage();
+    if (!Quick.isOpen('macro')) Quick.show('macro');
+    $('mgMacro').focus();
+  };
+  box.hidden = false;
+}
+
+window.addEventListener('acrux-desktop-error', e => desktopProblem(e.detail));
 
 // ---------------------------------------------------------------- 모드 · 플러그인
 // 모드 = 설정 탭 · 화면이 있는 큰 기능 · 플러그인 = 화면 없이 뒤에서 도는 작은 기능
@@ -3361,6 +3587,7 @@ setTimeout(() => document.body.classList.remove('booting'), 4000);   // 켜다�
   config = s.config;
   await Mods.load(s.mods);               // 모드 화면 · 탭 · 메뉴를 먼저 붙이고 메뉴를 만듦
   buildMenu();
+  if (window.acruxDesktopApi) buildDesktopHome();
   buildLang($('langBox'), false);
   buildLang($('tutLangBox'), true);
   if (s.version) $('verText').textContent = 'V' + s.version;
@@ -3389,5 +3616,6 @@ setTimeout(() => document.body.classList.remove('booting'), 4000);   // 켜다�
   setStatus(s.status);
   renderSummary();
   poll();
-  setTimeout(() => Tutorial.maybeStart(), 500);   // 비어 있는 필수 설정이 있으면 튜토리얼
+  if (window.acruxDesktopApi) window.dispatchEvent(new Event('acrux-ready'));
+  else setTimeout(() => Tutorial.maybeStart(), 500);
 })();

@@ -6,6 +6,7 @@ mod background;
 mod biome;
 mod coordinator;
 mod desktop_ui;
+mod diagnostics;
 mod discord;
 mod fishing;
 #[cfg(desktop)]
@@ -142,7 +143,7 @@ struct Status {
     alpha_build: Option<u64>,
     #[cfg(desktop)]
     #[serde(skip_serializing_if = "Option::is_none")]
-    update_available: Option<String>,
+    update: Option<updates::Report>,
     generation: i32,
     recording: Option<RecordingStatus>,
     routes_version: u64,
@@ -351,7 +352,7 @@ impl Runtime {
             version: env!("CARGO_PKG_VERSION"),
             alpha_build: option_env!("GITHUB_RUN_NUMBER").and_then(|n| n.parse().ok()),
             #[cfg(desktop)]
-            update_available: updates::available(),
+            update: updates::report(),
             generation: self.generation,
             routes_version: self.routes_version,
             log_seq: self.log_seq,
@@ -385,7 +386,7 @@ impl Runtime {
             reel_measurement: self.fishing.reel_learning.measurement(),
             positions: self.fishing.calibration.map(Calibration::positions),
             phase: self.phase(),
-            message: self.message().into_owned(),
+            message: diagnostics::redact(&self.message()).into_owned(),
             macro_running: self.coordinator.running,
             returning: now() < self.returning_until,
             #[cfg(desktop)]
@@ -1277,6 +1278,7 @@ impl Runtime {
     }
 
     fn push_log(&mut self, message: String) {
+        let message = diagnostics::log_line(message);
         if self.log.len() == 300 {
             self.log.pop_front();
         }
@@ -2206,7 +2208,7 @@ fn save_tuning(tuning: Tuning) -> Result<Status, String> {
 fn route_learning(action: String, id: Option<i64>) -> Result<serde_json::Value, String> {
     let mut state = runtime();
     let status = state.learning.command(&action, id)?;
-    if matches!(action.as_str(), "share" | "shareTiles") {
+    if matches!(action.as_str(), "acceptSharing" | "share" | "shareTiles") {
         state.learning.connect_collection();
     }
     Ok(status)

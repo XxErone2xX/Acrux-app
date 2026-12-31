@@ -178,6 +178,11 @@ struct Data {
     sharing: bool,
     #[serde(default)]
     share_tiles: bool,
+    // #117 only saved the two permissions. A refusal must survive restarts too.
+    #[serde(default)]
+    sharing_decided: bool,
+    #[serde(default, skip_serializing_if = "collection::Outbox::empty")]
+    outbox: collection::Outbox,
 }
 
 #[derive(Default)]
@@ -189,6 +194,7 @@ pub(crate) struct Learning {
     problem: bool,
     unreadable: bool,
     delivery: Option<std::sync::mpsc::SyncSender<()>>,
+    upload: [collection::Upload; 2],
 }
 
 impl Learning {
@@ -210,7 +216,8 @@ impl Learning {
                         .any(|p| p[1].ms.saturating_sub(p[0].ms) < MIN_INTERVAL_MS)
                     || trace.iter().any(|p| p.ms > 451_000)
             };
-            if data.references.len() > REFERENCES
+            if !data.outbox.valid(data.sharing, data.share_tiles)
+                || data.references.len() > REFERENCES
                 || data
                     .references
                     .iter()
@@ -242,7 +249,10 @@ impl Learning {
             Some(data)
         };
         match read() {
-            Some(data) => self.data = data,
+            Some(mut data) => {
+                data.queue_confirmed();
+                self.data = data;
+            }
             None => {
                 self.problem = true;
                 self.unreadable = true;
@@ -255,6 +265,7 @@ impl Learning {
         if self.unreadable {
             return false;
         }
+        self.data.queue_confirmed();
         let Some(path) = self.path.as_ref() else {
             return true;
         };
@@ -329,9 +340,7 @@ impl Learning {
             .references
             .iter()
             .find(|r| r.goal == goal && r.key == key && r.size == size);
-        let ticket = self
-            .data
-            .sharing
+        let ticket = (self.data.sharing && self.data.outbox.count(false) < HISTORY)
             .then(|| Ticket::new(!self.data.vision_off, reference.is_some()));
         let id = chrono::Utc::now()
             .timestamp_millis()
@@ -353,7 +362,9 @@ impl Learning {
             ticket,
             shortcut,
             tiles: Vec::new(),
-            tile_ticket: (self.data.share_tiles && !self.data.vision_off)
+            tile_ticket: (self.data.share_tiles
+                && !self.data.vision_off
+                && self.data.outbox.count(true) < HISTORY)
                 .then(|| uuid::Uuid::new_v4().simple().to_string()),
             trace: Vec::new(),
         };
@@ -497,7 +508,48 @@ impl Learning {
         let status = if self.save() { "" } else { " · 저장 실패" };
         Some(format!("길 도착 성공 · {evidence} 확인{status}"))
     }
+    fn set_sharing(&mut self, results: bool, tiles: bool) {
+        self.data.sharing_decided = true;
+        self.data.sharing = results;
+        self.data.share_tiles = tiles;
+        for (index, allowed) in [results, tiles].into_iter().enumerate() {
+            if !allowed {
+                self.data.outbox.clear(index == 1);
+                self.upload[index] = collection::Upload::default();
+            }
+        }
+        // Only departure can create a ticket. A new choice may revoke an
+        // existing ticket but never adds one to a previous or current walk.
+        for run in self
+            .data
+            .runs
+            .iter_mut()
+            .chain(self.walk.iter_mut().map(|w| &mut w.record))
+        {
+            if !results {
+                run.ticket = None;
+            }
+            if !tiles {
+                run.tile_ticket = None;
+            }
+        }
+    }
+
     pub fn command(&mut self, action: &str, id: Option<i64>) -> Result<serde_json::Value, String> {
+        if action == "needsConsent" {
+            return Ok(serde_json::Value::Bool(
+                !self.problem
+                    && !self.data.sharing_decided
+                    && !self.data.sharing
+                    && !self.data.share_tiles,
+            ));
+        }
+        if action == "online" {
+            if !self.data.outbox.empty() && (!self.problem || self.save()) {
+                self.network_restored();
+            }
+            return Ok(serde_json::Value::Null);
+        }
         if action != "status" {
             let before = (self.data.clone(), self.waiting, self.unreadable);
             match action {
@@ -520,25 +572,11 @@ impl Learning {
                         self.waiting = None;
                     }
                 }
-                "share" => self.data.sharing = true,
-                "shareTiles" => self.data.share_tiles = true,
-                "withdrawTiles" => {
-                    self.data.share_tiles = false;
-                    for run in &mut self.data.runs {
-                        run.tile_ticket = None;
-                    }
-                    if let Some(w) = &mut self.walk {
-                        w.record.tile_ticket = None;
-                    }
-                }
-                "withdraw" => {
-                    self.data.sharing = false;
-                    for run in &mut self.data.runs {
-                        run.ticket = None;
-                    }
-                    if let Some(walk) = &mut self.walk {
-                        walk.record.ticket = None;
-                    }
+                "acceptSharing" => self.set_sharing(true, true),
+                "declineSharing" => self.set_sharing(false, false),
+                "share" | "withdraw" => self.set_sharing(action == "share", self.data.share_tiles),
+                "shareTiles" | "withdrawTiles" => {
+                    self.set_sharing(self.data.sharing, action == "shareTiles")
                 }
                 "clear" | "on" | "off" | "reference" | "unpin" | "shortcutsOn" | "shortcutsOff"
                     if self.walk.is_some() =>
@@ -571,6 +609,8 @@ impl Learning {
                 "unpin" => self.data.references.retain(|r| Some(r.id) != id),
                 "clear" => {
                     self.data.runs.clear();
+                    self.data.outbox = collection::Outbox::default();
+                    self.upload = Default::default();
                     self.data.references.clear();
                     self.waiting = None;
                     self.unreadable = false;
@@ -583,7 +623,7 @@ impl Learning {
             }
             if !self.save() {
                 // Even a failed disk write must stop future sends in this process.
-                if !matches!(action, "withdraw" | "withdrawTiles") {
+                if !matches!(action, "declineSharing" | "withdraw" | "withdrawTiles") {
                     (self.data, self.waiting, self.unreadable) = before;
                 }
                 return Err("이동 기록 또는 설정을 저장하지 못했습니다.".into());
@@ -607,9 +647,9 @@ impl Learning {
             .collect();
         Ok(
             serde_json::json!({"enabled":!self.data.vision_off,"problem":self.problem,"runs":runs,
-            "shareTiles":self.data.share_tiles,"pendingTiles":self.pending_tiles().count(),
+            "shareTiles":self.data.share_tiles,"pendingTiles":self.data.outbox.count(true),
             "reviewedTiles":super::terrain::reviewed_count(),
-            "sharing":self.data.sharing,"pending":self.pending().count(),"shortcuts":self.shortcuts_enabled()}),
+            "sharing":self.data.sharing,"pending":self.data.outbox.count(false),"shortcuts":self.shortcuts_enabled()}),
         )
     }
 }

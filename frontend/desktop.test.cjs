@@ -65,6 +65,7 @@ function desktop(options = {}) {
     throw new Error(`Unexpected command ${name}`);
   };
   const modules = {
+    './finder': { openFinder() {} }, './desktop.css': {},
     '@tauri-apps/api/core': { invoke }, './desktop-defaults.json': defaults,
     './discord': { discordState: () => invoke('discord_state'), linkDiscord: () => invoke('discord_login'),
       cancelDiscord: () => invoke('discord_cancel'), unlinkDiscord: () => invoke('discord_logout') },
@@ -140,7 +141,7 @@ test('closing once drains in-flight settings before releasing the webview withou
 
 test('failed flush leaves the window interactive and quit remains distinct from background', async () => {
   const app = await nativeWindow();
-  const buttons = app.elements.find(el => el.className === 'desktop-session').children;
+  const buttons = app.elements.find(el => el.className === 'desktop-session').children.filter(el => !el.hidden);
   app.window.acruxFlushSettings = async () => false;
   buttons[0].emit('click');
   await flush();
@@ -180,11 +181,16 @@ test('startup opens the installed UI once if the update status reply fails', asy
   assert.equal(app.calls.at(-1)[1].skip, true);
 });
 
+function updateReport(overrides = {}) {
+  return { available: { run: 117, commit: 'a'.repeat(40) }, checking: false, failed: false,
+    canInstall: true, startupIssue: null, ...overrides };
+}
+
 test('update dismissal survives a new settings window only within the same native session', async () => {
   const storage = new Map();
   async function open(started) {
     const app = desktop({ storage });
-    Object.assign(app.current, { featureStats: { started }, updateAvailable: 'f'.repeat(40) });
+    Object.assign(app.current, { alphaBuild: 116, featureStats: { started }, update: updateReport() });
     await app.api('state', {});
     return app.elements.find(e => e.tag === 'aside');
   }
@@ -200,14 +206,17 @@ test('live updates leave the macro running and open releases only on demand', as
   const initial = await app.api('state', {});
   assert.equal(initial.alphaBuild, 102);
   assert.equal(initial.version, '0.1.0');
-  Object.assign(app.current, { macroRunning: true, phase: 'searching', updateAvailable: 'a'.repeat(40) });
+  Object.assign(app.current, { macroRunning: true, phase: 'searching', update: updateReport() });
   const notices = () => app.elements.filter(e => e.tag === 'aside' && !e.removed);
   const poll = () => app.api('poll', {});
   assert.equal((await poll()).macro_on, true);
   await poll();
   assert.equal(notices().length, 1);
   assert.equal(notices()[0].role, 'status');
-  const [close, open] = notices()[0].children.at(-1).children;
+  const [close, open, restart] = notices()[0].children.at(-1).children;
+  assert.equal(restart.disabled, true);
+  restart.emit('click');
+  assert.equal(app.calls.some(([name]) => name === 'desktop_window'), false);
   assert.equal(app.calls.some(([name]) => name === 'desktop_link'), false);
   open.emit('click');
   await flush();
@@ -215,11 +224,66 @@ test('live updates leave the macro running and open releases only on demand', as
   close.emit('click');
   await poll();
   assert.equal(notices().length, 0);
-  app.current.updateAvailable = 'b'.repeat(40);
+  app.current.update.available = { run: 118, commit: 'b'.repeat(40) };
   await poll();
   assert.equal(notices().length, 1);
   assert.equal(app.calls.some(([name]) => ['macro_action', 'control', 'save_macro_settings'].includes(name)), false);
   assert.equal(app.current.macroRunning, true);
+});
+
+test('tray users can reopen the notice and restart only after a successful settings flush', async () => {
+  const app = await nativeWindow();
+  Object.assign(app.current, { alphaBuild: 116, update: updateReport({ startupIssue: '이번 업데이트를 건너뛰었습니다.' }) });
+  await app.api('poll', {});
+  const button = app.elements.find(el => el.className === 'desktop-session').children[0];
+  const card = () => app.elements.find(el => el.tag === 'aside' && !el.removed);
+  assert.equal(button.textContent, '새 버전 있음');
+  assert.equal(card().children[0].children[0].textContent, 'Alpha #116 → #117');
+  assert.match(card().children[1].textContent, /건너뛰/);
+  card().children.at(-1).children[0].emit('click');
+  await app.api('poll', {});
+  assert.equal(card(), undefined);
+  button.onclick();
+  const restart = card().children.at(-1).children.at(-1);
+  assert.equal(restart.disabled, false);
+  const actions = () => app.calls.filter(([name]) => name === 'desktop_window').map(([,p]) => p.action);
+  app.window.acruxFlushSettings = async () => false;
+  restart.emit('click');
+  await flush();
+  assert.deepEqual(actions(), ['ready']);
+  app.window.acruxFlushSettings = async () => true;
+  restart.emit('click');
+  await flush();
+  assert.deepEqual(actions(), ['ready', 'update']);
+});
+
+test('manual check distinguishes offline, up-to-date and elevated builds without an automatic restart', async () => {
+  const app = await nativeWindow();
+  Object.assign(app.current, { alphaBuild: 116, update: updateReport({ available: null, failed: true }) });
+  await app.api('poll', {});
+  const button = app.elements.find(el => el.className === 'desktop-session').children[0];
+  const card = () => app.elements.find(el => el.tag === 'aside' && !el.removed);
+  assert.equal(button.textContent, '업데이트 확인 실패');
+  app.current.update.checking = true;
+  await button.onclick();
+  assert.equal(card().children[0].textContent, '업데이트 확인 중');
+  app.current.update = updateReport({ available: null });
+  await app.api('poll', {});
+  assert.equal(card().children[0].textContent, '최신 버전입니다');
+  app.current.update = updateReport({ canInstall: false, startupIssue: '관리자 권한으로 실행 중입니다.' });
+  await app.api('poll', {});
+  assert.match(card().children[1].textContent, /관리자 권한/);
+  assert.deepEqual(card().children.at(-1).children.map(el => el.textContent), ['닫기', '릴리스 보기']);
+  assert.deepEqual(app.calls.filter(([name]) => name === 'desktop_window').map(([,p]) => p.action), ['ready','check']);
+});
+
+test('monitoring, recovery and recording keep the update action disabled', async () => {
+  for (const [monitor, extra] of [[true, {}], [false, { recoveryLeft: 0 }], [false, { phase: 'recording' }]]) {
+    const app = await nativeWindow({ monitor });
+    Object.assign(app.current, { alphaBuild: 116, update: updateReport(), ...extra });
+    await app.api('poll', {});
+    assert.equal(app.elements.find(el => el.tag === 'aside').children.at(-1).children.at(-1).disabled, true);
+  }
 });
 
 test('state retains usable default configuration when native or optional services fail', async () => {
@@ -326,13 +390,38 @@ test('readonly snapshot uses actual RGBA and cannot send game input', async () =
   assert.deepEqual(app.calls.map(([name]) => name), ['desktop_snapshot']);
 });
 
+test('desktop search focuses a section or row, including entries without a selector', async () => {
+  const script = fs.readFileSync(path.join(__dirname, '../src/web/app.js'), 'utf8');
+  const visit = script.slice(script.indexOf('async function visitSetting('), script.indexOf('function openDesktopFinder('));
+  const focused = [], scrolled = [];
+  const target = id => ({ tabIndex: -1, id, focus: () => focused.push(id), classList: { add() {}, remove() {} } });
+  const header = target('header'), back = target('back'), row = target('setting');
+  const sec = { scrollTop: 850, querySelector: selector => selector === '.sec-head' ? header : { closest: () => row } };
+  const page = { querySelector: selector => selector === '.sec.active' ? sec : back };
+  const context = {
+    busy: false, current: 'mfeat', Tutorial: { isOpen: () => false },
+    $: id => id === 'page-mfeat' ? page : null,
+    selectSection() {}, Jump: { reveal: (section, item) => scrolled.push(item.id) },
+    setTimeout() {},
+  };
+  vm.runInNewContext(visit, context);
+  await context.visitSetting('mfeat', 'mf-fish', '');
+  assert.equal(sec.scrollTop, 0);
+  await context.visitSetting('mfeat', 'mf-fish', '[data-fish-auto]');
+  sec.querySelector = () => null;
+  await context.visitSetting('mfeat', '');
+  assert.deepEqual(focused, ['header', 'setting', 'back']);
+  assert.deepEqual(scrolled, ['setting']);
+});
+
 test('native save rejection restores failed form values while preserving a newer unrelated edit', async () => {
   const app = fs.readFileSync(path.join(__dirname, '../src/web/app.js'), 'utf8');
   const fragment = app.slice(app.indexOf('let saving = Promise.resolve()'), app.indexOf('// ---------------------------------------------------------------- 로그'));
-  const renders = [], context = {
+  const renders = [], problems = [], context = {
     window: { acruxDesktopApi() {}, addEventListener() {} }, config: { mfish: { bite_max: 9999 }, mitem: { enabled: true } },
     pending: { mfish: { bite_max: 9999 }, game_background: true }, saveTimer: null, LOCAL_KEYS: ['mfish','mitem'],
     api: async () => ({ config: { mfish: { bite_max: 60 }, mitem: { enabled: false } }, error: '범위 오류' }),
+    desktopProblem: reason => problems.push(reason),
     toast() {}, renderSummary() {}, renderMpos() {}, rerenderMove() {}, setTimeout() {}, clearTimeout() {},
   };
   for (const name of ['fillGameBackground','fillPlay','fillBiome','fillMpop','fillRet','renderMfish','renderMitem','renderMmerch','renderMcraft','renderMmatch','renderMblood']) context[name] = () => renders.push(name);
@@ -342,6 +431,7 @@ test('native save rejection restores failed form values while preserving a newer
   assert.equal(await context.window.acruxFlushSettings(), true);
   assert.equal(context.config.mfish.bite_max,60);
   assert.equal(context.config.mitem.enabled,true);
+  assert.deepEqual(problems, ['범위 오류']);
   assert.ok(renders.includes('renderMfish'));
   assert.ok(renders.includes('fillGameBackground'));
 });

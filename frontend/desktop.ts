@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { cancelDiscord, discordState, linkDiscord, unlinkDiscord } from "./discord";
 import { biomeStatus, saveBiome } from "./biome";
 import defaults from "./desktop-defaults.json";
+import { openFinder } from "./finder";
+import "./desktop.css";
 import { control, macroAction, status, type FeatureName, type Status, type Tuning } from "./engine";
 
 const key = "acrux.main-port.preferences";
@@ -58,26 +60,64 @@ const tuningKeys = {
   cast_retry: "castRetries",
 } as const satisfies Record<string, keyof Tuning>;
 
-let announcedBuild = "";
+const dismissed = "acrux.alpha.dismissedUpdate";
+let updateButton: HTMLButtonElement | undefined;
 let updateNotice: HTMLElement | undefined;
-function showUpdate(build: string, started?: number) {
-  if (build === announcedBuild || !/^[a-f0-9]{40}$/i.test(build)) return;
+let lastUpdate = "";
+let announcedBuild = "";
+
+async function checkUpdate() {
+  try {
+    await invoke("desktop_window", { action: "check" });
+    showUpdate(await status(), true);
+  } catch (error) {
+    reportError(String(error));
+  }
+}
+
+function showUpdate(s: Status, manual = false) {
+  const report = s.update;
+  if (!report) return;
+  const { available, checking, failed, canInstall, startupIssue } = report;
+  const build = available?.commit ?? "";
+  if (available && (!/^[a-f0-9]{40}$/i.test(build) || !Number.isSafeInteger(available.run))) return;
+  const busy = s.macroRunning || s.phase !== "idle" || s.recoveryLeft != null || !!(config.biome as Bag).enabled;
+  const key = [build, available?.run, checking, failed, busy, canInstall, startupIssue].join("/");
+  if (!manual && key === lastUpdate) return;
+  lastUpdate = key;
+  if (updateButton) {
+    updateButton.hidden = false;
+    updateButton.textContent = available ? "새 버전 있음" : checking ? "확인 중…" : failed ? "업데이트 확인 실패" : "업데이트 확인";
+    updateButton.disabled = checking && !available;
+    updateButton.onclick = available ? () => showUpdate(s, true) : checkUpdate;
+  }
+  const started = s.featureStats?.started;
+  const notice = started && build ? `${started}/${build}` : "";
+  if (!manual && !updateNotice) {
+    if (!available || build === announcedBuild || (notice && localStorage.getItem(dismissed) === notice)) return;
+  }
   announcedBuild = build;
   updateNotice?.remove();
-  const dismissed = "acrux.alpha.dismissedUpdate";
-  const notice = started ? `${started}/${build}` : "";
-  if (notice && localStorage.getItem(dismissed) === notice) return;
   const card = document.createElement("aside");
   card.className = "card alpha-update";
   card.setAttribute("role", "status");
   const title = document.createElement("h3");
-  title.textContent = "새 버전이 있습니다";
+  title.textContent = available ? "새 버전이 있습니다" : checking ? "업데이트 확인 중" : failed ? "업데이트 확인 실패" : "최신 버전입니다";
   const revision = document.createElement("small");
-  revision.textContent = `Alpha · ${build.slice(0, 7)}`;
+  revision.textContent = `Alpha #${s.alphaBuild}` + (available ? ` → #${available.run}` : "");
   title.append(revision);
-  const hint = document.createElement("p");
-  hint.className = "hint";
-  hint.textContent = "매크로는 계속 실행됩니다. 완전 종료 후 다시 열면 자동으로 업데이트합니다.";
+  card.append(title);
+  function hint(text: string) {
+    const p = document.createElement("p");
+    p.className = "hint";
+    p.textContent = text;
+    card.append(p);
+  }
+  if (startupIssue && (available || failed || !canInstall)) hint(startupIssue);
+  if (failed && !checking) hint("인터넷 연결을 확인한 뒤 다시 시도해 주세요.");
+  if (available && canInstall) {
+    hint(busy ? "매크로, 길 기록, 자동 복귀와 바이옴 감시를 멈춘 뒤 업데이트해 주세요." : "창을 닫으면 트레이에 남습니다. 업데이트하려면 Acrux를 재시작하세요.");
+  }
   const actions = document.createElement("div");
   actions.className = "confirm-btns";
   const close = document.createElement("button");
@@ -86,24 +126,37 @@ function showUpdate(build: string, started?: number) {
   close.textContent = "닫기";
   close.addEventListener("click", () => {
     card.remove();
+    updateNotice = undefined;
     if (notice) localStorage.setItem(dismissed, notice);
   });
-  const open = document.createElement("button");
-  open.type = "button";
-  open.className = "btn";
-  open.textContent = "릴리스 보기";
-  open.addEventListener("click", async () => {
-    try { await invoke("desktop_link", { site: "update" }); }
-    catch (error) { reportError(String(error)); }
-  });
-  actions.append(close, open);
-  card.append(title, hint, actions);
+  actions.append(close);
+  if (available) {
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "btn ghost";
+    open.textContent = "릴리스 보기";
+    open.addEventListener("click", async () => {
+      try { await invoke("desktop_link", { site: "update" }); }
+      catch (error) { reportError(String(error)); }
+    });
+    actions.append(open);
+    if (canInstall) {
+      const restart = document.createElement("button");
+      restart.type = "button";
+      restart.className = "btn";
+      restart.textContent = "재시작 후 업데이트";
+      restart.disabled = busy;
+      restart.addEventListener("click", () => { if (!restart.disabled) void requestClose("update"); });
+      actions.append(restart);
+    }
+  }
+  card.append(actions);
   document.body.append(card);
   updateNotice = card;
 }
 
 function applyStatus(s: Status) {
-  if (s.updateAvailable) showUpdate(s.updateAvailable, s.featureStats?.started);
+  showUpdate(s);
   config.macro_on = s.macroRunning === true;
   routeVersion = s.routesVersion ?? routeVersion;
   const positions = s.positions;
@@ -534,6 +587,7 @@ async function request(name: string, payload: Bag) {
       try { await loadNativeConfig(); } catch (error) { failures.push(String(error)); }
       const [current, biome, online, mods] = await Promise.allSettled([status(), biomeStatus(), invoke<{ share: boolean }>("online_status"), invoke<{ mods: Bag[] }>("mods_list")]);
       if (mods.status === "rejected") failures.push(String(mods.reason));
+      if (biome.status === "fulfilled") (config.biome as Bag).enabled = biome.value.settings.enabled;
       if (current.status === "fulfilled") { applyStatus(current.value); updateConnection(current.value); }
       else failures.push(String(current.reason));
       if (biome.status === "rejected") failures.push(String(biome.reason));
@@ -554,6 +608,8 @@ async function request(name: string, payload: Bag) {
       }
       const revision = biomeRevision;
       const [biome, online] = await Promise.allSettled([biomeStatus(), invoke<{ online: number | null }>("online_status")]);
+      const bio = biome.status === "fulfilled" && revision === biomeRevision ? biome.value : undefined;
+      if (bio) (config.biome as Bag).enabled = bio.settings.enabled;
       updateConnection(s);
       applyStatus(s);
       const move = {
@@ -562,8 +618,6 @@ async function request(name: string, payload: Bag) {
         measuring: s.recording ? { place: s.recording.place, since: Date.now() / 1000 - s.recording.elapsed } : null,
       };
       const stats = (value: Status["stats"]) => ({ fish_success: value.success, fish_junk: value.junk, fish_fail: value.fail, fish_full: value.full });
-      const bio = biome.status === "fulfilled" && revision === biomeRevision ? biome.value : undefined;
-      if (bio) (config.biome as Bag).enabled = bio.settings.enabled;
       return {
         biome: bio ? {
           enabled: bio.settings.enabled, current: bio.current, history: bio.history, owner: bio.owner, log: bio.watching,
@@ -767,7 +821,7 @@ type ShellWindow = Window & {
 };
 
 let closing = false;
-async function requestClose(quit: boolean) {
+async function requestClose(action: "quit" | "background" | "update") {
   if (closing) return;
   closing = true;
   try {
@@ -776,7 +830,7 @@ async function requestClose(quit: boolean) {
     document.body.inert = true;
     if (await (window as ShellWindow).acruxFlushSettings?.() === false) return;
     await configSaves;
-    await invoke("desktop_window", { action: quit ? "quit" : "background" });
+    await invoke("desktop_window", { action });
   } catch (error) {
     reportError(String(error));
   } finally {
@@ -790,6 +844,11 @@ function addSessionActions() {
   if (!home) return;
   const actions = document.createElement("div");
   actions.className = "desktop-session";
+  updateButton = document.createElement("button");
+  updateButton.type = "button";
+  updateButton.className = "btn ghost";
+  updateButton.hidden = true;
+  actions.append(updateButton);
   for (const [label, title, quit] of [
     ["백그라운드 전환", "창을 닫아도 매크로는 계속 실행됩니다. 트레이 아이콘을 눌러 돌아오세요.", false],
     ["완전 종료", "매크로를 멈추고 Acrux를 종료합니다.", true],
@@ -799,21 +858,22 @@ function addSessionActions() {
     button.className = "btn ghost";
     button.textContent = label;
     button.title = title;
-    button.addEventListener("click", () => void requestClose(quit));
+    button.addEventListener("click", () => void requestClose(quit ? "quit" : "background"));
     actions.append(button);
   }
   home.append(actions);
 }
 
 function openDesktop() {
-  const desktopWindow = window as Window & { acruxDesktopApi?: typeof desktopApi };
+  const desktopWindow = window as Window & { acruxDesktopApi?: typeof desktopApi; acruxFinder?: typeof openFinder };
   desktopWindow.acruxDesktopApi = desktopApi;
+  desktopWindow.acruxFinder = openFinder;
   const script = document.createElement("script");
   script.src = new URL("app.js", location.href).href;
   script.addEventListener("load", () => {
     addConnectionRow();
     if ("__TAURI_INTERNALS__" in window) {
-      (window as ShellWindow).acruxRequestClose = requestClose;
+      (window as ShellWindow).acruxRequestClose = quit => requestClose(quit ? "quit" : "background");
       addSessionActions();
       void invoke("desktop_window", { action: "ready" }).catch(error => reportError(String(error)));
     }

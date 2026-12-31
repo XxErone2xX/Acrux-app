@@ -1,0 +1,42 @@
+#feature-finder {
+  width: min(540px, calc(100vw - 28px));
+  max-height: min(70dvh, 580px);
+  margin: min(12dvh, 100px) auto auto;
+  padding: 0;
+  border: 1px solid #535965;
+  background: var(--panel);
+  color: var(--fg);
+  box-shadow: 0 16px 52px #0007;
+  overflow: hidden;
+}
+#feature-finder[open] { display: flex; flex-direction: column; }
+#feature-finder::backdrop { background: #0b0c10b3; }
+.finder-field { display: flex; gap: 6px; padding: 8px; border-bottom: 1px solid var(--line); }
+.finder-field input {
+  flex: 1; width: 0; min-width: 0; padding: 10px 12px; font: inherit; font-size: 16px;
+  color: white; background: var(--bg); border: 1px solid #8c97ff; border-radius: 3px;
+}
+.finder-field input::placeholder { color: #a7acb7; }
+.finder-field input:focus-visible { outline: none; border-color: #a7aeff; }
+#feature-finder button {
+  min-height: 44px; color: inherit; font: inherit; font-weight: 600; background: none;
+  padding: 8px 12px; border: 0;
+}
+#feature-finder button:is(:hover,:focus-visible) { background: var(--field); outline: 2px solid #909aff; outline-offset: -2px; }
+.finder-results { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 5px; }
+.finder-results p { padding: 18px 14px; margin: 0; color: #c3c8d0; }
+.finder-results button {
+  width: 100%; display: flex; align-items: center; gap: 12px;
+  justify-content: space-between; text-align: left; overflow-wrap: anywhere;
+}
+.finder-results small { font-size: 12px; font-weight: 400; color: #b6bbc6; max-width: 44%; text-align: right; }
+.finder-results button + button { border-top: 1px solid var(--line); }
+.find-open { display: flex; align-items: center; gap: 9px; }
+.find-open::before, .finder-field::before {
+  content: ""; flex: none; width: 18px; height: 18px; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Ccircle cx='10' cy='10' r='7'/%3E%3Cpath d='M15 15l6 6'/%3E%3C/svg%3E") center / contain;
+}
+.finder-field::before { align-self: center; margin: 0 4px; }
+@media (max-height: 480px) {
+  #feature-finder { margin-top: 8px; max-height: calc(100dvh - 16px); }
+}

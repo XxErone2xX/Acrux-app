@@ -69,6 +69,7 @@ class AndroidSetup(private val activity: Activity) : Plugin(activity) {
     fun biomeTransport(invoke: Invoke) {
         invoke.resolve(app.tauri.plugin.JSObject().apply {
             put("access", inputStatus())
+            put("quiet", Quiet.granted(activity))
             put("connection", LogService.adbState)
             put("testOutput", LogService.testOutput)
             put("testUntil", LogService.testUntil)

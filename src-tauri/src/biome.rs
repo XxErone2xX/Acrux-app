@@ -259,7 +259,7 @@ pub fn status() -> Status {
         settings: state.settings.clone(),
         current: state.current.clone(),
         watching: state.watching,
-        message: state.message.clone(),
+        message: crate::diagnostics::redact(&state.message).into_owned(),
         logs: state.logs.iter().rev().cloned().collect(),
         history: state.history.iter().cloned().collect(),
         owner: state.owner.clone(),
@@ -553,7 +553,7 @@ impl State {
     }
 
     fn log(&mut self, message: String) {
-        self.logs.push_back(message);
+        self.logs.push_back(crate::diagnostics::log_line(message));
         while self.logs.len() > 300 {
             self.logs.pop_front();
         }
@@ -1023,6 +1023,13 @@ pub fn watch_desktop() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn monitor_keeps_the_event_but_not_the_webhook_address() {
+        let mut state = State::default();
+        state.log("HTTP 429 https://example.invalid/webhooks/1/demo".into());
+        assert_eq!(state.logs[0], "HTTP 429 [링크]");
+    }
+
     #[test]
     fn parses_original_rpc_and_escaped_rpc() {
         assert_eq!(

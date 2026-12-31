@@ -4,7 +4,7 @@
   "tasks": [
     {
       "path": "docs/tasks/README.md",
-      "line": 61,
+      "line": 74,
       "requirements": [
         "APP-06"
       ],
@@ -17,7 +17,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 63,
+      "line": 76,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -35,7 +35,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 64,
+      "line": 77,
       "requirements": [
         "APP-06"
       ],
@@ -48,7 +48,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 65,
+      "line": 78,
       "requirements": [
         "BIO-01",
         "BIO-02"
@@ -62,7 +62,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 66,
+      "line": 79,
       "requirements": [
         "APP-02",
         "FISH-01",
@@ -77,7 +77,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 67,
+      "line": 80,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -92,7 +92,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 68,
+      "line": 81,
       "requirements": [
         "MOVE-01",
         "APP-02"
@@ -106,7 +106,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 69,
+      "line": 82,
       "requirements": [
         "MOVE-01",
         "APP-02",
@@ -121,7 +121,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 70,
+      "line": 83,
       "requirements": [
         "FISH-02",
         "FISH-03"
@@ -135,7 +135,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 71,
+      "line": 84,
       "requirements": [
         "APP-04",
         "DC-01",
@@ -150,7 +150,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 72,
+      "line": 85,
       "requirements": [
         "SELL-01",
         "SELL-02"
@@ -164,7 +164,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 73,
+      "line": 86,
       "requirements": [
         "APP-03",
         "APP-05",
@@ -180,7 +180,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 74,
+      "line": 87,
       "requirements": [
         "APP-02",
         "APP-05"
@@ -194,7 +194,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 75,
+      "line": 88,
       "requirements": [
         "APP-06",
         "API-01"
@@ -208,7 +208,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 76,
+      "line": 89,
       "requirements": [
         "MOVE-01",
         "APP-02"
@@ -222,7 +222,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 77,
+      "line": 90,
       "requirements": [
         "FISH-02",
         "FISH-03",
@@ -237,7 +237,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 78,
+      "line": 91,
       "requirements": [
         "APP-01",
         "APP-02",
@@ -253,7 +253,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 79,
+      "line": 92,
       "requirements": [
         "PS-01",
         "PS-02"
@@ -267,7 +267,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 80,
+      "line": 93,
       "requirements": [
         "MOVE-01",
         "FISH-01",
@@ -283,7 +283,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 81,
+      "line": 94,
       "requirements": [
         "BIO-01",
         "BIO-02",
@@ -298,7 +298,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 82,
+      "line": 95,
       "requirements": [
         "FISH-01",
         "FISH-02",
@@ -313,7 +313,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 83,
+      "line": 96,
       "requirements": [
         "MOVE-01",
         "FISH-01",
@@ -328,7 +328,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 84,
+      "line": 97,
       "requirements": [
         "MOVE-02",
         "MOVE-01"
@@ -342,7 +342,7 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 85,
+      "line": 98,
       "requirements": [
         "APP-02",
         "APP-10"
@@ -356,7 +356,51 @@
     },
     {
       "path": "docs/tasks/README.md",
-      "line": 62,
+      "line": 99,
+      "requirements": [
+        "APP-01",
+        "APP-03",
+        "APP-05"
+      ],
+      "id": "WP-026",
+      "status": "active",
+      "depends_on": [],
+      "entry": "알파 개발판을 설치한 PC와 Android 휴대폰·태블릿",
+      "deliverable": "[기능 찾기와 시작 안내 검사](../verification/alpha-navigation.md#실기기에서-확인할-항목)",
+      "exit": "첫 사용자가 시작 안내를 따라 누락된 설정을 찾고 시작 오류에서 복귀한다. Android에서 키보드와 뒤로 가기, 왼쪽 메뉴, 글꼴 확대를 확인한다. 조작 창 접기·회전 뒤 정지와 길 기록의 도착 버튼이 가려지지 않는지 확인한다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 100,
+      "requirements": [
+        "APP-03",
+        "MOVE-01",
+        "MOVE-02"
+      ],
+      "id": "WP-027",
+      "status": "active",
+      "depends_on": [],
+      "entry": "PC와 Android의 새 설치 및 미전송 기록을 보존한 업데이트",
+      "deliverable": "[첫 실행 동의](../verification/direct-collection.md#첫-실행-동의) · [대기열 복구 검사](../verification/direct-collection.md#대기열-복구-검사)",
+      "exit": "첫 화면에서 한 번만 묻고 기존 허용 범위를 유지하는지 확인한다. 설정을 열지 않고 연결이 돌아왔을 때 전송되는지 확인한다. 동의한 종류에 한해 수신을 확인하고, 재시작해도 중복으로 집계되지 않는지 확인한다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 101,
+      "requirements": [
+        "ITEM-01",
+        "ITEM-02"
+      ],
+      "id": "WP-028",
+      "status": "active",
+      "depends_on": [],
+      "entry": "Strange Controller 검색 이후의 화면이나 상태 기록, 실행 기기와 빌드 확인",
+      "deliverable": "[검색 후 미사용 제보](../verification/alpha-117-feedback.md#번호가-없는-제보)와 단계별 비교",
+      "exit": "검색 결과 선택·이름과 수량 확인·사용 중 첫 실패를 구분한다. 이름이나 수량이 불확실할 때 사용하지 않고 중단 이유를 표시하는지 확인한다."
+    },
+    {
+      "path": "docs/tasks/README.md",
+      "line": 75,
       "requirements": [
         "APP-06"
       ],
@@ -366,8 +410,8 @@
         "WP-001"
       ],
       "entry": "Windows와 macOS에 업데이트 가능한 구버전 및 더 높은 번호의 서명된 배포본 확보",
-      "deliverable": "운영체제별 설치 전후 빌드와 설정 비교",
-      "exit": "기존 아이콘으로 새 버전이 열리고, 건너뛰기와 네트워크 실패 시 기존 버전으로 계속할 수 있다."
+      "deliverable": "[Linux 재현 절차](../verification/alpha-117-update.md)로 운영체제별 설치 전후 빌드와 설정 비교",
+      "exit": "트레이 복귀 시 작업을 유지한다. 완전 종료 후 다시 열거나 유휴 상태에서 업데이트를 선택하면 새 빌드로 전환된다. 건너뛰기와 네트워크 실패 시 기존 버전으로 계속할 수 있다."
     }
   ]
 }

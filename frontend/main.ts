@@ -5,6 +5,8 @@ import mobileDictionary from "../android/app/src/main/assets/i18n/mobile.tsv?raw
 import desktopDictionary from "../android/app/src/main/assets/i18n/pc.tsv?raw";
 
 import { biomeStatus, saveBiome, defaultBiome, type BiomeStatus } from "./biome";
+import { openFinder, type Destination } from "./finder";
+import { onBackdrop, onSwipe, positionPage } from "./mobile-ui";
 
 type Language = "ko" | "en" | "ja";
 type Page = "home" | "move" | "bot" | "items" | "fish" | "biome" | "log" | "settings";
@@ -45,7 +47,19 @@ function escape(text: string) {
 
 const tr = (text: string) => escape(t(text));
 const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const tabs: readonly [Page, string][] = [["home", "홈"], ["move", "이동"], ["bot", "봇 명령어"], ["fish", "낚시"], ["items", "아이템 사용"], ["biome", "바이옴"], ["log", "로그"], ["settings", "설정"]];
+const drawer = element<HTMLDialogElement>("drawer");
+type Tab = [Page, string, string[]];
+const featureTabs: readonly Tab[] = [
+  ["home", "홈", ["자동 낚시 준비", "필수 권한", "상태"]],
+  ["fish", "낚시", ["낚시 보정", "낚시 통계", "판매"]],
+  ["move", "이동", ["길 기록", "길 공유", "저장된 위치 · 길"]],
+  ["biome", "바이옴", ["바이옴 알림", "무선 디버깅 연결"]],
+  ["items", "아이템 사용", ["아이템 추가", "위치"]],
+  ["bot", "봇 명령어", ["서버 체크"]],
+  ["log", "로그", ["최근 기록 (최대 300줄)"]],
+];
+const settingsTab: Tab = ["settings", "설정", ["조작 창", "언어", "업데이트"]];
+const tabs = [...featureTabs, settingsTab];
 interface NavigationOptions {
   useMove: boolean; useSell: boolean; resetWait: number; walkPercent: number; margin: number; sellMax: number; sellDelay: number;
 }
@@ -67,7 +81,7 @@ const lastPage = savedPage as Page;
 let page: Page = tabs.some(([id]) => id === lastPage) ? lastPage : "home";
 let current: Status | undefined;
 let biome: BiomeStatus = { settings: defaultBiome, current: null, watching: false, message: "꺼짐", logs: [], history: [], owner: "", job: null, safe: true, safeLeft: 60, held: null };
-let transport = { connection: "off", testOutput: "", testUntil: 0, access: "off" };
+let transport = { connection: "off", testOutput: "", testUntil: 0, access: "off", quiet: false };
 let online: { online: number | null; share: boolean } = { online: null, share: true };
 let busy = false;
 let biomeWrite: Promise<boolean> | undefined;
@@ -80,6 +94,36 @@ function message(text: string) {
   toast.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => { toast.hidden = true; }, 3000);
+}
+
+function recoveryLink(reason: string, source: string) {
+  if (source.startsWith("edit:")) return ["설정 열기", "go:" + source.slice(5)];
+  if (/접근성|캡처|방해 금지/.test(reason)) return ["필수 권한", "go:ready"];
+  if (/판매 장소.*길/.test(reason)) return ["판매 장소 길 기록", "record:sell"];
+  if (/낚시 장소.*길/.test(reason)) return ["낚시 장소 길 기록", "record:fish"];
+  if (/조이스틱|스폰|점프|길을|경로/.test(reason)) return ["이동 설정", "resume:move"];
+  if (/판매|대화 버튼/.test(reason)) return ["판매 설정", "resume:sell"];
+  if (/낚시.*보정|낚시 버튼|릴링 영역/.test(reason)) return ["낚시 보정", "resume:fish"];
+  if (/웹[후훅]|비공개 서버/.test(reason)) return ["바이옴 알림", "go:biome-macro"];
+  if (/무선 디버깅|페어링/.test(reason)) return ["무선 디버깅 연결", "go:wireless"];
+  if (source === "refresh") return ["다시 시도", "retry"];
+  return ["로그", "go:recent"];
+}
+
+function showProblem(error: unknown, source = "") {
+  const reason = String(error instanceof Error ? error.message : error)
+    .replace(/^자동 낚시를 시작하려면 이동과 판매 설정을 마쳐 주세요\. /, "");
+  if (guide) {
+    setText("guide-error", t(reason));
+    return;
+  }
+  const box = element("problem");
+  if (!box.hidden && box.dataset.reason === reason && box.dataset.source === source) return;
+  const [label, action] = recoveryLink(reason, source);
+  box.dataset.reason = reason;
+  box.dataset.source = source;
+  box.innerHTML = `<p role="alert">${tr(reason)}</p>${button(label, action)}${button("닫기", "dismiss")}`;
+  box.hidden = false;
 }
 
 function button(title: string, action: string, color = "muted", id = "") {
@@ -112,28 +156,22 @@ const guideNames: Record<GuideId, string> = {
 };
 
 function home() {
-  const languages: [Language, string][] = [["ko", "한국어"], ["en", "English"], ["ja", "日本語"]];
-  return card("language", "언어",
-    text("앱 언어 · 떠 있는 Acrux 창도 같이 바뀜", 12)
-    + `<div class="buttons">${languages.map(([lang, title]) => `<button class="chip" data-action="lang:${lang}" aria-pressed="${lang === overlay.lang}">${title}</button>`).join("")}</div>`)
-  + card("ready", "준비",
+  return card("setup", "자동 낚시 준비",
+    '<div id="setup-next" aria-live="polite"></div>'
+    + `<div class="setup-steps">${Object.entries(guideNames).map(([id, name], i) =>
+      `<button type="button" id="step-${id}" data-action="resume:${id}"><span>${i + 1}</span>${tr(name)}</button>`).join("")}</div>`
+    + `<div class="shortcuts">${button("조작 창", "go:overlay-settings")}${button("바이옴 알림", "go:biome-macro")}${button("로그", "go:recent")}</div>`)
+  + card("ready", "필수 권한",
     row("① 접근성 권한", "설정 → 접근성 → 설치된 앱에서 Acrux Mobile Alpha를 선택하세요.", button("켜기", "accessibility", "accent", "access-button"), "access-state")
     + `<button class="tip" data-action="appInfo">${tr("Android가 접근성 설정을 제한한 경우 · 알파 앱 정보 확인")}</button>`
     + row("② 화면 캡처", "게임 상태를 읽으려면 ‘전체 화면’을 선택하세요. 오류 보고는 설정에서 따로 켤 수 있습니다.", button("시작", "capture", "accent", "capture-button"), "capture-state")
-    + text("③ 이동 · 판매: 로블록스 설정 → 이동 방식을 '조이스틱' (클래식) 으로", 12, "warning"))
+    + row("③ 방해 금지 접근", "매크로를 시작할 때 방해 금지를 켜고 종료하면 원래 상태로 되돌립니다.", button("설정", "report:quiet", "accent", "quiet-button"), "quiet-state"))
   + card("state", "상태",
     '<p id="run-state" class="readout"></p><p id="cal-state" class="muted readout"></p>'
-    + `<div class="buttons">${button("보정 초기화", "reset:calibration", "danger")}</div>`)
+    + `<div class="buttons">${button("낚시 보정", "guide:fish")}${button("보정 초기화", "reset:calibration", "danger", "reset-cal")}</div>`)
   + card("how", "사용법",
-    [
-      "1. 로블록스(Sol's RNG)를 전체 화면 가로로 켜고 낚시 자리로 가서 Fish 버튼이 보이게 하기",
-      "2. 떠 있는 Acrux 창 ⚙ → [낚시] → 낚시 자동 보정 — Fish 를 한 번 던져 대기 창 · 미니게임 창 · 결과창 위치를 자동으로 맞춤",
-      "3. [시작] — 자동 낚시 · 멈출 때는 [정지]",
-      "4. Acrux 창은 어디든 잡고 끌어서 낚시 창 · 결과창을 가리지 않는 곳으로 옮기기",
-      "5. 이동 · 판매: ⚙ → [조이스틱] 조이스틱 찾기 → [스폰] 재설정 버튼 → [길] 낚시 장소 · 판매 장소 길 기록 → [판매] 대화 버튼 · 판매 자동 보정",
-      "6. 바이옴 알림: 바이옴 칸 → 무선 디버깅 연결 → 웹후크 입력 → Acrux 창의 [바이옴] 버튼으로 켜고 끄기",
-    ].map(step => text(step)).join("")
-    + `<strong class="guide-heading">${tr("설정 안내 — 기능별로 하나씩 따라 하기 (PC 튜토리얼과 같음)")}</strong><div class="guide-buttons">${Object.entries(guideNames).map(([id, name]) => button(name, "guide:" + id, "accent")).join("")}</div>`)
+    text("처음부터 다시 보려면 아래에서 안내를 선택하세요.")
+    + `<div class="guide-buttons">${Object.entries(guideNames).map(([id, name]) => button(name, "guide:" + id)).join("")}</div>`)
   + card("donate", "후원", text("Acrux 가 도움이 됐다면 후원으로 응원해 주세요", 12)
     + `<div class="buttons">${button("후원하기", "donate", "gold")}</div>`);
 }
@@ -145,7 +183,7 @@ function fishing() {
   const cfg = current?.tuning;
   return card("fishing-test", "낚시 테스트",
     text("보정된 위치에서 낚시 한 판만 실행합니다.", 12)
-    + `<div class="buttons">${button("낚시 테스트", "fish-test", "accent")}</div>`)
+    + `<div class="buttons">${button("낚시 보정", "guide:fish")}${button("낚시 테스트", "fish-test", "accent")}</div>`)
   + card("statistics", "낚시 통계",
     stats + `<div class="buttons">${button("이번 실행 초기화", "reset:session")}${button("전체 초기화", "reset:total", "danger")}</div>`)
   + card("fishing-options", "세부 설정",
@@ -212,14 +250,20 @@ function movementPage() {
     text("스폰을 원점으로 방향 전환과 점프를 기록합니다. 화면은 이동 시간을 보정하는 데만 쓰며, 길이 막혀 보여도 계속 이동합니다.", 13, "fg")
     + text("⚙ → [조이스틱]에서 화면 속 조이스틱을 찾고 [스폰]에서 재설정 버튼을 지정한 뒤 [길] → [길 기록]을 누르세요.", 12)
     + `<div class="buttons">` + button("이동 설정", "guide:move", "accent") + `</div>`)
-    + card("movement-goal", "목적지 지정",
+    + card("movement-goal", "길 기록",
       text("스폰 재설정 후 패드가 나타나면 직접 걸어가세요. 목적지에서 ■로 멈춘 뒤 [도착]을 누르세요.", 13, "fg")
       + text("W 위 · A 왼쪽 · S 아래 · D 오른쪽. 한 번 눌러 이동하고 다시 눌러 멈춥니다. 가운데 ■는 이동 정지입니다.", 12)
       + text("[정지]는 저장하지 않고 기록을 취소합니다. 재생할 때는 기록할 때와 같은 방향과 이동 속도를 유지하세요.", 12)
       + '<p class="readout" id="movement-routes"></p>'
+      + `<div class="buttons">${button("낚시 장소 길 기록", "record:fish")}${button("판매 장소 길 기록", "record:sell")}</div>`
       + text("스폰에서 1초간 걸은 거리를 8칸으로 기록합니다. 지형으로 저장한 이전 길은 한 번 다시 기록하세요. 다른 설정은 유지됩니다.", 12))
     + card("spawn", "스폰과 이동 거리", spawnFields.map(args => navigationField(...args)).join(""))
-    + '<acrux-route-learning></acrux-route-learning>';
+    + card("share-routes", "길 공유",
+      text("같은 방향과 이동 속도로 출발하는 기기에 스폰 경로를 복사할 수 있습니다.", 12)
+      + `<div class="buttons">${button("내 길 복사", "route:copy", "accent")}${button("길 붙여넣기", "route:paste")}</div>`)
+    + card("places", "저장된 위치 · 길", '<pre id="saved-places"></pre>'
+      + `<div class="buttons">${button("판매 위치와 낚시·판매 길 지우기", "route:clear", "danger")}</div>`)
+    + '<acrux-route-learning id="route-history"></acrux-route-learning>';
 }
 const serverButtons = [["game_menu", "게임 메뉴 버튼"],["private_server_commands", "Private Server Commands"],["ps_menu_close", "게임 메뉴 X"],["ps_panel_close", "내 서버 관리창 X"]];
 function botPage() {
@@ -230,12 +274,10 @@ function botPage() {
 function move() {
   return card("movement", "이동 · 판매",
     text("시작하면 스폰에서 낚시 장소로 이동합니다. 가방이 가득 차면 스폰에서 판매 장소로 이동하고, 판매가 끝나면 다시 스폰에서 낚시 장소로 출발합니다.", 12)
-    + text("자동 낚시는 이동 · 판매 설정을 모두 마쳐야 시작됩니다 · 덜 된 설정은 [시작] 을 누르면 차례로 안내", 13))
+    + `<div class="buttons">${button("이동 설정", "resume:move")}${button("판매 설정", "resume:sell")}
+        ${button("길 기록", "go:movement-goal")}${button("길 공유", "go:share-routes")}${button("저장된 위치 · 길", "go:places")}</div>`)
   + card("sell", "판매", navigationField("sellMax", "판매 최대 종류", "한 번에 파는 최대 종류 수 · 기본 100", 1, 500, 1)
-    + navigationField("sellDelay", "판매 클릭 추가 대기 (초)", "렉이 있으면 늘림 · 기본 0", 0, 5, .1))
-  + card("places", "저장된 위치 · 길", '<pre id="saved-places"></pre>'
-    + `<div class="buttons">${button("판매 위치와 낚시·판매 길 지우기", "route:clear", "danger")}</div>`) + card("share-routes","길 공유",text("같은 방향과 이동 속도로 출발하는 기기에 스폰 경로를 복사할 수 있습니다.",12)
-    +button("내 길 복사","route:copy","accent")+button("길 붙여넣기","route:paste"));
+    + navigationField("sellDelay", "판매 클릭 추가 대기 (초)", "렉이 있으면 늘림 · 기본 0", 0, 5, .1));
 }
 function applyNavigation() {
   const labels = savedPlaces.map(([key, label]) => {
@@ -294,18 +336,22 @@ function displayVersion() {
 
 function settings() {
   const version = displayVersion();
+  const languages: [Language, string][] = [["ko", "한국어"], ["en", "English"], ["ja", "日本語"]];
   return card("update", "업데이트",
     row("Acrux Mobile Alpha V" + version, "제보할 때 버전 옆의 #빌드 번호를 함께 알려 주세요.", button("확인", "mobile-update", "accent"))
     + toggle("앱을 켤 때 자동으로 업데이트", 'id="auto-update"', reports?.autoUpdate ?? true)
     + '<p id="update-result" class="readout"></p>')
+  + card("language", "언어",
+    text("앱 언어 · 떠 있는 Acrux 창도 같이 바뀜", 12)
+    + `<div class="buttons">${languages.map(([lang, title]) => `<button class="chip" data-action="lang:${lang}" aria-pressed="${lang === overlay.lang}">${title}</button>`).join("")}</div>`)
   + reportCard()
   + card("discord-link", "디스코드 연결",
     text("연결하면 디스코드 봇 (/상태 · /통계 · /로그) 으로 이 매크로를 볼 수 있음", 12) + '<p id="discord-status" class="readout"></p>'
     + `<div class="buttons">${button("디스코드 로그인", "discord", "accent")}</div>`)
   + card("overlay-settings", "조작 창",
     text("떠 있는 Acrux 창 · 어디든 잡고 끌면 움직임", 12)
-    + `<div class="buttons">${button(overlay.visible ? "UI 끄기" : "UI 켜기", "toggle-ui", overlay.visible ? "muted" : "accent")}</div>`
-    + text("매크로를 안 돌릴 때 떠 있는 창을 통째로 끔 · 앱 맨 위 버튼과 같음 · 끄면 돌던 매크로도 멈춤", 12)
+    + text("게임에서 접기를 누르면 작은 창으로 바뀝니다. 조작 창을 끄면 실행 중인 매크로도 멈춥니다.", 12)
+    + `<div class="buttons">${button(overlay.visible ? "조작 창 끄기" : "조작 창 켜기", "toggle-ui", overlay.visible ? "muted" : "accent")}</div>`
     + toggle("Acrux 앱을 볼 때는 숨기기", 'id="hide-on-app"', overlay.hideOnApp)
     + `<label class="opacity">${tr("조작 창 투명도")}<input id="opacity" type="range" min="40" max="100" value="${overlay.alpha}"></label>`
     + `<div class="buttons">${button("조작 창 위치 되돌리기", "reset-overlay")}</div>`)
@@ -349,41 +395,143 @@ function biomePage() {
 }
 
 const renderers = { home, move: movementPage, bot: botPage, items:itemPage, fish: fishing, biome: biomePage, log: logs, settings };
-function renderPage(restoreScroll = true) {
-  const main = element("pages");
-  main.innerHTML = '<nav id="jumps"></nav><div id="scroll"><div class="cards" data-page="' + page + '">' + renderers[page]() + "</div></div>";
-  const jump = element("jumps");
-  const sections = [...main.querySelectorAll<HTMLElement>(".card")];
-  jump.hidden = sections.length < 3;
-  if (!jump.hidden) {
-    jump.innerHTML = sections.map(card => `<button class="chip" data-action="jump:${card.id}">${card.dataset.title}</button>`).join("");
-  }
+const destinations: Record<Page, [string, string, string?][]> = {
+  home: [
+    ["setup", "자동 낚시 준비", "시작 방법 tutorial setup はじめ方"],
+    ["ready", "필수 권한", "접근성 화면 캡처 권한 accessibility capture 画面 録画"],
+    ["state", "상태", "보정 초기화 reset リセット"], ["how", "사용법", "도움말 안내 help guide 使い方"], ["donate", "후원"],
+  ],
+  fish: [
+    ["fishing-test", "낚시 테스트", "물고기 테스트 fish"], ["statistics", "낚시 통계", "성공률 stats"],
+    ["fishing-options", "세부 설정", "입질 대기 터치 지연 릴링 reel"],
+    ["movement", "이동 · 판매"], ["sell", "판매", "판매 클릭 sell"],
+  ],
+  move: [
+    ["movement-goal", "길 기록", "길찾기 경로 목적지 지정 이동 기록 route path record 経路記録"],
+    ["movement-info", "스폰에서 출발", "조이스틱 점프 joystick spawn"], ["spawn", "스폰과 이동 거리", "리셋 대기 거리 보정 속도"],
+    ["share-routes", "길 공유", "복사 붙여넣기 copy paste 経路"],
+    ["places", "저장된 위치 · 길", "저장 좌표 길 지우기 초기화"],
+    ["route-history", "지름길과 이동 기록", "이동 기록 공유 결과 공유 타일 후보 화면 보정 동의 history share route data tiles shortcuts 移動記録の共有"],
+  ],
+  settings: [
+    ["overlay-settings", "조작 창", "UI 오버레이 미니 창 투명도 위치 초기화 접기 overlay opacity オーバーレイ"],
+    ["language", "언어", "한국어 English 日本語 language 言語"], ["update", "업데이트", "버전 빌드 version"],
+    ["quiet", "매크로 중 알림 끄기", "방해 금지 접근 권한 do not disturb サイレント"],
+    ["discord-link", "디스코드 연결", "디코 discord 로그인"], ["bug-report", "버그 보고", "자동 신고 클립 영상 오류 자동 리포트 report clip"],
+    ["debug-settings", "디버깅 모드"], ["info", "정보"],
+  ],
+  biome: [
+    ["biome-status", "바이옴 매크로"], ["biome-macro", "바이옴 알림", "웹훅 웹후크 디스코드 멘션 브섭 비공개 서버 webhook discord"],
+    ["wireless", "무선 디버깅 연결", "ADB 페어링"], ["biome-log-test", "바이옴 로그 테스트"],
+  ],
+  log: [["recent", "로그", "기록 오류 에러 error log ログ"]],
+  items: [["item-state", "아이템 사용"], ["item-list", "아이템 추가"], ["item-options", "설정"], ["item-pos", "위치", "인벤토리 inventory"]],
+  bot: [["server-check", "서버 체크", "봇 명령어 서버 확인 server"]],
+};
+
+let pendingJump = "";
+function focusCard(id: string) {
+  const target = document.getElementById(id);
+  if (!target) { pendingJump = id; return; } // Item settings can arrive after the tab opens.
+  pendingJump = "";
   const scroll = element("scroll");
-  if (restoreScroll) scroll.scrollTop = pageMemory.get(page) ?? 0;
+  positionPage(scroll, Math.max(0, target.offsetTop - 4));
+  target.tabIndex = -1;
+  target.focus({ preventScroll: true });
+  target.classList.remove("found");
+  void target.offsetWidth;
+  target.classList.add("found");
+}
+
+function go(id: string) {
+  const entry = tabs.find(([tab]) => destinations[tab].some(([key]) => key === id));
+  if (!entry) return;
+  select(entry[0]);
+  focusCard(id);
+}
+
+function findFeature() {
+  const entries: Destination[] = (Object.keys(guideNames) as GuideId[]).slice(1).map(id => ({
+    title: t(guideNames[id]), group: t("사용법"), keywords: guideNames[id] + " 자동 보정 guide",
+    open: () => startGuide(id),
+  }));
+  for (const [tab, name] of tabs) {
+    for (const [id, label, keys = ""] of destinations[tab]) {
+      entries.push({ title: t(label), group: t(name), keywords: name + " " + label + " " + keys, open: () => go(id) });
+    }
+  }
+  openFinder(entries);
+}
+
+function renderPage() {
+  const main = element("pages");
+  const selectedCard = main.querySelector<HTMLElement>(".found:focus")?.id;
+  const previous = main.querySelector(".cards")?.getAttribute("data-page") === page
+    ? element("scroll").scrollTop : pageMemory.get(page);
+  main.innerHTML = '<nav id="jumps"></nav><div id="scroll"><div class="cards" data-page="' + page + '">' + renderers[page]() + "</div></div>";
+  const scroll = element("scroll");
+  const jump = element("jumps");
+  const sections = [...main.querySelectorAll<HTMLElement>(".card, acrux-route-learning")];
+  jump.hidden = page === "home" || sections.length < 3;
+  if (!jump.hidden) {
+    jump.innerHTML = sections.map(card =>
+      `<button class="chip" data-action="jump:${card.id}">${card.dataset.title ?? tr("지름길과 이동 기록")}</button>`).join("");
+  }
+  applyStatus();
+  const destination = pendingJump || selectedCard;
+  if (destination) focusCard(destination);
+  else positionPage(scroll, previous ?? 0);
+  if (jump.hidden) return;
   const mark = () => {
-    if (jump.hidden) return;
     const at = scroll.scrollTop > 0 && scroll.scrollHeight - scroll.scrollTop <= scroll.clientHeight + 1
       ? sections.length - 1 : sections.findLastIndex(section => section.offsetTop <= scroll.scrollTop + 40);
-    [...jump.children].forEach((child, index) => child.setAttribute("aria-pressed", String(index === Math.max(0, at))));
+    const active = jump.children[Math.max(0, at)];
+    if (active.getAttribute("aria-pressed") === "true") return;
+    [...jump.children].forEach(child => child.setAttribute("aria-pressed", String(child === active)));
+    active.scrollIntoView({ block: "nearest", inline: "nearest" });
   };
   scroll.addEventListener("scroll", mark, { passive: true });
   mark();
-  applyStatus();
+}
+
+function renderChrome() {
+  const title = tabs.find(([id]) => id === page)![1];
+  const search = `<button class="find-open" type="button" data-action="find" aria-haspopup="dialog" aria-label="${tr("기능 찾기")}"><span>${tr("기능 찾기")}</span></button>`;
+  element("header").innerHTML = `<button class="menu-open" type="button" data-action="drawer" aria-controls="drawer" aria-haspopup="dialog" aria-label="${tr("메뉴 열기")}">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20"><path d="M1 4h18M1 10h18M1 16h18" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+    <div><h1>${page === "home" ? "Acrux Mobile Alpha" : tr(title)}</h1>
+      <div class="online">V${escape(displayVersion())} <span>●</span> Now Active <b id="online-count">--</b></div>
+    </div>${search}`;
+  if (drawer.open) return;
+  drawer.setAttribute("aria-label", t("전체 메뉴"));
+  const tabLink = ([id, name, hints]: Tab) =>
+    `<button type="button" class="tab" data-action="tab:${id}" ${id === page ? 'aria-current="page"' : ""}>
+      ${tr(name)}<small>${hints.map(tr).join(" · ")}</small>
+    </button>`;
+  drawer.innerHTML = `<div class="drawer-head"><h2>Acrux Mobile Alpha</h2>${button("닫기", "close")}</div>
+    ${search}
+    <nav id="tabs" aria-label="${tr("전체 메뉴")}">
+      <div class="tab-list">${featureTabs.map(tabLink).join("")}</div>
+      ${tabLink(settingsTab)}
+    </nav>`;
+}
+
+function openDrawer() {
+  drawer.showModal();
+  drawer.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
 }
 
 function render() {
   document.documentElement.lang = overlay.lang;
-  const version = displayVersion();
-  element("header").innerHTML = `<div><h1>Acrux Mobile Alpha <span>V${version}</span></h1><p>${tr("Sol's RNG 매크로")}</p><div class="online"><span>●</span>Now Active : <span id="online-count">--</span></div></div>`
-    + button(overlay.visible ? "UI 끄기" : "UI 켜기", "toggle-ui", overlay.visible ? "muted" : "accent");
-  element("tabs").innerHTML = tabs.map(([id, name]) =>
-    `<button class="tab" data-action="tab:${id}" aria-selected="${id === page}">${tr(name)}</button>`).join("");
+  renderChrome();
   renderPage();
   renderGuide();
 }
 
 function select(next: Page) {
   if (next === page) return;
+  pendingJump = "";
   pageMemory.set(page, element("scroll").scrollTop);
   page = next;
   localStorage.setItem(tabKey, JSON.stringify(page));
@@ -411,7 +559,17 @@ function applyStatus() {
   setText("access-state", t(s?.inputReady ? "✓ 켜짐" : accessText));
   setText("access-button", t(s?.inputReady ? "설정" : "켜기"));
   setText("capture-state", t(s?.captureReady ? "✓ 캡처 중" : "꺼짐"));
-  setText("capture-button", t(s?.captureReady ? "중지" : "시작"));
+  setText("capture-button", t(s?.captureReady ? "캡처 중지" : "캡처 시작"));
+  if (page === "home") {
+    setText("quiet-state", t(transport.quiet ? "✓ 켜짐" : "꺼짐"));
+    element("quiet-state").classList.toggle("ok", transport.quiet);
+    for (const [name, done] of [["access", s?.inputReady], ["capture", s?.captureReady], ["quiet", transport.quiet]] as const) {
+      element(name + "-button").classList.toggle("accent", !done);
+    }
+    element("reset-cal").hidden = !s?.calibrated && !s?.positions;
+    element("ready").querySelector<HTMLElement>(".tip")!.hidden = !!s?.inputReady;
+    syncSetup();
+  }
   document.getElementById("access-state")?.classList.toggle("ok", !!s?.inputReady);
   document.getElementById("capture-state")?.classList.toggle("ok", !!s?.captureReady);
   setText("run-state", t(s?.message === "대기 중" || !s ? "대기" : s.message) + "\n"
@@ -435,7 +593,7 @@ function applyStatus() {
   if (page === "bot") setText("server-positions", serverButtons.map(([key,label]) => (nav.positions[key] ? "✓ " : "· ") + t(label)).join("\n"));
   setText("online-count", online.online === null ? "--" : String(online.online));
   setText("adb-state", t(transport.connection === "ok" ? "✓ 무선 디버깅 연결됨" : transport.connection === "pair" ? "무선 디버깅 페어링 필요" : "무선 디버깅 연결 안 됨"));
-  setText("biome-state", t("지금 바이옴: ") + (biome.current ?? "-") + " · " + t(biome.message));
+  setText("biome-state", t("지금 바이옴: {0} · {1}").replace("{0}", biome.current ?? "-").replace("{1}", t(biome.message)));
   setText("biome-test-output", transport.testOutput || t("아직 기록 없음"));
   setText("biome-test-button", t(transport.testUntil > Date.now() ? "테스트 중…" : "테스트 시작 (90초)"));
   const testButton = document.getElementById("biome-test-button") as HTMLButtonElement | null;
@@ -469,9 +627,10 @@ async function refresh() {
     const nextOnline = await invoke<typeof online>("online_status");
     const nextReports = next.platform === "android" && (page === "settings" || page === "log") ? await reportAction("get") : undefined;
     const nextItems = page === "items" && !itemSettings ? await invoke<ItemSettings>("mobile_item_settings") : undefined;
-    const nextNavigation = page === "fish" || page === "move" || page === "bot" || page === "items" || guide?.id === "move" || guide?.id === "sell"
+    const nextNavigation = page === "home" || page === "fish" || page === "move" || page === "bot" || page === "items" || guide?.id === "move" || guide?.id === "sell"
       ? await invoke<NavigationState>("navigation_status") : undefined;
     if (ticket !== request || document.hidden) return;
+    if (element("problem").dataset.source === "refresh") element("problem").hidden = true;
     if (nextDiscord) discord = nextDiscord;
     online = nextOnline;
     biome = nextBiome;
@@ -490,24 +649,23 @@ async function refresh() {
     if (initial) {
       render();
       if (next.platform === "android") {
-        void setup("biome", { action: "refresh" }).catch(error => message(String(error)));
-        void syncOverlay().catch(error => message(String(error)));
-        if (!guide && !restore("acrux.mobile.ready-guide", false) && (!next.inputReady || !next.captureReady)) startGuide("ready");
+        void setup("biome", { action: "refresh" }).catch(error => showProblem(error));
+        void syncOverlay().catch(error => showProblem(error));
       }
     } else {
       applyStatus();
       guideStatus();
     }
   } catch (error) {
-    if (ticket === request) message(String(error));
+    if (ticket === request) showProblem(error, "refresh");
   }
 }
 
 interface Step {
   title: string;
   body: string;
-  check?: "inputReady" | "captureReady" | "calibrated" | "movement";
-  action?: "accessibility" | "capture";
+  check?: "inputReady" | "captureReady" | "quiet" | "calibrated" | "movement";
+  action?: "accessibility" | "capture" | "report:quiet";
   optional?: boolean;
   position?: string;
   route?: "fish" | "sell";
@@ -515,9 +673,10 @@ interface Step {
 
 const guideSteps: Record<GuideId, Step[]> = {
   ready: [
-    { title: "Acrux Mobile 에 오신 걸 환영합니다.", body: "이 매크로는 Sol's RNG 전용 매크로이며, 다양한 모바일 기능을 지원합니다.\n\n시작하기 전에, 매크로가 작동할 때 필요한 필수 권한 두 개를 켜야 합니다." },
+    { title: "시작 준비", body: "접근성, 화면 캡처, 방해 금지 접근을 차례로 확인합니다. 이미 켜진 권한은 다시 설정할 필요가 없습니다." },
     { title: "접근성 권한 켜기", body: "게임 화면을 터치하려면 접근성 서비스가 필요합니다.\n\n설정 → 접근성 → 설치된 앱에서 Acrux Mobile Alpha를 선택하세요. 정식판과 알파는 각각 설정합니다.\n\n권한을 허용한 뒤 앱으로 돌아와 연결 상태를 확인하세요.", check: "inputReady", action: "accessibility" },
     { title: "화면 캡처 시작", body: "매크로가 화면을 보고 낚시 상태와 버튼을 찾는 데 필요합니다. 오류 보고를 켜면 설정에 따라 Roblox 창의 최근 화면이 보고에 포함됩니다.\n\n공유 창이 뜨면 '전체 화면' 을 선택해 주세요.", check: "captureReady", action: "capture" },
+    { title: "③ 방해 금지 접근", body: "매크로를 시작할 때 방해 금지를 켜고 종료하면 원래 상태로 되돌립니다.", check: "quiet", action: "report:quiet" },
     { title: "로블록스 준비", body: "· 로블록스 (Sol's RNG) 를 가로 전체 화면으로 실행합니다.\n· 로블록스 설정 → 이동 방식을 '조이스틱' (클래식) 으로 바꿉니다.\n\n로블록스 위에는 작은 Acrux 창이 표시되며, 끌어서 옮길 수 있습니다. 이 안내도 그 옆에 이어서 표시됩니다." },
     { title: "준비 완료", body: "이제 로블록스를 열어 주세요. 다음 안내 (낚시 보정) 가 이어서 표시됩니다." },
   ],
@@ -525,7 +684,7 @@ const guideSteps: Record<GuideId, Step[]> = {
     { title: "낚시 보정", body: "낚시 창 · 미니게임 창 · 결과창의 위치를 이 기기 화면에 맞춥니다. 처음 한 번만 하면 됩니다." },
     { title: "낚시 자리로 이동", body: "로블록스에서 낚시 자리로 이동해 Fish 버튼이 보이게 해 주세요.\n\nAcrux 창이 낚시 창을 가린다면 위쪽 구석으로 옮겨 주세요." },
     { title: "낚시 자동 보정", body: "Acrux 창 ⚙ → [낚시] → 강조된 '낚시 자동 보정' 을 누르고 끝날 때까지 기다려 주세요. Fish 를 한 번 던져 창 위치를 자동으로 맞춥니다.\n\n보정하는 동안에는 이 안내가 잠시 숨겨집니다.", check: "calibrated" },
-    { title: "낚시 보정 완료", body: "Acrux 창의 [시작] 을 누르면 자동 낚시가 시작되며, [정지] 로 멈출 수 있습니다.\n\n자동 낚시를 시작하려면 이동 설정과 판매 보정을 마쳐 주세요." },
+    { title: "낚시 보정 완료", body: "자동 낚시를 시작하려면 이동과 판매 설정도 필요합니다. 홈에서 남은 단계를 확인하세요." },
   ],
   move: [
     { title: "이동 설정", body: "스폰을 원점으로 방향 전환과 점프를 기록합니다. 화면은 이동 시간을 보정하는 데만 쓰며, 길이 막혀 보여도 계속 이동합니다.\n\n조이스틱 → 스폰 재설정 버튼 → 낚시 장소 길 순서로 설정합니다." },
@@ -538,7 +697,7 @@ const guideSteps: Record<GuideId, Step[]> = {
       check: "movement" as const,
     })),
     { title: "낚시 장소 길 기록", body: "⚙ → [길] → 낚시 장소 '길 기록' 을 눌러 주세요.\n\n스폰 재설정 후 패드가 나타나면 직접 걸어가세요. 기록 중에 카메라를 돌리지 마세요.\n· W A S D 탭 = 켜기 · 다시 탭 = 끄기 · 모서리 = 대각선 · ■ = 멈춤\n· 점프 탭 = 한 번 · [홀드] = 계속 누름\n\n■로 멈춘 뒤 [도착]으로 저장하세요. [정지]는 기록을 취소합니다.", check: "movement", route: "fish" },
-    { title: "이동 설정 완료", body: "[시작] 을 누르면 스폰 → 낚시 장소로 이동한 뒤 낚시를 시작합니다.\n\n⚙ → [길] → '스폰 → 낚시 장소' 로 미리 확인할 수 있습니다." },
+    { title: "이동 설정 완료", body: "⚙ → [길]에서 낚시 장소까지의 길을 확인하세요. 자동 낚시를 시작하기 전에 판매 설정도 마쳐야 합니다." },
   ],
   sell: [
     { title: "판매 설정", body: "인벤토리가 가득 차면 판매 장소로 이동해 물고기를 판매한 뒤 돌아옵니다.\n\n판매 장소 길 → 대화 버튼 → 판매 자동 보정 순서로 설정합니다. [ 이동 설정이 먼저 필요합니다 ]" },
@@ -552,19 +711,66 @@ const guideSteps: Record<GuideId, Step[]> = {
 let guide: { id: GuideId; index: number; wasReady: boolean } | null = null;
 
 function ready(step: Step) {
+  if (step.check === "quiet") return transport.quiet;
+  if (step.position === "stick_edge") return !!nav.positions.stick_center && !!nav.positions.stick_edge;
   if (step.position) return !!nav.positions[step.position];
   if (step.route) return nav[step.route] > 0;
   if (step.check === "movement") return savedPlaces.slice(6).every(([key]) => nav.positions[key]);
   return !step.check || !!current?.[step.check];
 }
 
-function startGuide(id: GuideId) {
-  guide = { id, index: 0, wasReady: true };
+function incompleteStep(id: GuideId) {
+  return guideSteps[id].findIndex(step => !step.optional && !ready(step));
+}
+
+function syncSetup() {
+  const panel = element("setup-next");
+  if (!current) { setText("setup-next", t("불러오는 중…")); return; }
+  let next: GuideId | undefined;
+  const running = current.macroRunning || current.phase !== "idle";
+  for (const [i, id] of (Object.keys(guideNames) as GuideId[]).entries()) {
+    const done = incompleteStep(id) < 0;
+    if (!done && !next) next = id;
+    const item = element("step-" + id);
+    const number = item.querySelector("span")!;
+    const marker = done ? "✓" : String(i + 1);
+    if (number.textContent !== marker) number.textContent = marker;
+    item.classList.toggle("complete", done);
+    item.classList.toggle("next", next === id && overlay.visible && !running);
+  }
+  const pending = next && guideSteps[next][incompleteStep(next)];
+  const status = !overlay.visible ? "조작 창이 꺼져 있습니다." :
+    running ? current.message || "실행 중" :
+    pending ? pending.title : "Roblox에서 Acrux 조작 창의 시작을 누르세요.";
+  const action = !overlay.visible ? button("조작 창 켜기", "toggle-ui", "accent") :
+    running ? button("상태", "go:state") :
+    next ? button(next === "ready" && !current.inputReady ? "설정 시작" : "이어 하기", "resume:" + next, "accent") : "";
+  const content = `<strong>${tr(status)}</strong>${action}`;
+  if (panel.dataset.content !== content) {
+    panel.dataset.content = content;
+    panel.innerHTML = content;
+  }
+}
+
+function startGuide(id: GuideId, index = 0) {
+  guide = { id, index, wasReady: ready(guideSteps[id][index]) };
   renderGuide();
 }
 
+function resumeGuide(id: GuideId) {
+  // The fishing position is not detectable until Fish is visible.
+  const first = incompleteStep(id);
+  startGuide(id, id === "fish" && first > 0 ? first - 1 : Math.max(0, first));
+}
+
+function routeGuide(route: "fish" | "sell") {
+  const id = route === "fish" ? "move" : "sell";
+  const missing = guideSteps.move.findIndex(step => step.position && !step.optional && !ready(step));
+  if (missing >= 0) startGuide("move", missing);
+  else startGuide(id, guideSteps[id].findIndex(step => step.route === route));
+}
+
 function closeGuide() {
-  if (guide?.id === "ready") localStorage.setItem("acrux.mobile.ready-guide", "true");
   guide = null;
   renderGuide();
 }
@@ -605,20 +811,21 @@ function renderGuide() {
   }
   const steps = guideSteps[guide.id];
   const step = steps[guide.index];
-  const badge = guide.id === "ready" && !current?.calibrated ? "남은 튜토리얼 1개" : "튜토리얼";
-  dialog.innerHTML = `<b class="guide-badge">${tr(badge)}</b><div class="guide-label"><b>${tr(guideNames[guide.id])}</b><span>${guide.index + 1} / ${steps.length}</span></div>
-    <h2 id="guide-title">${tr(step.title)}</h2><p class="guide-body readout">${tr(step.body)}</p>
-    ${step.check === "calibrated" ? text("로블록스 화면의 Acrux 창에서 해 주세요", 13, "warning") : ""}
+  dialog.innerHTML = `<div class="guide-label"><b>${tr(guideNames[guide.id])}</b><span>${guide.index + 1} / ${steps.length}</span>${button("닫기", "guide-close")}</div>
+    <h2 id="guide-title" tabindex="-1">${tr(step.title)}</h2><p class="guide-body readout">${tr(step.body)}</p>
+    <p id="guide-error" class="warning" role="alert"></p>
     ${step.action ? `<div class="buttons guide-action">${button(step.action === "capture" ? "시작" : "설정", step.action, "accent")}<strong id="guide-action-state"></strong></div>` : ""}
-    ${step.check === "movement" ? text("Roblox 화면의 Acrux 조작 창에서 설정하세요.", 12, "warning") : ""}
+    ${step.check === "movement" || step.check === "calibrated" ? text("Roblox 화면의 Acrux 조작 창에서 설정하세요.", 12, "warning") : ""}
     <div class="guide-controls">
-      ${guide.index === 0 ? button("나중에", "guide-close") : button("이전", "guide-prev")}
+      ${guide.index === 0 ? "" : button("이전", "guide-prev")}
       ${step.optional ? button("이 단계 건너뛰기", "guide-skip") : ""}
       ${button(guide.index === steps.length - 1 ? "완료" : "다음", "guide-next", "accent", "guide-next")}
     </div>`;
   element<HTMLButtonElement>("guide-next").disabled = !ready(step);
   showGuideAction(step);
   if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
+  element("guide-title").focus({ preventScroll: true });
 }
 
 function moveGuide(direction: number, skip = false) {
@@ -650,6 +857,8 @@ function guideStatus() {
 }
 
 function showGuideAction(step: Step) {
+  if (!step.action) return;
+  element("guide-action-state").parentElement!.hidden = ready(step);
   setText("guide-action-state", t(ready(step) ? "✓ 켜짐" : "아직 꺼짐"));
   document.getElementById("guide-action-state")?.classList.toggle("ok", ready(step));
 }
@@ -663,8 +872,17 @@ function syncBiomeControls() {
 
 async function perform(action: string) {
   const [name, arg] = action.split(":");
+  if (name === "drawer") return openDrawer();
+  if (drawer.open) drawer.close();
+  if (name === "close") return;
+  if (name === "find") return findFeature();
+  if (name === "dismiss") { element("problem").hidden = true; return; }
+  if (name === "retry") return refresh();
+  if (name === "go") return go(arg);
+  if (name === "resume") return resumeGuide(arg as GuideId);
+  if (name === "record") return routeGuide(arg as "fish" | "sell");
   if (name === "tab") return select(arg as Page);
-  if (name === "jump") return element("scroll").scrollTo({ top: element(arg).offsetTop - 4, behavior: "smooth" });
+  if (name === "jump") return focusCard(arg);
   if (name === "guide") return startGuide(arg as GuideId);
   if (name === "guide-next") return moveGuide(1);
   if (name === "guide-prev") return moveGuide(-1);
@@ -686,7 +904,6 @@ async function perform(action: string) {
       if (name === "toggle-ui") overlay.visible = !overlay.visible;
       await syncOverlay(name === "reset-overlay");
       if (!overlay.visible && current?.phase !== "idle") current = await control("stop");
-      pageMemory.set(page, element("scroll").scrollTop);
       render();
       if (name === "reset-overlay") message("조작 창 위치를 왼쪽 위로 되돌림");
     } else if (name === "fish-test") {
@@ -720,8 +937,10 @@ async function perform(action: string) {
         else cfg.items.splice(Number(arg),1);
       });
     } else if(name==="report"){
-      reports=await reportAction(arg);
-      renderPage();
+      reports = await reportAction(arg);
+      if (arg === "quiet") transport.quiet = reports.quiet;
+      if (page === "settings" || page === "log") renderPage();
+      else applyStatus();
       if(arg==="send")message("버그 신고를 전송 대기열에 추가했습니다.");
     } else if(name==="route") {
       if(arg==="copy"){
@@ -743,7 +962,7 @@ async function perform(action: string) {
     }
   } catch (error) {
     overlay = previous;
-    message(String(error));
+    showProblem(error, action);
   } finally {
     busy = false;
     syncBiomeControls();
@@ -753,7 +972,11 @@ async function perform(action: string) {
 
 document.addEventListener("click", event => {
   const target = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-action]");
-  if (target?.dataset.action && !target.disabled) void perform(target.dataset.action);
+  if (target?.dataset.action && !target.disabled) {
+    const problem = element("problem");
+    if (problem.contains(target) || target.dataset.action === problem.dataset.source) problem.hidden = true;
+    void perform(target.dataset.action);
+  }
 });
 element<HTMLDialogElement>("guide").addEventListener("cancel", event => {
   event.preventDefault();
@@ -762,7 +985,12 @@ element<HTMLDialogElement>("guide").addEventListener("cancel", event => {
 
 const mobileWindow = window as Window & { acruxMobileBack?: () => boolean };
 mobileWindow.acruxMobileBack = () => {
-  if (guide) closeGuide();
+  const decline = document.querySelector<HTMLButtonElement>("#route-consent[open] [data-decline]");
+  if (decline) { decline.click(); return true; }
+  const finder = document.querySelector<HTMLDialogElement>("#feature-finder");
+  if (finder) { finder.close(); finder.remove(); }
+  else if (guide) closeGuide();
+  else if (drawer.open) drawer.close();
   else if (page !== "home") select("home");
   else return false;
   return true;
@@ -773,12 +1001,26 @@ document.addEventListener("change", async event => {
   const key = input.dataset.tuning as keyof Tuning | undefined;
   const movement = input.dataset.navigation as keyof NavigationOptions | undefined;
   if (busy) return;
+  const id = input.closest(".card")?.id;
+  const source = id ? "edit:" + id : "";
+  const problem = element("problem");
+  if (source && problem.dataset.source === source) problem.hidden = true;
+  if (input.type === "number" && (movement || key || input.dataset.rule || input.dataset.itemOption)
+      && (!Number.isFinite(input.valueAsNumber) || !input.validity.valid)) {
+    const previous = movement ? nav.options[movement] : key ? current?.tuning[key] : input.defaultValue;
+    input.value = String(previous ?? input.defaultValue);
+    const label = input.getAttribute("aria-label") || input.closest(".row")?.querySelector("strong")?.textContent;
+    const range = t("{0}~{1} 범위에서 {2} 단위로 입력하세요. 이전 값을 유지했습니다.")
+      .replace("{0}", input.min).replace("{1}", input.max).replace("{2}", input.step || "1");
+    showProblem(label ? label + " · " + range : range, source);
+    return;
+  }
   if (input.id === "auto-update") {
     busy = true;
     try {
       await setup("updateApp", {action:input.checked ? "autoOn" : "autoOff"});
       if (reports) reports.autoUpdate = input.checked;
-    } catch (error) { input.checked = !input.checked; message(String(error)); }
+    } catch (error) { input.checked = !input.checked; showProblem(error, source); }
     finally { busy = false; void refresh(); }
     return;
   }
@@ -790,11 +1032,10 @@ document.addEventListener("change", async event => {
       if(field==="enabled" || field==="clip" || field==="wifiOnly") cfg[field]=input.checked;
       else if(field==="fps" || field==="quality") cfg[field]=Number(input.value);
       reports=await reportAction("set",cfg);
-    }catch(error){message(String(error));}finally{busy=false;renderPage();void refresh();}
+    }catch(error){showProblem(error, source);}finally{busy=false;renderPage();void refresh();}
     return;
   }
   if (input.dataset.itemOption || input.dataset.rule !== undefined) {
-    if(input.type==="number" && (!input.validity.valid || !Number.isFinite(input.valueAsNumber))) return;
     busy=true; ++request;
     try { await changeItems(cfg=>{
       const option=input.dataset.itemOption;
@@ -808,7 +1049,7 @@ document.addEventListener("change", async event => {
         if(field==="min" || field==="amount") rule[field]=input.valueAsNumber;
         if(field==="only" || field==="not" || field==="biomes") rule[field]=input.value.split(",").map(v=>v.trim().toUpperCase()).filter(Boolean);
       }
-    }); } catch(error) { message(String(error));renderPage(); } finally{busy=false;void refresh();}
+    }); } catch(error) { showProblem(error, source);renderPage(); } finally{busy=false;void refresh();}
     return;
   }
   if (input.dataset.biome) {
@@ -821,7 +1062,7 @@ document.addEventListener("change", async event => {
       try {
         biome = await saveBiome(field, value);
         return true;
-      } catch (error) { message(String(error)); return false; }
+      } catch (error) { showProblem(error, source); return false; }
     });
     biomeWrite = write;
     await write;
@@ -834,12 +1075,11 @@ document.addEventListener("change", async event => {
     ++request;
     try {
       const value = input.type === "checkbox" ? input.checked : input.valueAsNumber;
-      if (input.type === "number" && (!Number.isFinite(value) || !input.validity.valid)) return;
       const options = { ...nav.options, [movement]: value };
       await invoke("save_navigation", { options });
       nav = { ...nav, options };
     } catch (error) {
-      message(String(error));
+      showProblem(error, source);
     } finally {
       busy = false;
       if (input.type === "checkbox") input.checked = !!nav.options[movement];
@@ -848,10 +1088,6 @@ document.addEventListener("change", async event => {
     }
   } else if (key && current) {
     const value = input.type === "checkbox" ? input.checked : input.valueAsNumber;
-    if (input.type === "number" && (!Number.isFinite(value) || !input.validity.valid)) {
-      input.value = String(current.tuning[key]);
-      return;
-    }
     busy = true;
     ++request;
     try {
@@ -859,7 +1095,7 @@ document.addEventListener("change", async event => {
     } catch (error) {
       if (input.type === "checkbox") input.checked = !!current.tuning[key];
       else input.value = String(current.tuning[key]);
-      message(String(error));
+      showProblem(error, source);
     } finally {
       busy = false;
       void refresh();
@@ -871,9 +1107,8 @@ document.addEventListener("change", async event => {
     overlay.debug = !overlay.debug;
     try { await syncOverlay(); } catch (error) {
       overlay.debug = !overlay.debug;
-      message(String(error));
+      showProblem(error, source);
     }
-    pageMemory.set(page, element("scroll").scrollTop);
     renderPage();
   } else if (input.id === "opacity" || input.id === "hide-on-app") {
     const previous = { ...overlay };
@@ -881,26 +1116,17 @@ document.addEventListener("change", async event => {
     else overlay.hideOnApp = input.checked;
     try { await syncOverlay(); } catch (error) {
       overlay = previous;
-      message(String(error));
+      if (input.id === "opacity") input.value = String(overlay.alpha);
+      else input.checked = overlay.hideOnApp;
+      showProblem(error, source);
     }
   }
 });
 
-let touch: { x: number; y: number } | undefined;
-element("pages").addEventListener("touchstart", event => {
-  const first = event.touches[0];
-  touch = (event.target as HTMLElement).closest("input, button, nav") ? undefined : { x: first.clientX, y: first.clientY };
-}, { passive: true });
-element("pages").addEventListener("touchend", event => {
-  if (!touch) return;
-  const point = event.changedTouches[0];
-  const dx = point.clientX - touch.x;
-  const dy = point.clientY - touch.y;
-  touch = undefined;
-  if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-  const at = tabs.findIndex(([id]) => id === page) + (dx < 0 ? 1 : -1);
-  if (tabs[at]) select(tabs[at][0]);
-}, { passive: true });
+onSwipe(element("pages"), "page", openDrawer);
+onSwipe(drawer, "drawer", () => drawer.close());
+onBackdrop(drawer, () => drawer.close());
+onBackdrop(element("guide"), closeGuide);
 
 // The Android services own the session. A hidden settings page needs no
 // polling, and a slow native response must not start overlapping poll loops.
@@ -921,5 +1147,6 @@ function syncVisibility() {
 }
 
 render();
+window.dispatchEvent(new Event("acrux-ready"));
 document.addEventListener("visibilitychange", syncVisibility);
 syncVisibility();

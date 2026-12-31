@@ -5,9 +5,23 @@ const test = require("node:test");
 const vm = require("node:vm");
 const ts = require("typescript");
 
-function panel() {
+function panel(options={}) {
   const calls = [], events = {};
-  const document = {documentElement: {lang:"ko"}, hidden:false};
+  let dialog;
+  const document = {
+    documentElement: {lang:options.lang ?? "ko"}, hidden:false,
+    getElementById: id => dialog?.id === id ? dialog : null,
+    body: {append(el) {dialog=el;}},
+    createElement(tag) {
+      assert.equal(tag,"dialog");
+      const yes={},no={},error={hidden:true};
+      return {
+        yes,no,error,setAttribute() {},
+        querySelector: q=>q==="[data-accept]" ? yes : q==="[data-decline]" ? no : error,
+        showModal(){this.open=true;},close(){this.open=false;},remove(){dialog=undefined;},
+      };
+    },
+  };
   const history = {enabled:true, shortcuts:true, problem:false, sharing:false, pending:0,
     shareTiles:false, pendingTiles:0, reviewedTiles:0, runs:[
     {id:301, goal:"shop", result:"dialog", canPin:true,shortcut:{backtracks:1,corners:2,savedMs:692},tiles:[{from:[-3,2],to:[-2,2],height:1}]},
@@ -17,13 +31,16 @@ function panel() {
   const invoke = async (cmd, {action,id}) => {
     assert.equal(cmd,"route_learning");
     calls.push([action,id]);
+    if (action==="needsConsent") return options.prompt;
     if (action==="clear") history.runs=[];
     if (action==="success" || action==="failure") history.runs.find(r=>r.id===id).result=action;
     if (action==="on" || action==="off") history.enabled=action==="on";
     if (action==="shortcutsOn" || action==="shortcutsOff") history.shortcuts=action==="shortcutsOn";
     if (action==="reference") history.runs.find(r=>r.id===id).referenceId=id;
-    if (action==="share" || action==="withdraw") history.sharing=action==="share";
-    if (action==="shareTiles" || action==="withdrawTiles") history.shareTiles=action==="shareTiles";
+    if (action==="acceptSharing" && options.fail) throw Error("save");
+    if (action==="acceptSharing" || action==="declineSharing") {
+      history.sharing=history.shareTiles=action==="acceptSharing";
+    }
     return history;
   };
   let component, tick;
@@ -40,7 +57,7 @@ function panel() {
   class HTMLSelectElement {}
   const context = {
     document, HTMLElement, HTMLButtonElement, HTMLSelectElement, Option:class {},
-    window:{setInterval(fn){tick=fn;return 1;}, clearInterval(){tick=undefined;}},
+    window:{addEventListener(type,fn){events[type]=fn;},setInterval(fn){tick=fn;return 1;}, clearInterval(){tick=undefined;}},
     customElements:{define(name,ctor){assert.equal(name,"acrux-route-learning"); component = new ctor();}},
     exports:{}, require:()=>({invoke})
   };
@@ -48,8 +65,9 @@ function panel() {
   vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{
     module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022
   }}).outputText,context);
-  component.connectedCallback();
-  return {calls,document,history,component,shadow,tick:()=>tick?.(),
+  if (!options.unmounted) component.connectedCallback();
+  return {calls,document,history,component,shadow,tick:()=>tick?.(),online:()=>events.online(),
+    ready:()=>events["acrux-ready"](),get dialog(){return dialog;},
     choose: id=>events.change({target:Object.assign(new HTMLSelectElement(),{value:String(id)})}),
     click: (op,id)=>events.click({target:Object.assign(new HTMLButtonElement(),{dataset:{op,id}})}),
   };
@@ -57,10 +75,29 @@ function panel() {
 
 const settle = ()=>new Promise(setImmediate);
 
+test("reconnecting wakes the sender without opening settings or changing consent",async ()=>{
+  const p=panel();
+  await settle();
+  Object.assign(p.history,{sharing:true,pending:17});
+  p.tick();
+  await settle();
+  assert.doesNotMatch(p.shadow.innerHTML,/data-op="retry|전송 대기 17/);
+  p.click("ask");
+  await settle();
+  assert.match(p.shadow.innerHTML,/아직 보내지 않은 기록도 지워집니다/);
+  p.component.disconnectedCallback();
+  p.online();
+  await settle();
+  assert.deepEqual(p.calls.at(-1),["online",undefined]);
+  assert.equal(p.history.sharing,true);
+  assert.equal(p.history.shareTiles,false);
+});
+
 test("an attempted shortcut has a time estimate independent from outcome and visual correction",async ()=>{
   const p=panel();
   await settle();
   assert.match(p.shadow.innerHTML,/예상 단축 692 ms/);
+  assert.match(p.shadow.innerHTML,/<details data-id="301"><summary>이동 상세<\/summary>[\s\S]*표본 23[\s\S]*예상 단축 692 ms[\s\S]*<\/details>/);
   p.click("shortcutsOff");
   await settle();
   assert.match(p.shadow.innerHTML,/지름길 시도 꺼짐/);
@@ -74,36 +111,69 @@ test("an attempted shortcut has a time estimate independent from outcome and vis
   assert.equal(p.history.shortcuts,true);
 });
 
-test("candidate labels are directional and tile consent is separate in both directions",async ()=>{
+test("the initial prompt needs no settings page and sends only one explicit decision",async ()=>{
+  const p=panel({prompt:true,unmounted:true});
+  await p.ready();
+  assert.ok(p.dialog.open);
+  assert.match(p.dialog.innerHTML,/게임 내 좌표와 높이/);
+  assert.match(p.dialog.innerHTML,/90일/);
+  assert.doesNotMatch(p.dialog.innerHTML,/checkbox|테스터|학습|빌드/);
+  assert.equal(p.dialog.innerHTML.match(/<button/g).length,2);
+  assert.deepEqual(p.calls.map(([action])=>action),["needsConsent"]);
+  p.dialog.yes.onclick();
+  p.dialog.yes.onclick();
+  await settle();
+  assert.deepEqual(p.calls.map(([action])=>action),["needsConsent","acceptSharing"]);
+  assert.ok(p.history.sharing && p.history.shareTiles);
+  assert.equal(p.dialog,undefined);
+});
+
+test("cancel, no and a failed save never grant permission",async ()=>{
+  const previous=panel({prompt:false,unmounted:true});
+  await previous.ready();
+  assert.equal(previous.dialog,undefined);
+  const p=panel({prompt:true,unmounted:true,fail:true,lang:"en"});
+  await p.ready();
+  assert.match(p.dialog.innerHTML,/Share route data/);
+  p.dialog.yes.onclick();
+  await settle();
+  assert.equal(p.dialog.error.hidden,false);
+  p.dialog.no.onclick();
+  await settle();
+  assert.equal(p.dialog,undefined);
+  assert.equal(p.history.sharing || p.history.shareTiles,false);
+  const q=panel({prompt:true,unmounted:true,lang:"ja"});
+  await q.ready();
+  assert.match(q.dialog.innerHTML,/共有しない/);
+  q.dialog.oncancel({preventDefault(){}});
+  await settle();
+  assert.deepEqual(q.calls.map(([a])=>a),["needsConsent","declineSharing"]);
+});
+
+test("earlier partial permissions remain visible without separate switches or a wider grant",async ()=>{
   const p=panel();
   await settle();
   assert.match(p.shadow.innerHTML,/\(-3, 2\) → \(-2, 2\) · 1 점프 가능/);
-  assert.match(p.shadow.innerHTML,/검증된 공통 구간 0/);
-  p.click("shareTiles");
+  assert.doesNotMatch(p.shadow.innerHTML,/data-op="(share|shareTiles|withdraw|withdrawTiles)"/);
+  p.history.sharing=true;
+  p.tick();
   await settle();
-  assert.equal(p.history.sharing,false);
-  assert.match(p.shadow.innerHTML,/data-op="withdrawTiles"/);
-  p.click("share");
-  await settle();
-  p.click("withdrawTiles");
-  await settle();
+  assert.match(p.shadow.innerHTML,/이동 결과만 공유 중/);
   assert.equal(p.history.sharing,true);
   assert.equal(p.history.shareTiles,false);
-  p.document.documentElement.lang="ja";
-  p.click("withdraw");
+  Object.assign(p.history,{sharing:false,shareTiles:true});
+  p.tick();
   await settle();
-  assert.match(p.shadow.innerHTML,/タイル候補の共有/);
-  p.document.documentElement.lang="en";
-  p.click("share");
+  assert.match(p.shadow.innerHTML,/구간 정보만 공유 중/);
+  p.click("declineSharing");
   await settle();
-  assert.equal(p.history.shareTiles,false);
-  assert.match(p.shadow.innerHTML,/Agree and share tile candidates/);
+  assert.equal(p.history.sharing || p.history.shareTiles,false);
 });
 
 test("saving a reference or toggling corrections never grants sharing consent",async ()=>{
   const p=panel();
   await settle();
-  assert.match(p.shadow.innerHTML,/동의하고 결과 공유/);
+  assert.match(p.shadow.innerHTML,/data-op="askSharing"/);
   assert.match(p.shadow.innerHTML,/data-op="reference"/);
   p.click("reference","301");
   await settle();
@@ -111,13 +181,15 @@ test("saving a reference or toggling corrections never grants sharing consent",a
   p.click("off");
   await settle();
   assert.equal(p.history.sharing,false);
-  p.click("share");
+  p.click("askSharing");
+  assert.equal(p.history.sharing,false);
+  p.dialog.yes.onclick();
   await settle();
   assert.equal(p.history.enabled,false);
-  assert.match(p.shadow.innerHTML,/공유 동의 철회/);
-  p.click("withdraw");
+  assert.match(p.shadow.innerHTML,/공유 끄기/);
+  p.click("declineSharing");
   await settle();
-  assert.equal(p.history.sharing,false);
+  assert.equal(p.history.sharing || p.history.shareTiles,false);
 });
 
 test("only an unconfirmed attempt offers labels, and uses its ID when newer runs appear", async ()=>{

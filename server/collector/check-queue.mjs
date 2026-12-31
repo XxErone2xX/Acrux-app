@@ -1,0 +1,35 @@
+// Exercise the actual Rust worker against disposable, loopback-only stores.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { collector } from "./service.mjs";
+
+const dir = mkdtempSync(join(tmpdir(), "acrux-queue-"));
+const server = collector(dir);
+try {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const child = spawn("cargo", ["test", "--offline", "--manifest-path", "src-tauri/Cargo.toml", "--lib",
+    "trail::learning::tests::pending_receipts_end_to_end", "--", "--ignored", "--exact"], {
+    cwd: new URL("../../", import.meta.url),
+    env: { ...process.env, ACRUX_TEST_COLLECTOR_PORT: String(server.address().port), NO_PROXY: "127.0.0.1" },
+    stdio: "inherit",
+  });
+  const [code] = await once(child, "exit");
+  assert.equal(code, 0);
+  for (const name of ["route-results", "tile-candidates"]) {
+    const db = new DatabaseSync(join(dir, name + ".sqlite"), { readOnly: true });
+    try {
+      const { n } = db.prepare("SELECT count(*) AS n FROM samples").get();
+      assert.equal(n, 17);
+      console.log(name, n, "unique submissions");
+    } finally { db.close(); }
+  }
+} finally {
+  if (server.listening) await new Promise(resolve => server.close(resolve));
+  rmSync(dir, { recursive: true, force: true });
+}

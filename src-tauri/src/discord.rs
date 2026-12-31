@@ -330,8 +330,6 @@ fn reply(need: &str, lines: usize, progress: impl Fn(&str)) -> Value {
                 json!({"session": stats(app.fishing.stats), "all": stats(app.totals)});
         }
         "logs" => {
-            static URL: LazyLock<regex::Regex> =
-                LazyLock::new(|| regex::Regex::new(r"(?i)(?:https?|roblox)://\S+").unwrap());
             let app = runtime();
             response["logs"] = Value::Array(
                 app.log
@@ -340,7 +338,7 @@ fn reply(need: &str, lines: usize, progress: impl Fn(&str)) -> Value {
                     .map(|(at, text)| {
                         json!([
                             at,
-                            URL.replace_all(text, "[링크]")
+                            crate::diagnostics::redact(text)
                                 .chars()
                                 .take(200)
                                 .collect::<String>()
@@ -366,11 +364,11 @@ fn reply(need: &str, lines: usize, progress: impl Fn(&str)) -> Value {
             .filter_map(|(key, name)| (config[key]["enabled"] == true).then_some(name))
             .collect();
             response["features"] = json!(features);
-            response["action"] = json!(if running {
-                app.message()
+            response["action"] = if running {
+                json!(crate::diagnostics::redact(&app.message()))
             } else {
-                "꺼짐".into()
-            });
+                json!("꺼짐")
+            };
             response["biome"] = json!(crate::biome::status().current);
             response["started"] = json!(app.macro_since.filter(|_| running).map(|at| {
                 chrono::Utc::now().timestamp_millis() - ((now() - at) * 1000.) as i64

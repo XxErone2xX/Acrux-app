@@ -41,7 +41,13 @@ export interface Status {
   logs?: { seq: number; time: number; msg: string; color: string }[];
   version: string;
   alphaBuild?: number;
-  updateAvailable?: string;
+  update?: {
+    available: { run: number; commit: string } | null;
+    checking: boolean;
+    failed: boolean;
+    canInstall: boolean;
+    startupIssue: string | null;
+  };
   captureReady: boolean;
   inputReady: boolean;
   gameAvailable: boolean;
