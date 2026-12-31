@@ -3,7 +3,7 @@ id: verify-alpha-117-update
 type: history
 status: historical
 authority: historical
-summary: "공개 알파 #116에서 #117로 전환할 때 트레이 복귀와 설치 중단을 재현하고 로컬 수정본을 검사했다."
+summary: "알파 #117의 트레이 복귀와 설치 중단을 재현하고 수정본과 공개 #118 배포 파일을 검사했다."
 owners: [src-tauri/src/updates.rs, src-tauri/src/updates/install.rs, src-tauri/src/background.rs, src-tauri/src/lib.rs, frontend/desktop.ts, frontend/desktop.test.cjs]
 tags: [alpha, desktop, updates, verification]
 related: [D-001, flow-desktop-update, verify-window-input, tasks]
@@ -19,9 +19,22 @@ related: [D-001, flow-desktop-update, verify-window-input, tasks]
 
 | 빌드 | 관련 기능 | 확인한 내용 | 남은 확인 | 근거 |
 | --- | --- | --- | --- | --- |
+| 공개 알파 #118 · PC | APP-03, APP-06, APP-10 | PC 업데이트 3종 서명, Mac 통합 앱의 두 아키텍처, Linux #117 → #118 자동 전환과 오프라인 재실행 확인 | Windows·Mac 실기기 자동 업데이트 | [알파 118 배포](#알파-118-배포) |
+| 공개 알파 #118 · Windows·Android | APP-03, APP-06 | 두 앱의 버전과 SHA-256, Windows 업데이트 서명, Android 앱 서명과 권한 대조 | Windows와 Android 실기기 업데이트 | [알파 118 배포](#알파-118-배포) |
 | 공개 알파 #117 | APP-06 | Windows·macOS·Linux 배포 정보의 서명, Windows 실행 파일 크기와 SHA-256 일치. Linux #116에서 #117로 자동 전환 후 일반 설정에 Roblox 백그라운드 실행 표시 | 제보 기기의 실제 빌드와 실행 권한 | [공개 파일 검사](#공개-파일-검사) |
 | 로컬 수정본 · Linux | APP-06 | 트레이 복귀, 닫은 알림 다시 열기, 재시작 후 설치, 설치 중단 복구, 오프라인 실행과 설정 보존 확인 | Windows·macOS 실기기에서 같은 순서로 검사 | [실행 검사](#실행-검사) |
 | 로컬 수정본 · 공통 | APP-06 | Linux Rust 193개 통과, 4개 제외. 프런트엔드 빌드와 테스트 36개 통과. Windows x64 MSVC와 macOS arm64 대상 Rust 코드 및 테스트의 컴파일 검사 통과 | Apple SDK를 사용하는 네이티브 빌드와 실제 설치 확인 | [인수 작업 WP-002](../tasks/README.md#작업-목록) |
+
+## 알파 118 배포
+
+2026년 12월 31일(한국 시간) [dev의 df06b92](https://github.com/XxErone2xX/Acrux-app/commit/df06b928124ceea75d2fef9219eade345bd7cf7c)에서 [알파 #118](https://github.com/XxErone2xX/Acrux-app/actions/runs/52869084565)을 빌드했다. 09시 33분에 [전체 패키지](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-df06b928124ceea75d2fef9219eade345bd7cf7c)를 공개했다. [기능 찾기와 시작 안내](alpha-navigation.md), [이동 기록 공유](direct-collection.md#첫-실행-동의), [진단 정보와 설치 파일 확인](release-protection.md)이 포함됐다.
+
+- Arch Linux에서 앱 빌드와 화면 검사 4개 파일, Rust 202개가 통과했다. 기본 제외 5개 중 수신 확인 검사는 따로 실행해 이동 결과 17건, 타일 후보 17묶음을 중복 없이 받았다. 수집기 검사 5개도 통과했다. 수신에는 임시 서버와 합성 기록을 사용했다.
+- Windows와 Android의 공개 업데이트 번호가 모두 #118과 같은 커밋을 가리켰다. Windows x64 실행 파일 20,094,976바이트의 SHA-256과 업데이트 서명, Android arm64 APK 50,083,073바이트의 SHA-256과 앱 서명을 확인했다.
+- Android의 패키지는 `com.acrux.next`, 버전 코드는 `1000118`이다. #117과 서명 인증서 및 요청 권한 12개가 같았다. Kotlin에 선언한 네이티브 메서드 36개가 배포 라이브러리에 모두 들어 있었다.
+- Windows Rust 검사 201개, Mac 195개가 통과했다. 각 플랫폼에서 기본 제외 4개다. Android arm64 릴리스 단위 테스트도 통과했다. macOS 15 Intel 빌드에서 임시 서명 후 앱을 열고 5초 뒤 프로세스를 확인했다. Mac ZIP에는 arm64와 x86_64가 들어 있다.
+- 전체 패키지 파일 7개가 `SHA256SUMS`와 일치했다. 각 플랫폼의 업데이트 번호와 커밋, Windows·Mac·Linux 업데이트의 Ed25519 서명, 크기, 압축본과 실행 파일의 SHA-256을 확인했다. Linux DEB와 RPM의 실행 파일은 압축본과 비교해 패키지 표시 3바이트만 달랐다. 정식 최신 버전은 v3.3.16으로 유지됐다.
+- Arch Linux에서 임시 사용자 폴더와 Xvfb로 공개 #117을 실행해 #118로 자동 업데이트했다. 실제로 실행 중인 파일과 설치 기록이 공개 #118과 일치했다. 한국어, 입질 대기 57초, 클릭 간격 54ms와 접속 통계 공유 꺼짐을 유지했다. 첫 화면에서 이동 기록 공유를 Esc로 닫았다. 네트워크를 차단한 뒤 기존 #117 파일로 다시 실행해도 #118이 열리고 공유 선택을 다시 묻지 않았다. 게임을 실행하거나 이동 기록을 전송하지 않았다.
 
 ## 공개 파일 검사
 

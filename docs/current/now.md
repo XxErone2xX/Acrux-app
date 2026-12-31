@@ -3,25 +3,27 @@ id: current-now
 type: current
 status: active
 authority: derived
-summary: 알파 배포 기준과 아직 확인해야 할 환경을 구분한다.
-owners: [docs/next.md, docs/verification/alpha-104.md, docs/verification/alpha-107.md, docs/tasks/README.md, docs/verification/alpha-feedback-2026-12-19.md, docs/verification/alpha-107-feedback.md, docs/verification/biome-sessions.md, docs/verification/device-input.md, docs/verification/alpha-109-feedback.md, docs/verification/route-arrival.md, docs/verification/alpha-110-feedback.md, docs/verification/runtime-cost.md, docs/verification/tablet-tracking.md, docs/verification/background.md, docs/verification/spawn-input.md, docs/verification/alpha-114-feedback.md, docs/verification/alpha-114-fixes.md, docs/verification/alpha-115-feedback.md, docs/verification/alpha-115-fixes.md, docs/verification/route-learning.md, docs/verification/window-input.md]
+summary: 정식 PC와 알파 배포 기준, 아직 확인해야 할 환경을 구분한다.
+owners: [docs/next.md, docs/verification/alpha-104.md, docs/verification/alpha-107.md, docs/tasks/README.md, docs/verification/alpha-feedback-2026-12-19.md, docs/verification/alpha-107-feedback.md, docs/verification/biome-sessions.md, docs/verification/device-input.md, docs/verification/alpha-109-feedback.md, docs/verification/route-arrival.md, docs/verification/alpha-110-feedback.md, docs/verification/runtime-cost.md, docs/verification/tablet-tracking.md, docs/verification/background.md, docs/verification/spawn-input.md, docs/verification/alpha-114-feedback.md, docs/verification/alpha-114-fixes.md, docs/verification/alpha-115-feedback.md, docs/verification/alpha-115-fixes.md, docs/verification/route-learning.md, docs/verification/window-input.md, docs/verification/alpha-117-update.md, docs/verification/release-protection.md]
 tags: [dev, alpha]
-related: [verify-biome-sessions, verify-device-input, verify-spawn-input, feedback-alpha-114, D-004, verify-alpha-114-fixes, feedback-alpha-115, verify-alpha-115-fixes, verify-route-learning, verify-window-input]
+related: [verify-biome-sessions, verify-device-input, verify-spawn-input, feedback-alpha-114, D-004, verify-alpha-114-fixes, feedback-alpha-115, verify-alpha-115-fixes, verify-route-learning, verify-window-input, verify-alpha-117-update, verify-release-protection]
 ---
 
 # 현재 개발 상태
 
 저자: Shebern_Park / Maintainer
 
-현재 알파 배포본은 2026년 12월 30일(한국 시간) `dev`에서 공개한 [#117 · cc5b54c](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-cc5b54c73bd80d623e0a7a95f9bb1e6dcc7114e6)이다. [배포 확인](../verification/window-input.md#배포-확인)에서 플랫폼별 검사 결과와 Linux #116 → #117 업데이트 검사를 볼 수 있다.
+2026년 12월 31일(한국 시간) 기준 정식 Windows는 [v3.3.16 · daaf183](https://github.com/XxErone2xX/Acrux-app/releases/tag/v3.3.16), 알파는 [#118 · df06b92](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-df06b928124ceea75d2fef9219eade345bd7cf7c)이다. [정식판 배포](../verification/release-protection.md#정식판-배포)와 [알파 배포](../verification/alpha-117-update.md#알파-118-배포)에 플랫폼별 검사를 기록했다.
 
-**12월 31일 · 이동 기록 공유**  PC와 Android 개발판은 처음 열 때 [이동 기록을 공유할지 한 번 묻는다](../verification/direct-collection.md#첫-실행-동의). #117에서 이동 결과나 타일 중 하나만 허용했다면 해당 범위를 유지한다. 아직 배포하지 않았다.
+**정식 Windows v3.3.16**  앱과 디스코드의 새 진단 문구에서 링크와 인증 정보를 가린다. 실행기 12에서 업데이트 주소와 파일 검사를 강화했다. 정식 Android는 이번에 배포하지 않았다.
+
+**알파 #118 · 이동 기록 공유**  PC와 Android에서 처음 열 때 [이동 기록을 공유할지 한 번 묻는다](../verification/direct-collection.md#첫-실행-동의). #117에서 이동 결과나 타일 중 하나만 허용했다면 해당 범위를 유지한다.
 
 **12월 31일 · 테스터 피드백**  [두 채널 조사](../verification/alpha-117-feedback.md)에서 #117을 명시한 Mac의 길 저장·감시·일반 실행 문제와 Galaxy Tab의 도착 지점 편차를 확인했다. 빌드 미상 제보 다섯 묶음, Android 자동 복귀 제안과 정식판 오로라 낚시 제보는 따로 구분했다. [실기기 확인 순서](../tasks/README.md#이번-피드백의-우선순위)에 반영했다.
 
-**12월 31일 · 이동 기록 자동 전송**  로컬 개발판은 #117에 남은 확정 기록을 새 이력과 별도로 보관하고 앱이 시작되거나 연결이 복구되면 자동으로 보낸다. [대기열 복구 검사](../verification/direct-collection.md#대기열-복구-검사)는 합성 자료로 진행했다. 공개 #117과 정식판은 변경하지 않았다.
+**알파 #118 · 이동 기록 자동 전송**  #117에서 공유에 동의하고 전송을 기다리던 확정 기록을 새 이력과 별도로 보관하고 앱이 시작되거나 연결이 복구되면 자동으로 보낸다. [대기열 복구 검사](../verification/direct-collection.md#대기열-복구-검사)는 합성 자료로 진행했다.
 
-**12월 31일 · 알파 화면 개선 중**  [기능 찾기와 시작 안내](../verification/alpha-navigation.md)를 로컬 개발판에 적용했다. PC는 홈에서 누락된 설정을 연다. Android는 Acrux의 카드와 버튼 디자인을 유지하고 기존 탭 8개를 왼쪽 메뉴로 옮겼다. 각 탭에서 보던 위치로 돌아갈 수 있다. 게임 위 조작 창은 접고 펼칠 수 있다. 공개 알파 #117에는 포함되지 않았다.
+**알파 #118 · 화면 개선**  [기능 찾기와 시작 안내](../verification/alpha-navigation.md)를 추가했다. PC는 홈에서 누락된 설정을 연다. Android는 Acrux의 카드와 버튼 디자인을 유지하고 기존 탭 8개를 왼쪽 메뉴로 옮겼다. 각 탭에서 보던 위치로 돌아갈 수 있다. 게임 위 조작 창은 접고 펼칠 수 있다.
 
 **12월 30일 · 전용 수집기 가동**  알파 #117의 이동 결과와 타일 후보를 기존 주소에서 운영 PC의 전용 수집기로 직접 전달한다. 각 항목에 동의한 경우에만 앱이 전송한다. [합성 자료와 운영 연결 검사](../verification/direct-collection.md)에서 중복 수신과 로컬 저장을 확인했다. 실제 테스터 자료의 수신 여부와 모델 검증은 따로 확인한다.
 
@@ -31,7 +33,7 @@ related: [verify-biome-sessions, verify-device-input, verify-spawn-input, feedba
 
 **알파 #117 · PC 창 전용 조작**  [Roblox 백그라운드 실행](../next.md#다른-앱을-쓰면서-roblox-조작하기-pc-실험-기능)은 사용자가 켜면 다른 앱으로 가린 게임 창의 캡처와 입력을 시도한다. 기본값은 꺼짐이며 모바일에는 추가하지 않았다. [Linux 가상 화면 확인](../verification/window-input.md)과 실제 Roblox 반응을 확인하는 WP-025를 구분한다.
 
-**알파 #117 · 타일 높이**  [스폰 기준 방향별 높이](../decisions/spawn-tiles.md#방향별-타일-높이)를 평지 0, 점프 가능 1, 점프 불가 2로 구분한다. 이동 기록과 화면으로 만든 후보는 결과가 확정되면 기기에서 볼 수 있다. 좌표 공유에는 별도 동의가 필요하다. [공통 목록](../../src-tauri/src/trail/terrain/verified.json)에 실측 검증된 항목은 아직 없다. [모의 검사](../verification/route-learning.md#타일-높이)와 실제 지형 검증 WP-024를 구분한다.
+**알파 #117 · 타일 높이**  [스폰 기준 방향별 높이](../decisions/spawn-tiles.md#방향별-타일-높이)를 평지 0, 점프 가능 1, 점프 불가 2로 구분한다. 이동 기록과 화면으로 만든 후보는 결과가 확정되면 기기에서 볼 수 있다. #117에서 좌표 공유는 별도로 동의했다. #118에서 처음 선택하는 경우는 이동 기록과 함께 안내한다. [공통 목록](../../src-tauri/src/trail/terrain/verified.json)에 실측 검증된 항목은 아직 없다. [모의 검사](../verification/route-learning.md#타일-높이)와 실제 지형 검증 WP-024를 구분한다.
 
 **알파 #117 · 지름길**  PC와 Android에서 [되돌아간 거리와 가까운 직각 모퉁이](../decisions/spawn-tiles.md#지름길-시도)를 줄여 걷는다. 기본은 켜짐이다. 원래 길은 보존하며 지름길 시도와 화면 보정을 따로 끌 수 있다. 예상 단축 시간과 실제 도착은 따로 기록한다. 실기기에서 턱과 벽을 지날 수 있는지는 확인 전이다.
 

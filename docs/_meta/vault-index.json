@@ -77,7 +77,7 @@
       "type": "current",
       "status": "active",
       "authority": "derived",
-      "summary": "알파 배포 기준과 아직 확인해야 할 환경을 구분한다.",
+      "summary": "정식 PC와 알파 배포 기준, 아직 확인해야 할 환경을 구분한다.",
       "owners": [
         "docs/next.md",
         "docs/verification/alpha-104.md",
@@ -99,7 +99,9 @@
         "docs/verification/alpha-115-feedback.md",
         "docs/verification/alpha-115-fixes.md",
         "docs/verification/route-learning.md",
-        "docs/verification/window-input.md"
+        "docs/verification/window-input.md",
+        "docs/verification/alpha-117-update.md",
+        "docs/verification/release-protection.md"
       ],
       "tags": [
         "dev",
@@ -115,11 +117,13 @@
         "feedback-alpha-115",
         "verify-alpha-115-fixes",
         "verify-route-learning",
-        "verify-window-input"
+        "verify-window-input",
+        "verify-alpha-117-update",
+        "verify-release-protection"
       ],
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "4ba7a4cb1eb310edd5c2a925260e6fdc01276a8a6de2852fe3307467f0ce96f3",
+      "sha256": "c14e0789f86aa96e65510b4b6ccfd709b225d22deafcdb3dbc4c21bc00a5ea05",
       "outbound": [
         "D-001",
         "D-004",
@@ -514,7 +518,7 @@
       ],
       "path": "docs/next.md",
       "title": "Acrux 알파 (Tauri)",
-      "sha256": "140eafc776c464969145969e71fcd1c01e579ee2f781a0bf3674c7fbbf30b1f0",
+      "sha256": "68292dce6116a593e1ee0e79b477013d3ee2deaf2665a6b0b86d3831844052a3",
       "outbound": [
         "D-004",
         "current-now",
@@ -1430,7 +1434,7 @@
       "type": "history",
       "status": "historical",
       "authority": "historical",
-      "summary": "공개 알파 #116에서 #117로 전환할 때 트레이 복귀와 설치 중단을 재현하고 로컬 수정본을 검사했다.",
+      "summary": "알파 #117의 트레이 복귀와 설치 중단을 재현하고 수정본과 공개 #118 배포 파일을 검사했다.",
       "owners": [
         "src-tauri/src/updates.rs",
         "src-tauri/src/updates/install.rs",
@@ -1453,11 +1457,14 @@
       ],
       "path": "docs/verification/alpha-117-update.md",
       "title": "알파 #117 이후 PC 자동 업데이트 검사",
-      "sha256": "841131a41750f8201d72114899bb8433ff091c21f783df592aa295e932f84aa9",
+      "sha256": "5746ba0f5f8c8090e88ad1660496436024f94ba7e22a6ef459f989ea657abe58",
       "outbound": [
         "D-001",
         "flow-desktop-update",
         "tasks",
+        "verify-alpha-navigation",
+        "verify-direct-collection",
+        "verify-release-protection",
         "verify-window-input"
       ],
       "inbound": [
@@ -1556,7 +1563,8 @@
         "current-now",
         "feedback-alpha-117",
         "spec-app",
-        "tasks"
+        "tasks",
+        "verify-alpha-117-update"
       ]
     },
     {
@@ -1759,7 +1767,8 @@
         "current-now",
         "feedback-alpha-117",
         "spec-app",
-        "tasks"
+        "tasks",
+        "verify-alpha-117-update"
       ]
     },
     {
@@ -1767,7 +1776,7 @@
       "type": "history",
       "status": "historical",
       "authority": "historical",
-      "summary": "정식 Python v3.3.15와 알파 #117 이후 수정본의 진단 정보 처리와 공식 업데이트 파일 검사 결과",
+      "summary": "정식 Python v3.3.16과 알파 #118의 로그 보호 및 업데이트 파일 검사 결과",
       "owners": [
         "src-tauri/src/diagnostics.rs",
         "src-tauri/src/lib.rs",
@@ -1791,7 +1800,7 @@
       ],
       "path": "docs/verification/release-protection.md",
       "title": "정식 PC 앱과 알파의 로그 및 배포 파일 보호 검사",
-      "sha256": "318708ce84130ca23478c9ebeddaf663882be7a2172bce601ebdf7bc467bac52",
+      "sha256": "8e7e8a10091eff833b31fa2bd069af6d4513f089d43ae3a9ab75036cb4ef00bb",
       "outbound": [
         "D-001",
         "current-now",
@@ -1801,7 +1810,8 @@
       ],
       "inbound": [
         "current-now",
-        "spec-app"
+        "spec-app",
+        "verify-alpha-117-update"
       ]
     },
     {

@@ -26,7 +26,7 @@
       "id": "current-now",
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "4ba7a4cb1eb310edd5c2a925260e6fdc01276a8a6de2852fe3307467f0ce96f3",
+      "sha256": "c14e0789f86aa96e65510b4b6ccfd709b225d22deafcdb3dbc4c21bc00a5ea05",
       "status": "active",
       "requirement_refs": []
     },
@@ -144,7 +144,7 @@
       "id": "alpha-guide",
       "path": "docs/next.md",
       "title": "Acrux 알파 (Tauri)",
-      "sha256": "140eafc776c464969145969e71fcd1c01e579ee2f781a0bf3674c7fbbf30b1f0",
+      "sha256": "68292dce6116a593e1ee0e79b477013d3ee2deaf2665a6b0b86d3831844052a3",
       "status": "active",
       "requirement_refs": []
     },
@@ -480,10 +480,12 @@
       "id": "verify-alpha-117-update",
       "path": "docs/verification/alpha-117-update.md",
       "title": "알파 #117 이후 PC 자동 업데이트 검사",
-      "sha256": "841131a41750f8201d72114899bb8433ff091c21f783df592aa295e932f84aa9",
+      "sha256": "5746ba0f5f8c8090e88ad1660496436024f94ba7e22a6ef459f989ea657abe58",
       "status": "historical",
       "requirement_refs": [
-        "APP-06"
+        "APP-03",
+        "APP-06",
+        "APP-10"
       ]
     },
     {
@@ -577,7 +579,7 @@
       "id": "verify-release-protection",
       "path": "docs/verification/release-protection.md",
       "title": "정식 PC 앱과 알파의 로그 및 배포 파일 보호 검사",
-      "sha256": "318708ce84130ca23478c9ebeddaf663882be7a2172bce601ebdf7bc467bac52",
+      "sha256": "8e7e8a10091eff833b31fa2bd069af6d4513f089d43ae3a9ab75036cb4ef00bb",
       "status": "historical",
       "requirement_refs": [
         "APP-04",
@@ -2925,6 +2927,31 @@
       "path": "docs/verification/alpha-117-update.md",
       "line": 22,
       "requirements": [
+        "APP-03",
+        "APP-06",
+        "APP-10"
+      ],
+      "build": "공개 알파 #118 · PC",
+      "verified": "PC 업데이트 3종 서명, Mac 통합 앱의 두 아키텍처, Linux #117 → #118 자동 전환과 오프라인 재실행 확인",
+      "pending": "Windows·Mac 실기기 자동 업데이트",
+      "evidence": "[알파 118 배포](#알파-118-배포)"
+    },
+    {
+      "path": "docs/verification/alpha-117-update.md",
+      "line": 23,
+      "requirements": [
+        "APP-03",
+        "APP-06"
+      ],
+      "build": "공개 알파 #118 · Windows·Android",
+      "verified": "두 앱의 버전과 SHA-256, Windows 업데이트 서명, Android 앱 서명과 권한 대조",
+      "pending": "Windows와 Android 실기기 업데이트",
+      "evidence": "[알파 118 배포](#알파-118-배포)"
+    },
+    {
+      "path": "docs/verification/alpha-117-update.md",
+      "line": 24,
+      "requirements": [
         "APP-06"
       ],
       "build": "공개 알파 #117",
@@ -2934,7 +2961,7 @@
     },
     {
       "path": "docs/verification/alpha-117-update.md",
-      "line": 23,
+      "line": 25,
       "requirements": [
         "APP-06"
       ],
@@ -2945,7 +2972,7 @@
     },
     {
       "path": "docs/verification/alpha-117-update.md",
-      "line": 24,
+      "line": 26,
       "requirements": [
         "APP-06"
       ],
@@ -3259,6 +3286,18 @@
         "APP-04",
         "APP-06"
       ],
+      "build": "정식 Windows v3.3.16",
+      "verified": "Python 3.11 빌드와 실행기 인증서 검사 통과. 공개 파일 3개 검증과 임시 설치에서 v3.3.15 → v3.3.16 교체 확인",
+      "pending": "Windows 실기기에서 설치된 앱 열기",
+      "evidence": "[정식판 배포](#정식판-배포)"
+    },
+    {
+      "path": "docs/verification/release-protection.md",
+      "line": 23,
+      "requirements": [
+        "APP-04",
+        "APP-06"
+      ],
       "build": "Python v3.3.15 기반 · 로컬",
       "verified": "기존 35개와 추가 8개 통과. 로컬 인증서 검사와 모드 설치 제한, 메시지 가림, 파일 크기와 버전 확인 실패 시 설치 유지 검사",
       "pending": "Windows Python 3.11 빌드와 실행기 교체",
@@ -3266,7 +3305,7 @@
     },
     {
       "path": "docs/verification/release-protection.md",
-      "line": 23,
+      "line": 24,
       "requirements": [
         "APP-04",
         "APP-06"
