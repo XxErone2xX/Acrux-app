@@ -123,7 +123,7 @@
       ],
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "05215d5bab9855a2a0004c485f16e0f321b3bac497a457eda10989265a2c03c1",
+      "sha256": "e5a8fd7c963957f0fd6e309d842c281e768c62a77611144e8937a5a0644cabc4",
       "outbound": [
         "D-001",
         "D-004",
@@ -1434,7 +1434,7 @@
       "type": "history",
       "status": "historical",
       "authority": "historical",
-      "summary": "알파 #117 이후 트레이 복귀와 설치 중단, #118의 업데이트 버튼 누락을 재현하고 공개 #119까지의 배포 파일과 Linux 자동 업데이트를 검사했다.",
+      "summary": "알파 #117 이후 트레이 복귀와 설치 중단, #118의 업데이트 버튼 누락을 재현하고 공개 #120까지의 배포 파일과 Linux 자동 업데이트를 검사했다.",
       "owners": [
         "src-tauri/src/updates.rs",
         "src-tauri/src/updates/install.rs",
@@ -1457,7 +1457,7 @@
       ],
       "path": "docs/verification/alpha-117-update.md",
       "title": "알파 #117 이후 PC 자동 업데이트 검사",
-      "sha256": "b04989bec97123daa7cf2751aaa469b4fd35eb400f316f092368c3e2116ae5bc",
+      "sha256": "0f9fa6727729141c65371fe1a3b5c92dda3afb62901b81592ebdeeaf6f195480",
       "outbound": [
         "D-001",
         "flow-desktop-update",
@@ -1465,6 +1465,7 @@
         "verify-alpha-navigation",
         "verify-direct-collection",
         "verify-release-protection",
+        "verify-route-learning",
         "verify-window-input"
       ],
       "inbound": [
@@ -1472,7 +1473,8 @@
         "current-now",
         "feedback-alpha-117",
         "tasks",
-        "verify-release-protection"
+        "verify-release-protection",
+        "verify-route-learning"
       ]
     },
     {
@@ -1905,13 +1907,14 @@
       ],
       "path": "docs/verification/route-learning.md",
       "title": "스폰 경로의 화면 보정과 도착 기록 검사",
-      "sha256": "1d2985f2884cf3bea3c611584af5ab0422672f74b430f78abd8f92e62ba02004",
+      "sha256": "850e7d260ac4b4821d60c104e3843e4029dbdac16e8f26a91479c5d47ed3bc3c",
       "outbound": [
         "D-004",
         "current-now",
         "spec-acceptance",
         "spec-fishing",
         "tasks",
+        "verify-alpha-117-update",
         "verify-window-input"
       ],
       "inbound": [
@@ -1919,6 +1922,7 @@
         "alpha-guide",
         "current-now",
         "tasks",
+        "verify-alpha-117-update",
         "verify-direct-collection"
       ]
     },
