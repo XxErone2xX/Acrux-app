@@ -4,18 +4,18 @@ type: current
 status: active
 authority: derived
 summary: 정식 PC와 알파 배포 기준, 아직 확인해야 할 환경을 구분한다.
-owners: [docs/next.md, docs/verification/alpha-104.md, docs/verification/alpha-107.md, docs/tasks/README.md, docs/verification/alpha-feedback-2026-12-19.md, docs/verification/alpha-107-feedback.md, docs/verification/biome-sessions.md, docs/verification/device-input.md, docs/verification/alpha-109-feedback.md, docs/verification/route-arrival.md, docs/verification/alpha-110-feedback.md, docs/verification/runtime-cost.md, docs/verification/tablet-tracking.md, docs/verification/background.md, docs/verification/spawn-input.md, docs/verification/alpha-114-feedback.md, docs/verification/alpha-114-fixes.md, docs/verification/alpha-115-feedback.md, docs/verification/alpha-115-fixes.md, docs/verification/route-learning.md, docs/verification/window-input.md, docs/verification/alpha-117-update.md, docs/verification/release-protection.md]
+owners: [docs/next.md, docs/verification/alpha-104.md, docs/verification/alpha-107.md, docs/tasks/README.md, docs/verification/alpha-feedback-2026-12-19.md, docs/verification/alpha-107-feedback.md, docs/verification/biome-sessions.md, docs/verification/device-input.md, docs/verification/alpha-109-feedback.md, docs/verification/route-arrival.md, docs/verification/alpha-110-feedback.md, docs/verification/runtime-cost.md, docs/verification/tablet-tracking.md, docs/verification/background.md, docs/verification/spawn-input.md, docs/verification/alpha-114-feedback.md, docs/verification/alpha-114-fixes.md, docs/verification/alpha-115-feedback.md, docs/verification/alpha-115-fixes.md, docs/verification/route-learning.md, docs/verification/window-input.md, docs/verification/alpha-117-update.md, docs/verification/release-protection.md, docs/verification/alpha-121-fixes.md]
 tags: [dev, alpha]
-related: [verify-biome-sessions, verify-device-input, verify-spawn-input, feedback-alpha-114, D-004, verify-alpha-114-fixes, feedback-alpha-115, verify-alpha-115-fixes, verify-route-learning, verify-window-input, verify-alpha-117-update, verify-release-protection]
+related: [verify-biome-sessions, verify-device-input, verify-spawn-input, feedback-alpha-114, D-004, verify-alpha-114-fixes, feedback-alpha-115, verify-alpha-115-fixes, verify-route-learning, verify-window-input, verify-alpha-117-update, verify-release-protection, verify-alpha-121-fixes]
 ---
 
 # 현재 개발 상태
 
 저자: Shebern_Park / Maintainer
 
-2027년 1월 1일(한국 시간) 기준 정식 Windows는 [v3.3.16 · daaf183](https://github.com/XxErone2xX/Acrux-app/releases/tag/v3.3.16), 알파는 [#121 · ac7d231](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-ac7d2315b92a9dd55761d6f002aa98eb5b62d9f3)이다. [정식판 배포](../verification/release-protection.md#정식판-배포)와 [알파 배포](../verification/alpha-117-update.md#알파-121-배포)에 플랫폼별 검사를 기록했다.
+2027년 1월 1일(한국 시간) 기준 정식 Windows는 [v3.3.16 · daaf183](https://github.com/XxErone2xX/Acrux-app/releases/tag/v3.3.16), 알파는 [#122 · 9624d90](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-9624d907be67ec2416dd7d694bff558113d8ee6e)이다. [정식판 배포](../verification/release-protection.md#정식판-배포)와 [알파 배포](../verification/alpha-117-update.md#알파-122-배포)에 플랫폼별 검사를 기록했다.
 
-**1월 1일 · 알파 후속 패치**  [최근 제보와 검증 결과](../verification/alpha-121-fixes.md)에 Mac 길 기록 권한, 비공개 서버 전환, Android 릴링과 첫 성공 경로의 화면 기준을 정리했다. Mac의 실제 키 입력·업데이트 후 권한 유지와 Android의 바이옴별 낚시 성공률은 실기기에서 확인해야 한다.
+**알파 #122 · 낚시와 길 기록**  [최근 제보와 검증 결과](../verification/alpha-121-fixes.md)에 Mac 길 기록 권한, 비공개 서버 전환, Android 릴링과 첫 성공 경로의 화면 기준을 정리했다. Mac의 실제 키 입력·업데이트 후 권한 유지와 Android의 바이옴별 낚시 성공률은 실기기에서 확인해야 한다.
 
 **알파 #121 · 위상 보정**  PC와 Android에서 [두 장면의 시차를 비교](../verification/route-learning.md#위상-보정)해 걷는 시간을 조절한다. 기준 화면이 없거나 시차가 충돌하면 원래 입력을 이어 간다. 합성 재생과 기여 화면을 활용한 검사에서 보정 제안 수와 오차를 확인했다. 실기기 도착률은 미확인이다.
 

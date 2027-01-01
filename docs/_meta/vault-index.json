@@ -101,7 +101,8 @@
         "docs/verification/route-learning.md",
         "docs/verification/window-input.md",
         "docs/verification/alpha-117-update.md",
-        "docs/verification/release-protection.md"
+        "docs/verification/release-protection.md",
+        "docs/verification/alpha-121-fixes.md"
       ],
       "tags": [
         "dev",
@@ -119,11 +120,12 @@
         "verify-route-learning",
         "verify-window-input",
         "verify-alpha-117-update",
-        "verify-release-protection"
+        "verify-release-protection",
+        "verify-alpha-121-fixes"
       ],
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "fabf01418d02bfebea67f9a107317212675c43531981e4068f53037fab01941c",
+      "sha256": "fde840c81227ef9b6d7d485764b58bc466f935b6895d50be6ed7d41bc666a515",
       "outbound": [
         "D-001",
         "D-004",
@@ -519,11 +521,12 @@
         "current-now",
         "verify-alpha-114-fixes",
         "verify-alpha-115-fixes",
-        "verify-route-learning"
+        "verify-route-learning",
+        "verify-alpha-117-update"
       ],
       "path": "docs/next.md",
       "title": "Acrux 알파 (Tauri)",
-      "sha256": "50b11ae2ef080345cce7a2c567ef64fae57a82fff7a6fc8346f1c7504e44130a",
+      "sha256": "df84069c102579df07b481c9357f4d8d98b0b84ec1604a0e78a9689d80dab969",
       "outbound": [
         "D-004",
         "current-now",
@@ -880,7 +883,7 @@
       ],
       "path": "docs/tasks/README.md",
       "title": "후속 검증 작업",
-      "sha256": "b2adb129f65b3fe6a4a6d7ad88cf514b4a0e2513e52b22cadee908100a80cb03",
+      "sha256": "e7074a33e0d01b63f70349bd49e21f0fa039b52ce1a0a125191701c19ddd05fd",
       "outbound": [
         "alpha-guide",
         "current-now",
@@ -1448,7 +1451,7 @@
       "type": "history",
       "status": "historical",
       "authority": "historical",
-      "summary": "알파 #117 이후 트레이 복귀와 설치 중단, #118의 업데이트 버튼 누락을 재현하고 공개 #121까지의 배포 파일과 Linux 자동 업데이트를 검사했다.",
+      "summary": "알파 #117 이후 트레이 복귀와 설치 중단, #118의 업데이트 버튼 누락을 재현하고 공개 #122까지의 배포 파일과 Linux 자동 업데이트를 검사했다.",
       "owners": [
         "src-tauri/src/updates.rs",
         "src-tauri/src/updates/install.rs",
@@ -1467,15 +1470,17 @@
         "D-001",
         "flow-desktop-update",
         "verify-window-input",
-        "tasks"
+        "tasks",
+        "verify-alpha-121-fixes"
       ],
       "path": "docs/verification/alpha-117-update.md",
       "title": "알파 #117 이후 PC 자동 업데이트 검사",
-      "sha256": "ebc68423153f27d9772ae65512a34e4ac9eef0a4960001604880b725b68b95c6",
+      "sha256": "7acc0e4cc9ad2134a842385ae5eb035e50a462b12832fc6f4cf5f9d68e3d9df2",
       "outbound": [
         "D-001",
         "flow-desktop-update",
         "tasks",
+        "verify-alpha-121-fixes",
         "verify-alpha-navigation",
         "verify-direct-collection",
         "verify-release-protection",
@@ -1487,6 +1492,7 @@
         "current-now",
         "feedback-alpha-117",
         "tasks",
+        "verify-alpha-121-fixes",
         "verify-release-protection",
         "verify-route-learning"
       ]
@@ -1527,11 +1533,12 @@
         "verify-route-learning",
         "D-004",
         "spec-connections",
-        "spec-acceptance"
+        "spec-acceptance",
+        "verify-alpha-117-update"
       ],
       "path": "docs/verification/alpha-121-fixes.md",
       "title": "알파 #121 이후 테스터 제보와 패치 검사",
-      "sha256": "ea70da9ce45e0f63652cc29d4fa904c8a495758f758464d25dd3ee75006d1823",
+      "sha256": "9e327271f6f542d975ff893a3cd38581d258352943fbe999ad3b464847194375",
       "outbound": [
         "D-004",
         "current-now",
@@ -1539,13 +1546,15 @@
         "spec-acceptance",
         "spec-connections",
         "tasks",
+        "verify-alpha-117-update",
         "verify-route-learning"
       ],
       "inbound": [
         "D-004",
         "current-now",
         "spec-fishing",
-        "tasks"
+        "tasks",
+        "verify-alpha-117-update"
       ]
     },
     {

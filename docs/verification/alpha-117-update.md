@@ -3,10 +3,10 @@ id: verify-alpha-117-update
 type: history
 status: historical
 authority: historical
-summary: "알파 #117 이후 트레이 복귀와 설치 중단, #118의 업데이트 버튼 누락을 재현하고 공개 #121까지의 배포 파일과 Linux 자동 업데이트를 검사했다."
+summary: "알파 #117 이후 트레이 복귀와 설치 중단, #118의 업데이트 버튼 누락을 재현하고 공개 #122까지의 배포 파일과 Linux 자동 업데이트를 검사했다."
 owners: [src-tauri/src/updates.rs, src-tauri/src/updates/install.rs, src-tauri/src/background.rs, src-tauri/src/lib.rs, frontend/desktop.ts, frontend/desktop.test.cjs]
 tags: [alpha, desktop, updates, verification]
-related: [D-001, flow-desktop-update, verify-window-input, tasks]
+related: [D-001, flow-desktop-update, verify-window-input, tasks, verify-alpha-121-fixes]
 ---
 
 # 알파 #117 이후 PC 자동 업데이트 검사
@@ -19,6 +19,7 @@ related: [D-001, flow-desktop-update, verify-window-input, tasks]
 
 | 빌드 | 관련 기능 | 확인한 내용 | 남은 확인 | 근거 |
 | --- | --- | --- | --- | --- |
+| 공개 알파 #122 | APP-06, MOVE-01, FISH-02, BIO-01 | 네 플랫폼의 공개 파일과 서명, Linux #121 → #122 자동 업데이트와 설정·수동 기준 보존을 확인했다. | Windows·Mac·Android 실기기의 업데이트, 같은 기기의 반복 이동 | [알파 122 배포](#알파-122-배포) |
 | 공개 알파 #121 | MOVE-01, APP-06 | 위상 보정 포함 네 플랫폼 공개 파일과 업데이트 서명, Linux #120 → #121 업데이트와 기준 화면 보존 확인 | Windows·macOS·Android 실기기 업데이트와 게임 도착률 | [알파 121 배포](#알파-121-배포) |
 | 공개 알파 #120 | MOVE-01, APP-06 | 네 플랫폼의 버전, 파일과 서명 확인. Linux에서 #119 → #120 자동 업데이트와 서버 연결 실패 시 재실행 확인 | Windows·macOS·Android 실기기 업데이트와 게임 도착률 | [알파 120 배포](#알파-120-배포) |
 | 공개 알파 #119 | APP-03, APP-06, APP-10 | PC 배포 서명과 Android 패키지 확인. Linux에서 #118 → #119 자동 업데이트, 버튼과 검색, 오프라인 재실행 확인 | Windows·macOS·Android 실기기 업데이트 | [알파 119 배포](#알파-119-배포) |
@@ -28,6 +29,16 @@ related: [D-001, flow-desktop-update, verify-window-input, tasks]
 | 공개 알파 #117 | APP-06 | Windows·macOS·Linux 배포 정보의 서명, Windows 실행 파일 크기와 SHA-256 일치. Linux #116에서 #117로 자동 전환 후 일반 설정에 Roblox 백그라운드 실행 표시 | 제보 기기의 실제 빌드와 실행 권한 | [공개 파일 검사](#공개-파일-검사) |
 | 로컬 수정본 · Linux | APP-06 | 트레이 복귀, 닫은 알림 다시 열기, 재시작 후 설치, 설치 중단 복구, 오프라인 실행과 설정 보존 확인 | Windows·macOS 실기기에서 같은 순서로 검사 | [실행 검사](#실행-검사) |
 | 로컬 수정본 · 공통 | APP-06 | Linux Rust 193개 통과, 4개 제외. 프런트엔드 빌드와 테스트 36개 통과. Windows x64 MSVC와 macOS arm64 대상 Rust 코드 및 테스트의 컴파일 검사 통과 | Apple SDK를 사용하는 네이티브 빌드와 실제 설치 확인 | [인수 작업 WP-002](../tasks/README.md#작업-목록) |
+
+## 알파 122 배포
+
+2027년 1월 1일 22시 22분(한국 시간)에 [dev의 9624d90](https://github.com/XxErone2xX/Acrux-app/commit/9624d907be67ec2416dd7d694bff558113d8ee6e)에서 만든 [알파 #122](https://github.com/XxErone2xX/Acrux-app/actions/runs/53142289770)의 [전체 패키지](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-9624d907be67ec2416dd7d694bff558113d8ee6e) 공개를 확인했다. [Mac 길 기록, 서버 전환, Android 릴링과 이동 보정](alpha-121-fixes.md)을 수정했다. 정식 최신 릴리스는 v3.3.16을 유지했다.
+
+- 배포한 파일 7개의 SHA-256이 공개 목록과 일치했다. 소스 묶음 안의 205개 파일을 해당 커밋과 대조했다. PC 세 플랫폼의 업데이트 서명을 확인하고 파일 크기와 해시를 대조했다.
+- Windows x64와 Android의 업데이트 정보가 #122와 같은 커밋을 가리켰다. Android 버전 코드는 1000122다. #121과 앱 서명 인증서가 같고 권한 12개에 변경이 없었다.
+- Mac 통합 앱의 Intel과 Apple Silicon 실행 파일에 새 권한 검사와 이동 기준 변경이 포함됐다. Intel 빌드 환경에서 앱 시작을 확인했다. Mac 기기에서 Roblox를 열고 F6과 권한 유지를 확인하는 절차는 남아 있다.
+- Linux의 DEB·RPM 실행 파일은 압축 배포본과 비교해 설치 형식을 표시하는 3바이트만 달랐다.
+- Arch Linux의 가상 화면과 별도 설정 폴더에서 공개 #121을 열어 #122 자동 설치와 홈 표시를 확인했다. 업데이트 서버에 연결할 수 없는 상태에서 원래 #121 파일로 다시 실행해도 #122가 열렸다. 두 실행에서 설치 파일과 서명을 확인했다. 입질 대기 49초, 클릭 간격 55ms, 공유를 끈 설정과 수동 지정한 이동 기준 파일을 유지했다.
 
 ## 알파 121 배포
 

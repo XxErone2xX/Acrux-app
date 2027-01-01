@@ -26,7 +26,7 @@
       "id": "current-now",
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "fabf01418d02bfebea67f9a107317212675c43531981e4068f53037fab01941c",
+      "sha256": "fde840c81227ef9b6d7d485764b58bc466f935b6895d50be6ed7d41bc666a515",
       "status": "active",
       "requirement_refs": []
     },
@@ -144,7 +144,7 @@
       "id": "alpha-guide",
       "path": "docs/next.md",
       "title": "Acrux 알파 (Tauri)",
-      "sha256": "50b11ae2ef080345cce7a2c567ef64fae57a82fff7a6fc8346f1c7504e44130a",
+      "sha256": "df84069c102579df07b481c9357f4d8d98b0b84ec1604a0e78a9689d80dab969",
       "status": "active",
       "requirement_refs": []
     },
@@ -281,7 +281,7 @@
       "id": "tasks",
       "path": "docs/tasks/README.md",
       "title": "후속 검증 작업",
-      "sha256": "b2adb129f65b3fe6a4a6d7ad88cf514b4a0e2513e52b22cadee908100a80cb03",
+      "sha256": "e7074a33e0d01b63f70349bd49e21f0fa039b52ce1a0a125191701c19ddd05fd",
       "status": "active",
       "requirement_refs": [
         "API-01",
@@ -480,12 +480,14 @@
       "id": "verify-alpha-117-update",
       "path": "docs/verification/alpha-117-update.md",
       "title": "알파 #117 이후 PC 자동 업데이트 검사",
-      "sha256": "ebc68423153f27d9772ae65512a34e4ac9eef0a4960001604880b725b68b95c6",
+      "sha256": "7acc0e4cc9ad2134a842385ae5eb035e50a462b12832fc6f4cf5f9d68e3d9df2",
       "status": "historical",
       "requirement_refs": [
         "APP-03",
         "APP-06",
         "APP-10",
+        "BIO-01",
+        "FISH-02",
         "MOVE-01"
       ]
     },
@@ -493,10 +495,11 @@
       "id": "verify-alpha-121-fixes",
       "path": "docs/verification/alpha-121-fixes.md",
       "title": "알파 #121 이후 테스터 제보와 패치 검사",
-      "sha256": "ea70da9ce45e0f63652cc29d4fa904c8a495758f758464d25dd3ee75006d1823",
+      "sha256": "9e327271f6f542d975ff893a3cd38581d258352943fbe999ad3b464847194375",
       "status": "historical",
       "requirement_refs": [
         "APP-02",
+        "APP-06",
         "BIO-01",
         "BIO-02",
         "FISH-01",
@@ -3029,6 +3032,20 @@
       "path": "docs/verification/alpha-117-update.md",
       "line": 22,
       "requirements": [
+        "APP-06",
+        "MOVE-01",
+        "FISH-02",
+        "BIO-01"
+      ],
+      "build": "공개 알파 #122",
+      "verified": "네 플랫폼의 공개 파일과 서명, Linux #121 → #122 자동 업데이트와 설정·수동 기준 보존을 확인했다.",
+      "pending": "Windows·Mac·Android 실기기의 업데이트, 같은 기기의 반복 이동",
+      "evidence": "[알파 122 배포](#알파-122-배포)"
+    },
+    {
+      "path": "docs/verification/alpha-117-update.md",
+      "line": 23,
+      "requirements": [
         "MOVE-01",
         "APP-06"
       ],
@@ -3039,7 +3056,7 @@
     },
     {
       "path": "docs/verification/alpha-117-update.md",
-      "line": 23,
+      "line": 24,
       "requirements": [
         "MOVE-01",
         "APP-06"
@@ -3051,7 +3068,7 @@
     },
     {
       "path": "docs/verification/alpha-117-update.md",
-      "line": 24,
+      "line": 25,
       "requirements": [
         "APP-03",
         "APP-06",
@@ -3064,7 +3081,7 @@
     },
     {
       "path": "docs/verification/alpha-117-update.md",
-      "line": 25,
+      "line": 26,
       "requirements": [
         "APP-03",
         "APP-06"
@@ -3076,7 +3093,7 @@
     },
     {
       "path": "docs/verification/alpha-117-update.md",
-      "line": 26,
+      "line": 27,
       "requirements": [
         "APP-03",
         "APP-06",
@@ -3089,7 +3106,7 @@
     },
     {
       "path": "docs/verification/alpha-117-update.md",
-      "line": 27,
+      "line": 28,
       "requirements": [
         "APP-03",
         "APP-06"
@@ -3101,7 +3118,7 @@
     },
     {
       "path": "docs/verification/alpha-117-update.md",
-      "line": 28,
+      "line": 29,
       "requirements": [
         "APP-06"
       ],
@@ -3112,7 +3129,7 @@
     },
     {
       "path": "docs/verification/alpha-117-update.md",
-      "line": 29,
+      "line": 30,
       "requirements": [
         "APP-06"
       ],
@@ -3123,7 +3140,7 @@
     },
     {
       "path": "docs/verification/alpha-117-update.md",
-      "line": 30,
+      "line": 31,
       "requirements": [
         "APP-06"
       ],
@@ -3136,6 +3153,18 @@
       "path": "docs/verification/alpha-121-fixes.md",
       "line": 22,
       "requirements": [
+        "APP-06",
+        "MOVE-01"
+      ],
+      "build": "공개 알파 #122",
+      "verified": "네 플랫폼의 배포 파일을 대조하고 Linux 자동 업데이트를 검사했다. Android에서 투척 1건이 기록됐다.",
+      "pending": "화면 표본을 얻지 못한 원인과 반복 이동 시 보정 효과",
+      "evidence": "[업데이트](alpha-117-update.md#알파-122-배포) · [수집](#배포-전후-수집-확인)"
+    },
+    {
+      "path": "docs/verification/alpha-121-fixes.md",
+      "line": 23,
+      "requirements": [
         "APP-02",
         "MOVE-01"
       ],
@@ -3146,7 +3175,7 @@
     },
     {
       "path": "docs/verification/alpha-121-fixes.md",
-      "line": 23,
+      "line": 24,
       "requirements": [
         "BIO-01",
         "BIO-02",
@@ -3159,7 +3188,7 @@
     },
     {
       "path": "docs/verification/alpha-121-fixes.md",
-      "line": 24,
+      "line": 25,
       "requirements": [
         "FISH-01",
         "FISH-02"
@@ -3171,7 +3200,7 @@
     },
     {
       "path": "docs/verification/alpha-121-fixes.md",
-      "line": 25,
+      "line": 26,
       "requirements": [
         "MOVE-01"
       ],
