@@ -12,6 +12,21 @@ function mobileUI(extra = {}) {
   return context.exports;
 }
 
+test('wireless debugging updates both the label and the connection color after a disconnect', () => {
+  const source = fs.readFileSync(path.join(__dirname, 'main.ts'), 'utf8');
+  const update = source.slice(source.indexOf('  const wireless = document.getElementById("adb-state")'), source.indexOf('  setText("biome-state"'));
+  const node = { dataset: {} };
+  for (const [connection, label] of [['pair','페어링 필요'], ['ok','연결됨'], ['off','연결 안 됨']]) {
+    vm.runInNewContext(update, {
+      document: { getElementById: id => id === 'adb-state' ? node : null },
+      transport: { connection }, t: key => key,
+      setText: (id, text) => { assert.equal(id, 'adb-state'); node.text = text; },
+    });
+    assert.equal(node.dataset.connection, connection);
+    assert.ok(node.text.endsWith(label));
+  }
+});
+
 test('only a deliberate edge swipe opens the menu, and dismissal follows the panel direction', () => {
   const { swipeAction } = mobileUI();
   assert.equal(swipeAction('page', 40, 120, 12), 'open');

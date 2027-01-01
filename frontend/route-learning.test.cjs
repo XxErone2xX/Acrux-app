@@ -36,7 +36,8 @@ function panel(options={}) {
     if (action==="success" || action==="failure") history.runs.find(r=>r.id===id).result=action;
     if (action==="on" || action==="off") history.enabled=action==="on";
     if (action==="shortcutsOn" || action==="shortcutsOff") history.shortcuts=action==="shortcutsOn";
-    if (action==="reference") history.runs.find(r=>r.id===id).referenceId=id;
+    if (action==="reference") Object.assign(history.runs.find(r=>r.id===id),{referenceId:id,autoReference:false});
+    if (action==="unpin") Object.assign(history.runs.find(r=>r.referenceId===id),{referenceId:null,autoReference:false});
     if (action==="acceptSharing" && options.fail) throw Error("save");
     if (action==="acceptSharing" || action==="declineSharing") {
       history.sharing=history.shareTiles=action==="acceptSharing";
@@ -74,6 +75,26 @@ function panel(options={}) {
 }
 
 const settle = ()=>new Promise(setImmediate);
+
+test("an automatic route reference can be pinned or removed without turning on sharing",async ()=>{
+  const p=panel();
+  await settle();
+  Object.assign(p.history.runs[0],{referenceId:301,autoReference:true});
+  p.tick();
+  await settle();
+  assert.match(p.shadow.innerHTML,/자동으로 정한 기준 사용 중/);
+  assert.match(p.shadow.innerHTML,/data-id="301" data-op="reference">기준 고정/);
+  p.click("reference","301");
+  await settle();
+  assert.match(p.shadow.innerHTML,/직접 지정한 기준/);
+  assert.doesNotMatch(p.shadow.innerHTML,/기준 고정/);
+  p.click("unpin","301");
+  await settle();
+  assert.match(p.shadow.innerHTML,/화면 기준으로 지정/);
+  assert.doesNotMatch(p.shadow.innerHTML,/기준 해제/);
+  assert.equal(p.history.sharing || p.history.shareTiles,false);
+  assert.deepEqual(p.calls.slice(-2),[["reference",301],["unpin",301]]);
+});
 
 test("reconnecting wakes the sender without opening settings or changing consent",async ()=>{
   const p=panel();

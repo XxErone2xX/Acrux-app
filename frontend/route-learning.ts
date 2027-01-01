@@ -15,7 +15,7 @@ type Attempt = {
   legs: number; ms: number; samples: number; changes: number; delta: number;
   shortcut?: { backtracks: number; corners: number; savedMs: number } | null;
   tiles: Tile[];
-  canPin: boolean; referenceId: number | null;
+  canPin: boolean; referenceId: number | null; autoReference?: boolean;
 };
 type History = {
   enabled: boolean; shortcuts: boolean; problem: boolean; sharing: boolean; pending: number;
@@ -207,16 +207,18 @@ class RouteLearning extends HTMLElement {
       <div class="reply">
         <button type="button" data-op="${data.enabled ? "off" : "on"}" aria-pressed="${data.enabled}">${data.enabled ? tr("화면 보정 켜짐", "Correction on", "補正オン") : tr("화면 보정 꺼짐","Correction off","補正オフ")}</button>
       </div>
-      <p>${tr("성공 기록을 화면 기준으로 직접 지정하면 같은 길에서 걷는 시간을 조금 조정합니다. 결과를 표시해도 기준은 바뀌지 않으며, 화면이 달라도 계속 이동합니다.",
-        "Choose a successful run as a reference to fine-tune walking time. Labels never change it. Movement continues without a match.",
-        "成功した履歴を基準に指定すると歩行時間を微調整します。結果の入力で基準は変わりません。画面が違っても移動します。")}</p>
+      <p>${tr("화면이 충분히 기록된 첫 성공을 기준으로 다음부터 걷는 시간을 조절합니다. 화면이 달라도 계속 이동합니다.",
+        "The first successful trip with enough samples sets the timing reference. You keep moving even if the scene changes.",
+        "画面の記録が十分な最初の成功を基準に、次回から歩行時間を調整します。画面が違っても移動します。")}</p>
       <div class="summary"><span>${outcome("success")} ${ok}</span><span>${outcome("failure")} ${failed}</span><span>${outcome("unknown")} ${pending}</span></div>
       ${selected ? `<select aria-label="${tr("이동 기록","Route history","移動履歴")}"></select>
       ${selected.result === "unknown" ? `<div class="reply">${tr("목적지에 도착했나요?", "Did you reach the destination?", "目的地に着きましたか？")}
         <button type="button" data-id="${selected.id}" data-op="success">${outcome("success")}</button>
         <button type="button" data-id="${selected.id}" data-op="failure">${outcome("failure")}</button></div>` : ""}
       <div class="reply">
-      ${selected.canPin && selected.referenceId !== selected.id ? `<button type="button" data-id="${selected.id}" data-op="reference">${tr("화면 기준으로 지정","Use as reference","画面の基準に指定")}</button>` : ""}
+      ${selected.referenceId ? `<small>${selected.autoReference ? tr("자동으로 정한 기준 사용 중","Automatic reference","自動で基準に設定済み") : tr("직접 지정한 기준","Manual reference","手動で設定した基準")}</small>` : ""}
+      ${selected.referenceId && selected.autoReference ? `<button type="button" data-id="${selected.referenceId}" data-op="reference">${tr("기준 고정","Pin reference","基準を固定")}</button>` : ""}
+      ${selected.canPin && selected.referenceId !== selected.id ? `<button type="button" data-id="${selected.id}" data-op="reference">${tr("이 기록을 화면 기준으로 지정","Use this trip as reference","この記録を画面の基準に指定")}</button>` : ""}
       ${selected.referenceId ? `<button type="button" data-id="${selected.referenceId}" data-op="unpin">${tr("이 길의 화면 기준 해제","Remove route reference","この経路の基準を解除")}</button>` : ""}
       </div>
       <details data-id="${selected.id}"${detailsOpen ? " open" : ""}><summary>${tr("이동 상세","Trip details","移動の詳細")}</summary>

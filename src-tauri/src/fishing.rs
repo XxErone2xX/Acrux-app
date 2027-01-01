@@ -907,8 +907,16 @@ impl Fishing {
         let fish = target.map(|hit| hit.kind);
         // Both Fish and Exit belong to the waiting panel, even over colored water.
         let idle = fish.is_some() && calibration.fish_position.is_none();
-        let bar = !idle && self.bar.read(frame, calibration.bar());
-        let biting = bar || (!idle && calibration.diamond_moved(frame));
+        let diamond = !idle && calibration.diamond_moved(frame);
+        let bar = !idle
+            && self.bar.read(frame, calibration.bar())
+            && (diamond
+                || !matches!(
+                    self.calibration_step,
+                    CalibrationStep::Cast | CalibrationStep::Bite
+                )
+                || self.visible_reel(frame, calibration.bar()));
+        let biting = bar || diamond;
         self.observe_cast(now, frame, calibration, fish == Some(Button::Exit) || bar);
         match self.calibration_step {
             CalibrationStep::Find => unreachable!(),
@@ -1031,6 +1039,15 @@ impl Fishing {
             }
         }
         calibration.reel_tap(self.tuning.tap_above)
+    }
+
+    // Without the panel diamond, a patch of colored terrain can pass the
+    // coarse bar test for many consecutive frames. Check the actual marker
+    // and target before entering the minigame or confirming a cast.
+    fn visible_reel(&mut self, frame: &Frame<'_>, area: Rect) -> bool {
+        self.bar.reset();
+        let (marker, zones, _) = self.bar.track(frame, area);
+        marker.is_some() && !zones.is_empty()
     }
 
     fn reel_click(&mut self, at: f64, frame: &Frame<'_>, area: Rect) -> bool {
@@ -1168,7 +1185,7 @@ impl Fishing {
         };
         if self.phase != Phase::Reeling
             && now >= self.ignore_bar_until
-            && (self.bar_seen >= 3 || bar && diamond)
+            && (bar && diamond || self.bar_seen >= 3 && self.visible_reel(frame, area))
         {
             self.observe_cast(now, frame, calibration, true);
             self.bar.reset();
@@ -1785,6 +1802,36 @@ mod tests {
         }
         let hit = frame(&bytes).panel_target(panel, None).unwrap();
         assert!((156..162).contains(&hit.x) && (138..141).contains(&hit.y));
+    }
+
+    #[test]
+    fn colored_terrain_alone_cannot_confirm_a_cast_or_start_reeling() {
+        let mut game = ready();
+        let fish = idle_pixels(false);
+        assert!(game.frame(0.1, &frame(&fish)).is_none());
+        assert!(game.frame(0.2, &frame(&fish)).is_some());
+        let mut bytes = vec![0; STRIDE * H];
+        for y in 120..133 {
+            for x in 220..251 {
+                put(&mut bytes, x, y, [205, 75, 125]);
+            }
+        }
+        let area = game.calibration.unwrap().bar();
+        assert!(Bar::default().read(&frame(&bytes), area));
+        for tick in 3..9 {
+            assert!(game.frame(tick as f64 * 0.1, &frame(&bytes)).is_none());
+            assert!(!game.cast_confirmed && game.phase != Phase::Reeling);
+        }
+        // The same target with a visible marker is a real fallback even
+        // when the diamond is missing.
+        let (x0, y0, _, _) = frame(&bytes).bounds(area);
+        for y in y0 - 9..y0 - 2 {
+            for x in x0 + 90..x0 + 94 {
+                put(&mut bytes, x, y, [250; 3]);
+            }
+        }
+        game.frame(0.9, &frame(&bytes));
+        assert!(game.cast_confirmed && game.phase == Phase::Reeling);
     }
 
     #[test]

@@ -409,11 +409,11 @@ function bindFrameSelection(canvas: HTMLCanvasElement, shot: HTMLElement, mode: 
   canvas.addEventListener("lostpointercapture", () => { start = undefined; mark.hidden = true; });
 }
 
-type MacAccess = { capture: boolean; input: boolean };
+type MacAccess = { capture: boolean; input: boolean; monitor: boolean };
 let accessDialog: HTMLDialogElement | undefined;
 let accessButton: HTMLButtonElement | undefined;
 let macDesktop = false;
-function showMacAccess() {
+function showMacAccess(task?: string) {
   if (accessDialog?.open) return;
   const dialog = document.createElement("dialog");
   accessDialog = dialog;
@@ -438,7 +438,9 @@ function showMacAccess() {
     });
     return node;
   };
-  const permission = (key: keyof MacAccess, label: string, detail: string, settings: string) => {
+  const settings = { capture:"screenSettings", input:"inputSettings", monitor:"monitorSettings" };
+  const rows = new Map<keyof MacAccess, (grant: MacAccess) => void>();
+  const permission = (key: keyof MacAccess, label: string, detail: string) => {
     const row = document.createElement("div");
     row.className = "access-row";
     const copy = document.createElement("div");
@@ -448,19 +450,21 @@ function showMacAccess() {
     hint.className = "hint";
     hint.textContent = detail;
     const ask = button("허용 요청", key, true);
-    const open = button("설정 열기", settings);
+    const open = button("설정 열기", settings[key]);
     copy.append(state, hint);
     row.append(copy, ask, open);
     dialog.append(row);
-    return (grant: MacAccess) => {
+    rows.set(key, (grant: MacAccess) => {
       state.textContent = label + (grant[key] ? " · 허용됨" : " · 확인 필요");
       ask.hidden = grant[key];
       open.hidden = grant[key];
-    };
+    });
   };
   dialog.append(title, info);
-  const capture = permission("capture", "화면 기록", "게임 화면 확인과 위치 지정", "screenSettings");
-  const input = permission("input", "손쉬운 사용", "자동 클릭과 키 입력", "inputSettings");
+  const previewOnly = task && ["game_view", "mpos_point", "mpos_region", "play_pos", "move_quest_pick"].includes(task);
+  if (task !== "move_record" && task !== "move_place") permission("capture", "화면 기록", "게임 화면 확인과 위치 지정");
+  if (!previewOnly) permission("input", "손쉬운 사용", "자동 클릭과 키 입력");
+  if (!task || task === "move_record") permission("monitor", "입력 모니터링", "길 기록 중 WASD, Space와 F6 읽기");
   const actions = document.createElement("div");
   actions.className = "confirm-btns";
   actions.append(button("Finder에서 앱 보기", "reveal"), button("다시 확인", "status"), button("닫기", "close", true));
@@ -473,15 +477,14 @@ function showMacAccess() {
       if (token !== revision || !dialog.open) return;
       // macOS may silently decline a repeated request. Only a direct click
       // may open Settings. Status checks on focus must stay read-only.
-      if ((action === "capture" || action === "input") && !access[action]) {
+      if ((action === "capture" || action === "input" || action === "monitor") && !access[action]) {
         access = await invoke<MacAccess>("desktop_mac_access", {
-          action: action === "capture" ? "screenSettings" : "inputSettings",
+          action: settings[action],
         });
         if (token !== revision || !dialog.open) return;
       }
-      capture(access);
-      input(access);
-      message.textContent = access.capture && access.input
+      for (const update of rows.values()) update(access);
+      message.textContent = [...rows.keys()].every(key => access[key])
         ? "권한 확인이 끝났습니다. 창을 닫고 작업을 다시 실행하세요."
         : "설정에 이미 켜져 있다면 Finder에서 현재 앱을 확인하고, 해당 권한에 이 앱을 다시 등록한 뒤 Acrux를 완전히 종료하고 다시 여세요.";
     } catch (error) {
@@ -527,7 +530,7 @@ function addConnectionRow() {
   accessButton = document.createElement("button");
   accessButton.type = "button"; accessButton.className = "btn ghost";
   accessButton.textContent = "macOS 권한"; accessButton.hidden = !macDesktop;
-  accessButton.addEventListener("click", showMacAccess);
+  accessButton.addEventListener("click", () => showMacAccess());
   buttons.append(accessButton);
   card.append(heading, hint, connectionState, buttons);
   const trigger = document.getElementById("robloxState");
@@ -576,7 +579,7 @@ async function desktopApi(name: string, payload: Bag) {
     error: error instanceof Error ? error.message : String(error),
   }));
   if (result && typeof result === "object" && "error" in result &&
-      /^(?:Error: )?macOS 권한 확인 ·/.test(String(result.error))) showMacAccess();
+      /^(?:Error: )?macOS 권한 확인 ·/.test(String(result.error))) showMacAccess(name);
   return result;
 }
 
@@ -621,6 +624,7 @@ async function request(name: string, payload: Bag) {
       return {
         biome: bio ? {
           enabled: bio.settings.enabled, current: bio.current, history: bio.history, owner: bio.owner, log: bio.watching,
+          stoppedOnExit: bio.stoppedOnExit,
           job: bio.job, safe: bio.safe, safe_left: bio.safeLeft, held: bio.held,
         } : null,
         online: online.status === "fulfilled" ? online.value.online : null, online_on: online.status === "fulfilled",

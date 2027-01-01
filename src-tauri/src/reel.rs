@@ -58,7 +58,7 @@ pub(crate) struct Pilot {
     first: Option<(f64, f64)>,
     last: Option<(f64, f64)>,
     live: bool,
-    odd: bool,
+    suspect: Option<(f64, f64)>,
     drift: f64,
     zone: Option<(f64, f64)>,
     last_fit: f64,
@@ -87,24 +87,42 @@ impl Pilot {
         lead: f64,
         deadband: f64,
     ) -> bool {
+        // Reject isolated glare before deciding that Ready ended or using
+        // the displacement as tap feedback. A second nearby frame can
+        // establish a new position after a real jump or a capture gap.
+        if let Some((time, prior)) = self.last.or(self.first) {
+            let dt = at - time;
+            if dt <= 0. {
+                return false;
+            }
+            let delta = marker - prior;
+            let unexpected = if self.live {
+                delta < -(0.05 + dt * 0.9) || delta > 0.15
+            } else {
+                delta.abs() > 0.15
+            };
+            if unexpected && (!self.live || dt < 0.25) {
+                if !self
+                    .suspect
+                    .is_some_and(|(t, x)| at > t && at - t < 0.3 && (marker - x).abs() < 0.1)
+                {
+                    self.suspect = Some((at, marker));
+                    return false;
+                }
+                if !self.live {
+                    self.first = self.suspect;
+                }
+                self.last = None;
+                self.samples.clear();
+            }
+        }
+        self.suspect = None;
         let (first_at, first_marker) = *self.first.get_or_insert((at, marker));
         self.moved |= (marker - first_marker).abs() >= 0.012;
         self.live |= self.moved || at - first_at >= 2.5;
         if !self.live {
             return false;
         }
-        if self
-            .last
-            .is_some_and(|(time, previous)| at - time < 0.25 && (marker - previous).abs() > 0.4)
-        {
-            if !self.odd {
-                self.odd = true;
-                return false;
-            }
-            self.samples.clear();
-            self.last = None;
-        }
-        self.odd = false;
 
         let Learning {
             fall, jump, delay, ..
@@ -121,7 +139,9 @@ impl Pilot {
         if let Some((time, previous)) = self.last.filter(|(time, _)| at > *time) {
             let dt = at - time;
             let change = marker - previous;
-            if change > (jump * 0.35).max(0.012) {
+            if change > (jump * 0.35).max(0.012)
+                || (dt <= 0.25 && change > 0. && change + fall * dt >= jump * 0.60)
+            {
                 let expected = ((change + fall * dt) / jump).round().clamp(1., 10.) as usize;
                 let midpoint = (at + time) / 2.;
                 for _ in 0..expected {
@@ -149,7 +169,7 @@ impl Pilot {
                     }
                 }
             } else if !wall
-                && dt >= 0.03
+                && (0.012..=0.2).contains(&dt)
                 && !self.touches.iter().any(|&(sent, state)| {
                     state != Feedback::Lost && (time - 0.05..=at + 0.05).contains(&(sent + delay))
                 })
@@ -179,10 +199,15 @@ impl Pilot {
         }
 
         let center = (left + right) / 2.;
+        // Estimate the zone speed in bar widths per second. The same motion
+        // should not become more sluggish just because frames arrive slowly.
+        let refresh = self.zone.map_or(0., |(t, _)| (at - t).clamp(0., 0.1));
         if let Some((time, previous)) = self.zone.filter(|(time, _)| at > *time && at - time < 0.3)
         {
-            self.drift =
-                (self.drift * 0.7 + (center - previous) / (at - time) * 0.3).clamp(-0.6, 0.6);
+            let elapsed = at - time;
+            let speed = ((center - previous) / elapsed).clamp(-0.6, 0.6);
+            let blend = elapsed / (0.05 + elapsed);
+            self.drift += blend * (speed - self.drift);
         }
         self.zone = Some((at, center));
         let Learning {
@@ -193,12 +218,13 @@ impl Pilot {
             .iter()
             .filter(|&&(time, state)| state == Feedback::Pending && at - time < delay + 0.06)
             .count() as f64;
-        let horizon = (delay + lead).min(0.6);
+        // A crossing can happen halfway between two observations. A tap
+        // always moves right, so don't add one past the target's far edge.
+        let horizon = (delay + lead + refresh * 0.5).min(0.6);
         let predicted = (marker - fall * horizon + jump * pending).max(0.);
-        let target = center + self.drift * horizon.min(0.3) - jump / 2.
-            + ((right - left - jump).max(0.) * 0.15).min(0.02)
-            - deadband;
-        if predicted >= target
+        let target = center + self.drift * horizon.min(0.3) - jump / 2. - deadband;
+        if marker > right
+            || predicted >= target
             || self
                 .touches
                 .back()
@@ -296,7 +322,7 @@ impl Pilot {
         if (best.1 - current).abs() <= 0.035 {
             self.learning.delay = current * 0.6 + best.1 * 0.4;
         } else if best.0 < current_error * 0.8 {
-            self.learning.delay = best.1;
+            self.learning.delay = current + (best.1 - current).clamp(-0.08, 0.08);
         }
     }
 }
@@ -314,5 +340,85 @@ mod tests {
         assert!(pilot.click(2.1, 0.44, zone, 0.045, 0., 0.));
         assert!(!pilot.click(2.18, 0.43, zone, 0.045, 0., 0.));
         assert!(pilot.moved);
+    }
+
+    #[test]
+    fn a_glint_during_ready_cannot_start_the_reel_or_poison_the_first_sample() {
+        for first in [0.21, 0.5] {
+            let mut pilot = Pilot::default();
+            for (i, marker) in [first, 0.5, 0.5, 0., 0.5, 0.97, 0.5]
+                .into_iter()
+                .enumerate()
+            {
+                assert!(!pilot.click(i as f64 * 0.05, marker, (0.42, 0.58), 0.05, 0., 0.));
+            }
+            assert!(!pilot.moved && pilot.touches.is_empty());
+            assert!(pilot.click(0.4, 0.45, (0.48, 0.64), 0.05, 0., 0.));
+        }
+    }
+
+    #[test]
+    fn one_bad_read_never_queues_a_touch_but_two_can_reacquire_the_marker() {
+        let mut pilot = Pilot::default();
+        for (i, marker) in [0.5, 0.47, 0.45, 0.05, 0.43, 0.04].into_iter().enumerate() {
+            assert!(!pilot.click(i as f64 * 0.05, marker, (0.26, 0.42), 0.05, 0., 0.));
+        }
+        assert!(pilot.click(0.30, 0.03, (0.26, 0.42), 0.05, 0., 0.));
+        assert_eq!(pilot.touches.len(), 1);
+    }
+
+    #[test]
+    fn extra_lead_or_a_delayed_frame_cannot_push_past_the_right_edge() {
+        let mut pilot = Pilot::default();
+        for (i, marker) in [0.55, 0.53, 0.52, 0.51].into_iter().enumerate() {
+            assert!(!pilot.click(i as f64 * 0.075, marker, (0.33, 0.50), 0.05, 0.5, -0.06));
+        }
+        assert!(pilot.moved && pilot.touches.is_empty());
+    }
+
+    #[test]
+    fn slow_frame_includes_both_tap_response_and_fall() {
+        let mut pilot = Pilot::default();
+        let zone = (0.44, 0.60);
+        assert!(!pilot.click(0., 0.5, zone, 0.05, 0., 0.));
+        assert!(pilot.click(0.1, 0.44, zone, 0.05, 0., 0.));
+        // +0.025 on screen plus 0.058 of fall is one jump, already applied.
+        pilot.click(0.3, 0.465, zone, 0.05, 0., 0.);
+        assert!(pilot.touches[0].1 == Feedback::Seen);
+        assert!(pilot.learning.measured);
+    }
+
+    #[test]
+    fn follows_a_moving_zone_through_delayed_taps_and_missing_frames() {
+        let mut pilot = Pilot::default();
+        let mut arrivals = VecDeque::new();
+        let mut marker: f64 = 0.5;
+        let mut inside = 0;
+        // 20 Hz observations with a 150 ms touch delay and occasional
+        // unreadable frames. The simulated fish starts moving at tick 30.
+        for tick in 0..200 {
+            let elapsed = (tick as f64 - 30.) * 0.05;
+            let center = 0.5 + 0.15 * (elapsed.max(0.) * 1.1).sin();
+            let zone = (center - 0.08, center + 0.08);
+            if tick >= 30 {
+                marker -= 0.29 * 0.05;
+                if arrivals.front() == Some(&tick) {
+                    marker += 0.087;
+                    arrivals.pop_front();
+                }
+                if tick >= 40 && (zone.0..=zone.1).contains(&marker) {
+                    inside += 1;
+                }
+            }
+            if tick % 13 == 0 {
+                continue;
+            }
+            let seen = if tick % 23 == 0 { 0. } else { marker };
+            if pilot.click(tick as f64 * 0.05, seen, zone, 0.05, 0., 0.) {
+                assert!(tick >= 30 && marker <= zone.1);
+                arrivals.push_back(tick + 3);
+            }
+        }
+        assert!(inside >= 144, "inside for {inside}/160 ticks");
     }
 }

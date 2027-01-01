@@ -691,22 +691,53 @@ impl Bar {
             (mass + c, weighted + x * c)
         });
         let marker = (mass >= 6).then(|| weighted as f64 / mass as f64);
-        let end = fill_end.unwrap_or(0);
-        let end_on_zone = self
-            .zones
-            .iter()
-            .any(|&(a, b)| a - 3.0 <= end as f64 && end as f64 <= b + 2.0);
-        let end_has_gap = self.band[end + 1..(end + 1 + (w / 40).max(8)).min(w)]
-            .iter()
-            .all(|&p| !colored(p) && max(p) <= 90);
-        let fill_marker = (!end_on_zone && end_has_gap).then_some(end as f64);
+        // Missing colour is common under biome lighting. Only a visible fill
+        // edge can override the white marker or supply a missing position.
+        let fill_marker = fill_end.and_then(|end| {
+            let on_zone = self
+                .zones
+                .iter()
+                .any(|&(a, b)| a - 3.0 <= end as f64 && end as f64 <= b + 2.0);
+            let gap = &self.band[end + 1..(end + 1 + (w / 40).max(8)).min(w)];
+            (!on_zone && !gap.is_empty() && gap.iter().all(|&p| !colored(p) && max(p) <= 90))
+                .then_some(end as f64)
+        });
         let marker = match (marker, fill_marker) {
             (Some(m), Some(f)) if (m - f).abs() > (w as f64 * 0.04).max(12.0) => Some(f),
-            (None, _) if fill_end.is_none() => Some(0.0),
             (m, f) => m.or(f),
         };
         (marker, &self.zones, w as f64)
     }
+}
+
+#[test]
+fn reel_missing_blue_fill_does_not_invent_a_marker_at_the_left_edge() {
+    const W: usize = 256;
+    const H: usize = 100;
+    let mut px = vec![0; W * H * 4];
+    let area = Rect(0., 0.6, 1., 0.8);
+    for y in 60..80 {
+        for x in 90..136 {
+            let i = 4 * (y * W + x);
+            px[i..i + 3].copy_from_slice(&[144, 24, 135]);
+        }
+    }
+    let test_frame = |bytes: &[u8]| {
+        let frame = Frame::new(bytes, W, H, W * 4, 4, false).unwrap();
+        let mut bar = Bar::default();
+        assert!(bar.read(&frame, area));
+        let (marker, zones, _) = bar.track(&frame, area);
+        assert_eq!(zones, &[(90., 135.)]);
+        marker
+    };
+    assert_eq!(test_frame(&px), None);
+    for y in 37..55 {
+        for x in 167..174 {
+            let i = 4 * (y * W + x);
+            px[i..i + 3].fill(255);
+        }
+    }
+    assert_eq!(test_frame(&px), Some(170.));
 }
 
 #[derive(Default)]

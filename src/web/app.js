@@ -729,7 +729,13 @@ function syncMainTiles() {
   const bOn = !!bio().enabled;
   setTile('biome', bOn, window.acruxDesktopApi ? '시작' : undefined);
   const cur = lastBio && lastBio.current;
-  setText($('mtBiome'), bOn ? `작동 중 · ${cur ? bioName(cur) : '바이옴 확인 중'}`
+  const bioHint = window.acruxDesktopApi && lastBio ? !lastBio.log ? '게임 로그 대기 중'
+    : lastBio.owner === 'other' ? '계정 이름 불일치'
+    : lastBio.owner !== 'ok' ? '계정 확인 중'
+    : !lastBio.job ? '서버 입장 확인 중' : '' : '';
+  setText($('mtBiome'), window.acruxDesktopApi && bioBusy ? '처리 중…'
+    : bOn ? `작동 중 · ${bioHint || (cur ? bioName(cur) : '바이옴 확인 중')}`
+    : lastBio?.stoppedOnExit ? '서버 이탈로 정지'
     : (bio().player ? '꺼짐' : '꺼짐 · 플레이어 이름 필요'));
   const mOn = !!config.macro_on, n = macroFeatures();
   setTile('macro', mOn, mOn ? '중지 · F3' : window.acruxDesktopApi && !n ? '기능 선택' : '시작 · F3');
@@ -1332,7 +1338,7 @@ const tileMode = !!window.acruxDesktopApi;
 const routeOk = pl => tileMode
   ? pl?.route?.origin === 'spawn-tiles-v2' && Array.isArray(pl.route.legs) && pl.route.legs.length > 0 && pl.route.legs.length <= 4096
   : !!pl?.route?.ev?.length;
-const tileGuide = '스폰 재설정 후 기록이 시작되면 WASD와 Space로 걸어가세요. 키를 모두 놓고 F6 또는 [도착]으로 저장하세요. 재생할 때는 기록할 때와 같은 방향과 이동 속도를 유지하세요.';
+const tileGuide = '스폰 재설정 후 기록이 시작되면 WASD와 Space로 걸어가세요. 키를 모두 놓고 F6(Mac은 Fn+F6) 또는 [도착]으로 저장하세요. 재생할 때는 기록할 때와 같은 방향과 이동 속도를 유지하세요.';
 const craftPlaceOk = () => (move().places || []).some(pl => pl.feat === 'mcraft' && routeOk(pl));
 // 제작할 포션: 직접 입력한 이름 → 게임에서 찾을 이름 (서버 crafter.typed_name 과 같게: 띄어쓰기 정리 · 끝 숫자 1~5 → 로마 숫자)
 const ROMAN_NUM = { 1: 'I', 2: 'II', 3: 'III', 4: 'IV', 5: 'V' };
@@ -1546,7 +1552,7 @@ const MPOS = {
                    ['collection_close', '도감 Exit', '도감을 연 상태에서 Exit(닫기) 버튼']]),
                    ['dialog_pos', '대화창', 'NPC 대화를 넘길 곳 (Click to skip.)'],
                    ['menu_pos', '메뉴 버튼', '왼쪽 메뉴 맨 아래 줄 세 개 버튼']],
-          regions: [['ocr_region', 'OCR 영역', '검색 결과 아이템 이름·개수 (예: Warp Potion x23)'],
+          regions: [['ocr_region', 'OCR 영역', tileMode ? '인벤토리에서 아이템을 검색한 뒤 이름과 수량(Warp Potion x23)이 한 줄에 들어오도록 드래그하세요. 아이콘과 검색창은 빼세요.' : '검색 결과 아이템 이름·개수 (예: Warp Potion x23)'],
                     ['notice_region', '알림 영역', '게임 오른쪽에 Cannot Fish 또는 Auto Crafted 알림이 뜨는 영역 전체를 드래그하세요.']],
           // 칸: [id, 이름, 설명, 들어갈 항목, 맨 위에 연동 줄을 넣을지, 따로 그리는 부분(MPOS_CUSTOM)]
           tabs: [['inv', '인벤토리', '쓰는 기능: 레어 바이옴 자동 팝핑 · 오토 아이템 사용 · 상인 자동 구매 · 블러드 레인 자동 생성',
@@ -2628,7 +2634,8 @@ function updateBiome(st) {
   const cur = st.current;
   setText($('biomeNow'), cur ? `바이옴: ${bioName(cur)}` : '바이옴 인식 안 됨');
   setData($('biomeDot'), 's', cur ? (RARE.includes(cur) ? 'rare' : 'flux') : '');
-  setText($('bioStatus'), st.owner === 'noname' ? '플레이어 이름 입력 필요 · 이름이 없으면 감지 안 함'
+  setText($('bioStatus'), st.stoppedOnExit ? '서버 이탈로 전체 매크로 정지'
+    : st.owner === 'noname' ? '플레이어 이름 입력 필요 · 이름이 없으면 감지 안 함'
     : !st.log ? '로블록스 로그 파일 없음 · 로블록스를 한 번 실행하면 생김'
     : st.owner === 'other' ? '닉네임 불일치 · 게임 속 실제 닉네임과 입력한 이름이 다름'
     : st.owner !== 'ok' ? '계정 확인 중 · 게임에 들어가면 닉네임 확인'

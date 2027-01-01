@@ -33,6 +33,7 @@ extern "C" {
     fn acrux_snapshot(target: Window, rgba: *mut u8, w: usize, h: usize) -> bool;
     fn acrux_cursor(x: *mut f64, y: *mut f64);
     fn acrux_pressed(key: u16) -> bool;
+    fn acrux_route_pressed(key: u16) -> bool;
     fn acrux_left() -> bool;
     fn acrux_key(pid: i32, id: u32, key: u16, down: bool) -> bool;
     fn acrux_mouse(pid: i32, id: u32, kind: i32, x: f64, y: f64, delta_y: i32) -> bool;
@@ -75,7 +76,8 @@ pub fn access_action(action: &str) -> Result<crate::mac_access::Access, String> 
         "status" => 0,
         "capture" => 1,
         "input" => 2,
-        "screenSettings" | "inputSettings" | "reveal" => {
+        "monitor" => 4,
+        "screenSettings" | "inputSettings" | "monitorSettings" | "reveal" => {
             let mut cmd = std::process::Command::new("/usr/bin/open");
             if action == "reveal" {
                 let exe = std::env::current_exe().map_err(|_| "실행 중인 앱을 찾지 못했습니다.")?;
@@ -87,6 +89,8 @@ pub fn access_action(action: &str) -> Result<crate::mac_access::Access, String> 
             } else {
                 cmd.arg(if action == "screenSettings" {
                     "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+                } else if action == "monitorSettings" {
+                    "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
                 } else {
                     "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
                 });
@@ -110,11 +114,16 @@ pub fn check_route_input() -> Result<(), &'static str> {
 }
 
 fn active_permissions() -> Result<(), &'static str> {
-    let input_only = {
+    let (input_only, recording) = {
         let state = runtime();
-        state.standalone_route()
+        (
+            state.standalone_route(),
+            state.job.as_ref().is_some_and(|job| job.record_job()),
+        )
     };
-    if input_only {
+    if recording {
+        permissions(0).require_recording()
+    } else if input_only {
         check_route_input()
     } else {
         check_input()
@@ -128,6 +137,11 @@ pub fn focus_game() -> Result<(), String> {
 
 pub fn focus_route() -> Result<(), String> {
     check_route_input()?;
+    activate_game()
+}
+
+pub fn focus_recording() -> Result<(), String> {
+    permissions(0).require_recording()?;
     activate_game()
 }
 
@@ -540,7 +554,8 @@ pub fn start() -> io::Result<()> {
                 if shortcut() {
                     continue;
                 }
-                let pressed = unsafe { acrux_pressed(97) };
+                let pressed = phase == crate::Phase::Recording && w.is_some()
+                    && unsafe { acrux_route_pressed(97) };
                 let finish = pressed && !arrive;
                 arrive = pressed;
                 if !phase.active() {
@@ -574,7 +589,7 @@ pub fn start() -> io::Result<()> {
                     if s.window_job() || s.generation != generation {continue;}
                     if s.job.as_ref().is_some_and(|j| j.desktop_recording()) {
                         let keys = [0x57, 0x41, 0x53, 0x44, 0x20].map(|v|
-                            if unsafe { acrux_pressed(code(v).unwrap()) } { v } else { 0 });
+                            if unsafe { acrux_route_pressed(code(v).unwrap()) } { v } else { 0 });
                         // F6 and key-up often land in the same poll.
                         s.record_desktop_sample(&keys, crate::now());
                         if finish && s.arrive_desktop() { continue; }

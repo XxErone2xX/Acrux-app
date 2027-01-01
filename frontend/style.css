@@ -131,6 +131,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .tip { display: block; text-align: left; background: none; border: 0; padding: 0; margin-top: 6px; font-size: 12px; }
 .row + .warning { margin-top: 6px; }
 .readout, pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+#adb-state[data-connection="ok"] { color: #61d993; font-weight: 600; }
+#adb-state[data-connection="pair"] { color: var(--yellow); }
+#adb-state[data-connection="off"] { color: #ff8a90; }
 h2 + .readout, h2 + pre { margin-top: 8px; }
 #how h2 + p { margin-top: 6px; }
 #setup { --corner: #929cff; }

@@ -253,23 +253,125 @@ fn fixed_controller_is_identical_after_success_failure_or_no_label() {
 }
 
 #[test]
-fn success_cannot_set_or_replace_the_reference_without_an_explicit_choice() {
+fn first_confirmed_arrival_sets_a_reference_once_and_manual_selection_wins() {
     let mut l = Learning::default();
     let id = confirmed_route(&mut l);
-    assert_eq!(replay(&mut l, 9), 0);
+    assert_eq!(l.data.references[0].id, id);
+    assert!(l.data.references[0].automatic);
+    assert_eq!(replay(&mut l, 9), 75_000);
     let unknown = l.data.runs.back().unwrap().id;
     assert!(l.command("reference", Some(unknown)).is_err());
-    l.command("reference", Some(id)).unwrap();
+    let next = confirmed_route(&mut l);
+    assert_eq!(l.data.references[0].id, id);
+    l.command("reference", Some(next)).unwrap();
+    assert!(!l.data.references[0].automatic);
     let change = replay(&mut l, 9);
     assert!(change > 0);
     for _ in 0..HISTORY + 1 {
         confirmed_route(&mut l);
     }
     assert_eq!(l.data.references.len(), 1);
-    assert_eq!(l.data.references[0].id, id);
+    assert_eq!(l.data.references[0].id, next);
     assert_eq!(replay(&mut l, 9), change);
-    l.command("unpin", Some(id)).unwrap();
+    l.command("unpin", Some(next)).unwrap();
     assert_eq!(replay(&mut l, 9), 0);
+}
+
+#[test]
+fn pinning_an_automatic_reference_still_works_after_the_trip_leaves_history() {
+    let mut l = Learning::default();
+    let id = confirmed_route(&mut l);
+    let next = confirmed_route(&mut l);
+    l.data.runs.pop_front();
+    assert_ne!(id, next);
+    assert_eq!(l.data.references[0].id, id);
+    l.command("reference", Some(id)).unwrap();
+    assert!(!l.data.references[0].automatic);
+    assert_eq!(l.data.references.len(), 1);
+    assert_eq!(l.data.runs[0].id, next);
+    assert_eq!(replay(&mut l, 9), 75_000);
+}
+
+#[test]
+fn removing_an_automatic_reference_survives_restart_until_explicit_selection() {
+    let dir = tempfile::tempdir().unwrap();
+    let profile = dir.path().join("profile.json");
+    let mut l = Learning::default();
+    l.load(&profile);
+    let first = confirmed_route(&mut l);
+    let mut l = Learning::default();
+    l.load(&profile);
+    let status = l.command("status", None).unwrap();
+    assert_eq!(status["runs"][0]["autoReference"], true);
+    assert_eq!(status["runs"][0]["referenceId"], first);
+    assert_eq!(status["sharing"], false);
+    assert_eq!(status["shareTiles"], false);
+    l.command("unpin", Some(first)).unwrap();
+    let mut l = Learning::default();
+    l.load(&profile);
+    let next = confirmed_route(&mut l);
+    assert!(l.data.references.is_empty());
+    l.command("reference", Some(next)).unwrap();
+    assert!(l.data.unpinned.is_empty());
+    assert!(replay(&mut l, 9) > 0);
+    l.command("unpin", Some(next)).unwrap();
+    l.command("clear", None).unwrap();
+    assert!(l.data.unpinned.is_empty());
+}
+
+#[test]
+fn only_confirmed_success_with_enough_samples_can_supply_a_missing_reference() {
+    let mut l = Learning::default();
+    for (n, action, enabled) in [
+        (2, "success", true),
+        (8, "failure", true),
+        (8, "success", false),
+        (8, "success", true),
+    ] {
+        let id = start(&mut l, Goal::Place(2));
+        for i in 0..n {
+            sample(&mut l, id, i * 150, Some(i as u8));
+        }
+        l.finish(ResultKind::Unknown, 2.);
+        assert!(l.data.references.is_empty());
+        l.command(if enabled { "on" } else { "off" }, None).unwrap();
+        l.command(action, Some(id)).unwrap();
+        l.command("on", None).unwrap();
+    }
+    assert_eq!(l.data.references.len(), 1);
+    assert_eq!(l.data.references[0].id, l.data.runs.back().unwrap().id);
+    let id = start(&mut l, Goal::Shop);
+    for i in 0..5 {
+        sample(&mut l, id, i * 150, Some(i as u8));
+    }
+    l.finish(ResultKind::Unknown, 2.);
+    l.confirm(Goal::Shop, 3.).unwrap();
+    assert_eq!(l.data.references[1].id, id);
+}
+
+#[test]
+fn automatic_registration_never_displaces_manual_references_including_legacy_ones() {
+    let mut l = Learning::default();
+    baseline(&mut l);
+    let mut old = serde_json::to_value(l.data.references.pop_back().unwrap()).unwrap();
+    old.as_object_mut().unwrap().remove("automatic");
+    for i in 0..REFERENCES {
+        let mut r: Reference = serde_json::from_value(old.clone()).unwrap();
+        r.goal = Goal::Place(i);
+        r.id += i as i64;
+        l.data.references.push_back(r);
+    }
+    let id = confirmed_route(&mut l);
+    assert!(l
+        .data
+        .references
+        .iter()
+        .all(|r| !r.automatic && r.goal != Goal::Fish));
+    l.data.references[2].automatic = true;
+    assert!(l.data.select_reference(id, true));
+    assert_eq!(l.data.references.len(), REFERENCES);
+    assert_eq!(l.data.references.back().unwrap().id, id);
+    assert!(l.data.references.iter().all(|r| r.goal != Goal::Place(2)));
 }
 
 #[test]

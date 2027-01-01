@@ -70,8 +70,10 @@ uint32_t acrux_access(uint32_t request) {
     @autoreleasepool {
         if (request == 1 && !CGPreflightScreenCaptureAccess()) CGRequestScreenCaptureAccess();
         if (request == 2 && !CGPreflightPostEventAccess()) CGRequestPostEventAccess();
+        if (request == 4 && !CGPreflightListenEventAccess()) CGRequestListenEventAccess();
         return (CGPreflightScreenCaptureAccess() ? 1u : 0u)
-             | (CGPreflightPostEventAccess() ? 2u : 0u);
+             | (CGPreflightPostEventAccess() ? 2u : 0u)
+             | (CGPreflightListenEventAccess() ? 4u : 0u);
     }
 }
 bool acrux_snapshot(Target target, uint8_t *rgba, size_t w,size_t h) {
@@ -122,6 +124,11 @@ void acrux_cursor(double *x,double *y){
     CGEventRef e=CGEventCreate(NULL); if(!e){*x=NAN;*y=NAN;return;}CGPoint p=CGEventGetLocation(e);*x=p.x;*y=p.y;CFRelease(e);
 }
 bool acrux_pressed(uint16_t key){return CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState,key);}
+// Read only the movement controls while the game is in front. Do not
+// install a system-wide event tap or retain keyboard events.
+bool acrux_route_pressed(uint16_t key) {
+    return CGEventSourceKeyState(kCGEventSourceStateHIDSystemState, key) || acrux_pressed(key);
+}
 bool acrux_left(void){return CGEventSourceButtonState(kCGEventSourceStateCombinedSessionState,kCGMouseButtonLeft);}
 // A zero window ID keeps the foreground path. Never move the user's pointer
 // for a window-bound action or post it to the global event stream.

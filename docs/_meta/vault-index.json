@@ -123,7 +123,7 @@
       ],
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "36bbc4b775343731491b5c960ef090cabc42161caa8ab9412abc4bcea8da0500",
+      "sha256": "fabf01418d02bfebea67f9a107317212675c43531981e4068f53037fab01941c",
       "outbound": [
         "D-001",
         "D-004",
@@ -143,6 +143,7 @@
         "verify-alpha-114-fixes",
         "verify-alpha-115-fixes",
         "verify-alpha-117-update",
+        "verify-alpha-121-fixes",
         "verify-alpha-navigation",
         "verify-background",
         "verify-biome-sessions",
@@ -171,6 +172,7 @@
         "tasks",
         "verify-alpha-114-fixes",
         "verify-alpha-115-fixes",
+        "verify-alpha-121-fixes",
         "verify-alpha-navigation",
         "verify-background",
         "verify-direct-collection",
@@ -324,7 +326,7 @@
       ],
       "path": "docs/decisions/spawn-tiles.md",
       "title": "D-004 스폰에서 시작하는 타일 이동",
-      "sha256": "12b356a8bcc2c23921e62646d87140c642a930e328b6ef58094ba03614d03fc9",
+      "sha256": "77011c12f5616b23fb6f09f139723db72768909ac96633bc326c6f53998a364d",
       "outbound": [
         "alpha-guide",
         "spec-acceptance",
@@ -332,6 +334,7 @@
         "spec-fishing",
         "tasks",
         "verify-alpha-114-fixes",
+        "verify-alpha-121-fixes",
         "verify-direct-collection",
         "verify-route-arrival",
         "verify-route-learning",
@@ -354,6 +357,7 @@
         "spec-fishing",
         "verify-alpha-107",
         "verify-alpha-114-fixes",
+        "verify-alpha-121-fixes",
         "verify-device-input",
         "verify-direct-collection",
         "verify-route-arrival",
@@ -519,7 +523,7 @@
       ],
       "path": "docs/next.md",
       "title": "Acrux 알파 (Tauri)",
-      "sha256": "4b387de7f88fcee4dc9bd60d4e4e80eca42e033aa37e3f11f6788b9f1e386fdb",
+      "sha256": "50b11ae2ef080345cce7a2c567ef64fae57a82fff7a6fc8346f1c7504e44130a",
       "outbound": [
         "D-004",
         "current-now",
@@ -609,7 +613,7 @@
       ],
       "path": "docs/spec/acceptance.md",
       "title": "인수 기준과 결정 사항",
-      "sha256": "27cfe20a18564b5f5c55f78e65eba69d02a7cf99634f64b38a070b934e92805e",
+      "sha256": "4a5c0b50df034c26da31188a469cead8d801347cd019b31ffc5f0c611fecc885",
       "outbound": [
         "D-004",
         "spec-connections",
@@ -634,6 +638,7 @@
         "tasks",
         "verify-alpha-114-fixes",
         "verify-alpha-115-fixes",
+        "verify-alpha-121-fixes",
         "verify-alpha-navigation",
         "verify-background",
         "verify-direct-collection",
@@ -696,7 +701,7 @@
       ],
       "path": "docs/spec/app.md",
       "title": "앱과 공통 동작",
-      "sha256": "00a35e3279e44ea022c7ebb0978dd64a4fb27531b78ced2262922ef68b2dc697",
+      "sha256": "7d52b6f48c9de52d3c4aeb6acaf121b05149e1af6ef8ce40ff455d8565d57f3f",
       "outbound": [
         "D-001",
         "D-003",
@@ -775,7 +780,7 @@
       ],
       "path": "docs/spec/connections.md",
       "title": "바이옴·Discord·서버 복귀",
-      "sha256": "ea6749b8de21dd5b020c086d1e916f7b469f2900879c4100292bd54acad76a55",
+      "sha256": "9600efb4dc5068e7723e06cf53c36d8733329b825a3114cfba364d2aef1585b2",
       "outbound": [
         "spec-acceptance",
         "spec-automation",
@@ -790,6 +795,7 @@
         "spec-acceptance",
         "spec-home",
         "verify-alpha-114-fixes",
+        "verify-alpha-121-fixes",
         "verify-biome-sessions"
       ]
     },
@@ -821,12 +827,13 @@
       ],
       "path": "docs/spec/fishing.md",
       "title": "낚시·이동·판매",
-      "sha256": "6b3a23c649ed611cafd199d364109225d6cc77dbab397a8ddc4cb32483685d80",
+      "sha256": "2f10f5ad030fd8dda0c88b103a1214c3dc1afe98dd85b26d900dfb2ed85dc6cc",
       "outbound": [
         "D-004",
         "alpha-guide",
         "spec-acceptance",
         "spec-home",
+        "verify-alpha-121-fixes",
         "verify-route-learning",
         "verify-spawn-input",
         "verify-tablet-tracking"
@@ -873,7 +880,7 @@
       ],
       "path": "docs/tasks/README.md",
       "title": "후속 검증 작업",
-      "sha256": "ca602442deabe2d6c6c4588f769c3184c27214f691fd478d88951e1229d253e7",
+      "sha256": "b2adb129f65b3fe6a4a6d7ad88cf514b4a0e2513e52b22cadee908100a80cb03",
       "outbound": [
         "alpha-guide",
         "current-now",
@@ -889,6 +896,7 @@
         "verify-alpha-114-fixes",
         "verify-alpha-115-fixes",
         "verify-alpha-117-update",
+        "verify-alpha-121-fixes",
         "verify-alpha-navigation",
         "verify-background",
         "verify-biome-sessions",
@@ -920,6 +928,7 @@
         "verify-alpha-114-fixes",
         "verify-alpha-115-fixes",
         "verify-alpha-117-update",
+        "verify-alpha-121-fixes",
         "verify-alpha-navigation",
         "verify-background",
         "verify-biome-sessions",
@@ -1430,7 +1439,8 @@
       ],
       "inbound": [
         "current-now",
-        "tasks"
+        "tasks",
+        "verify-alpha-121-fixes"
       ]
     },
     {
@@ -1479,6 +1489,63 @@
         "tasks",
         "verify-release-protection",
         "verify-route-learning"
+      ]
+    },
+    {
+      "id": "verify-alpha-121-fixes",
+      "type": "history",
+      "status": "historical",
+      "authority": "historical",
+      "summary": "알파 #121 이후의 Mac 길 기록 권한, 바이옴 서버 전환, Android 릴링과 첫 성공 기록의 화면 기준을 검사했다.",
+      "owners": [
+        "src-tauri/src/biome.rs",
+        "src-tauri/src/mac_access.rs",
+        "src-tauri/src/macos.rs",
+        "src-tauri/native/macos.m",
+        "src-tauri/src/fishing.rs",
+        "src-tauri/src/reel.rs",
+        "src-tauri/src/vision.rs",
+        "src-tauri/src/trail/learning.rs",
+        "src-tauri/src/trail/learning/tests.rs",
+        "frontend/desktop.ts",
+        "frontend/main.ts",
+        "frontend/route-learning.ts",
+        "src/web/app.js"
+      ],
+      "tags": [
+        "alpha",
+        "feedback",
+        "verification",
+        "fishing",
+        "navigation",
+        "biome"
+      ],
+      "related": [
+        "current-now",
+        "tasks",
+        "feedback-alpha-117",
+        "verify-route-learning",
+        "D-004",
+        "spec-connections",
+        "spec-acceptance"
+      ],
+      "path": "docs/verification/alpha-121-fixes.md",
+      "title": "알파 #121 이후 테스터 제보와 패치 검사",
+      "sha256": "ea70da9ce45e0f63652cc29d4fa904c8a495758f758464d25dd3ee75006d1823",
+      "outbound": [
+        "D-004",
+        "current-now",
+        "feedback-alpha-117",
+        "spec-acceptance",
+        "spec-connections",
+        "tasks",
+        "verify-route-learning"
+      ],
+      "inbound": [
+        "D-004",
+        "current-now",
+        "spec-fishing",
+        "tasks"
       ]
     },
     {
@@ -1931,6 +1998,7 @@
         "spec-fishing",
         "tasks",
         "verify-alpha-117-update",
+        "verify-alpha-121-fixes",
         "verify-direct-collection"
       ]
     },

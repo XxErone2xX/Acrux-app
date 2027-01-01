@@ -152,6 +152,7 @@ pub struct Status {
     pub settings: Settings,
     pub current: Option<String>,
     pub watching: bool,
+    pub stopped_on_exit: bool,
     pub message: String,
     pub logs: Vec<String>,
     pub history: Vec<(i64, String)>,
@@ -170,7 +171,8 @@ struct State {
     disconnected: bool,
     join_source: i32,
     #[cfg(desktop)]
-    launch_cursor: Option<(std::path::PathBuf, u64)>,
+    launch_cursor: Option<LaunchLogs>,
+    stopped_on_exit: bool,
     session: Arc<()>,
     #[cfg(test)]
     outbox: Vec<Delivery>,
@@ -196,6 +198,7 @@ impl Default for State {
             join_source: 0,
             #[cfg(desktop)]
             launch_cursor: None,
+            stopped_on_exit: false,
             session: Arc::new(()),
             #[cfg(test)]
             outbox: Vec::new(),
@@ -259,7 +262,12 @@ pub fn status() -> Status {
         settings: state.settings.clone(),
         current: state.current.clone(),
         watching: state.watching,
-        message: crate::diagnostics::redact(&state.message).into_owned(),
+        stopped_on_exit: state.stopped_on_exit,
+        message: if state.stopped_on_exit {
+            "서버 이탈로 전체 매크로 정지".into()
+        } else {
+            crate::diagnostics::redact(&state.message).into_owned()
+        },
         logs: state.logs.iter().rev().cloned().collect(),
         history: state.history.iter().cloned().collect(),
         owner: state.owner.clone(),
@@ -282,10 +290,11 @@ pub fn configure(settings: Settings) {
     lock().configure(settings);
 }
 #[cfg(desktop)]
-pub fn start_after(settings: Settings, cursor: Option<(std::path::PathBuf, u64)>) {
+pub fn start_after(settings: Settings, cursor: LaunchLogs) {
     let mut state = lock();
     state.configure(settings);
-    state.launch_cursor = cursor;
+    // Even if the log directory was empty, discard an in-flight read.
+    state.launch_cursor = Some(cursor);
 }
 #[cfg(target_os = "android")]
 pub fn connection(watching: bool, message: String) {
@@ -371,6 +380,7 @@ impl State {
         if !changed {
             return;
         }
+        self.stopped_on_exit = false;
         // Desktop automation continues to observe live changes with webhooks disabled.
         #[cfg(target_os = "android")]
         if !self.settings.enabled {
@@ -489,6 +499,7 @@ impl State {
                 // Safe mode delays biome mentions, never a stop. This one
                 // delivery must outlive cancellation of the old alerts.
                 self.settings.enabled = false;
+                self.stopped_on_exit = true;
                 if cfg!(target_os = "android") {
                     self.watching = false;
                 }
@@ -834,7 +845,7 @@ fn log_directories() -> Vec<std::path::PathBuf> {
 }
 
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
-pub(crate) fn latest_desktop_log() -> Option<std::path::PathBuf> {
+fn desktop_logs() -> impl Iterator<Item = std::fs::DirEntry> {
     use std::fs;
     log_directories()
         .into_iter()
@@ -842,14 +853,70 @@ pub(crate) fn latest_desktop_log() -> Option<std::path::PathBuf> {
         .flatten()
         .filter_map(Result::ok)
         .filter(|entry| {
-            entry
-                .file_name()
-                .to_string_lossy()
-                .to_ascii_lowercase()
-                .ends_with(".log")
+            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            name.ends_with(".log")
+                && !name.contains("bootstrapper")
+                && !name.contains("robloxstudio")
+                && entry.file_type().is_ok_and(|ty| ty.is_file())
         })
+}
+
+#[cfg(desktop)]
+pub(crate) fn latest_desktop_log() -> Option<std::path::PathBuf> {
+    desktop_logs()
         .max_by_key(|entry| entry.metadata().and_then(|meta| meta.modified()).ok())
         .map(|entry| entry.path())
+}
+
+// During a server switch the launcher and the previous game may both write
+// logs. Remember the start of new events for *each* pre-existing file, not
+// just the one that happened to be newest when the button was pressed.
+#[cfg(desktop)]
+#[derive(Default)]
+pub(crate) struct LaunchLogs(HashMap<std::path::PathBuf, u64>);
+
+#[cfg(desktop)]
+impl LaunchLogs {
+    pub(crate) fn snapshot() -> Self {
+        Self(
+            desktop_logs()
+                .filter_map(|entry| Some((entry.path(), entry.metadata().ok()?.len())))
+                .collect(),
+        )
+    }
+
+    fn old_lines(&mut self, path: &std::path::Path, bytes: &[u8]) -> usize {
+        let Some(&size) = self.0.get(path) else {
+            return 0;
+        };
+        if size > bytes.len() as u64 {
+            // The player truncated its log in place.
+            self.0.remove(path);
+            return 0;
+        }
+        // A partially written join is still from before the launch. Count
+        // whole lines so a split UTF-8 character never shifts the boundary.
+        bytes[..size as usize]
+            .split_inclusive(|&b| b == b'\n')
+            .count()
+    }
+}
+
+#[cfg(desktop)]
+fn after_launch<'a>(complete: &'a str, old_lines: &mut usize) -> std::str::Lines<'a> {
+    let mut lines = complete.lines();
+    while *old_lines > 0 && lines.next().is_some() {
+        *old_lines -= 1;
+    }
+    lines
+}
+
+#[cfg(desktop)]
+fn desktop_user(line: &str) -> Option<&str> {
+    static USER: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?i)\bPlayers\.([A-Za-z0-9_]+)\.PlayerGui:WaitForChild\(\s*(?:"TutorialCursor"|\\"TutorialCursor\\"|'TutorialCursor')\s*\)"#).unwrap()
+    });
+    USER.captures(line)?.get(1).map(|name| name.as_str())
 }
 
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
@@ -865,20 +932,17 @@ pub fn watch_desktop() {
         let mut player = String::new();
         let mut owner: Option<bool> = None;
         let mut initial = Vec::new();
-        let mut floor = None;
-        let user = Regex::new(
-            r#"(?i)Players\.([^.']+)\.PlayerGui:WaitForChild\((?:"|\\")TutorialCursor(?:"|\\")\)"#,
-        )
-        .unwrap();
+        let mut floor = LaunchLogs::default();
+        let mut old_lines = 0;
         loop {
             let config = {
                 let mut state = lock();
                 if let Some(cursor) = state.launch_cursor.take() {
                     file = None;
-                    floor = Some(cursor);
+                    floor = cursor;
                 }
                 if !state.settings.enabled {
-                    floor = None;
+                    floor.0.clear();
                 }
                 state.settings.clone()
             };
@@ -913,23 +977,21 @@ pub fn watch_desktop() {
                 reader.read_to_end(&mut bytes)?;
                 // The player name can precede a manual launch in the same
                 // log. Read it, but do not re-arm from that old server.
-                let skip = floor
-                    .as_ref()
-                    .filter(|(old, size)| fresh && old == &path && *size <= bytes.len() as u64)
-                    .map_or(0, |(_, size)| {
-                        String::from_utf8_lossy(&bytes[..*size as usize]).len()
-                    });
+                if fresh {
+                    old_lines = floor.old_lines(&path, &bytes);
+                }
                 file = Some((path, previous + bytes.len() as u64));
                 pending.push_str(&String::from_utf8_lossy(&bytes));
                 let consumed = pending.rfind('\n').map_or(0, |i| i + 1);
                 let lines = pending[..consumed].lines();
-                if owner.is_none() {
-                    if let Some(name) = lines
-                        .clone()
-                        .find_map(|entry| user.captures(entry).map(|c| c[1].trim().to_owned()))
-                    {
-                        owner = Some(name.eq_ignore_ascii_case(&player));
+                let mut owner_changed = false;
+                if let Some(name) = lines.rev().find_map(desktop_user) {
+                    let current = Some(name.eq_ignore_ascii_case(&player));
+                    owner_changed = owner.is_some() && owner != current;
+                    if owner_changed {
+                        initial.clear();
                     }
+                    owner = current;
                 }
                 let mut runtime = (!fresh
                     && owner == Some(true)
@@ -940,6 +1002,9 @@ pub fn watch_desktop() {
                     file = None;
                     return Ok(());
                 }
+                if owner_changed {
+                    state.end_session();
+                }
                 state.owner = match owner {
                     Some(true) => "ok",
                     Some(false) => "other",
@@ -947,16 +1012,12 @@ pub fn watch_desktop() {
                 }
                 .into();
                 state.connection(true, "감시 중".into());
-                let events = pending
-                    .get(skip..consumed)
-                    .unwrap_or("")
-                    .lines()
-                    .filter(|entry| {
-                        entry.contains("Joining game")
-                            || entry.contains("Client:Disconnect")
-                            || entry.contains("BloxstrapRPC")
-                    });
-                if fresh || owner != Some(true) {
+                let events = after_launch(&pending[..consumed], &mut old_lines).filter(|entry| {
+                    entry.contains("Joining game")
+                        || entry.contains("Client:Disconnect")
+                        || entry.contains("BloxstrapRPC")
+                });
+                if fresh || owner_changed || owner != Some(true) {
                     // Keep just the latest session boundary and its most recent RPC.
                     for entry in events {
                         if JOIN.is_match(entry) || entry.contains("Client:Disconnect") {
@@ -1146,6 +1207,82 @@ mod tests {
         assert!(settings.start_link(false).is_err());
         settings.enabled = false;
         assert!(settings.start_link(true).unwrap().is_none());
+    }
+
+    #[test]
+    #[cfg(desktop)]
+    fn desktop_identity_matches_only_the_expected_username_marker() {
+        for line in [
+            r#"Players.Acrux_1.PlayerGui:WaitForChild("TutorialCursor")"#,
+            r#"Players.Acrux_1.PlayerGui:WaitForChild(\"TutorialCursor\")"#,
+            "Players.Acrux_1.PlayerGui:WaitForChild( 'TutorialCursor' )",
+        ] {
+            assert_eq!(desktop_user(line), Some("Acrux_1"));
+        }
+        assert_eq!(
+            desktop_user("Players.Test.PlayerGui:WaitForChild('Inventory')"),
+            None
+        );
+        assert_eq!(desktop_user("Display Name: Acrux_1"), None);
+        assert_eq!(
+            desktop_user("OtherPlayers.Test.PlayerGui:WaitForChild('TutorialCursor')"),
+            None
+        );
+        assert_eq!(
+            desktop_user(r#"Players.Test.PlayerGui:WaitForChild("TutorialCursor')"#),
+            None
+        );
+    }
+
+    #[cfg(desktop)]
+    #[test]
+    fn switching_game_logs_does_not_rearm_a_pre_launch_join() {
+        let mut state = watching();
+        toggle(&mut state, false);
+        state.settings.ps_link = "https://roblox.com/share?code=join".into();
+        toggle(&mut state, true);
+        let old = std::path::Path::new("old-player.log");
+        let other = std::path::Path::new("newer-player.log");
+        let before = format!("이전 기록\n{SERVER_A}\n{RAIN}\n");
+        let mut cutoff = LaunchLogs(HashMap::from([
+            (old.to_owned(), before.len() as u64),
+            (other.to_owned(), 99),
+        ]));
+        let updated = format!("{before}{LEFT}\n");
+        let mut skip = cutoff.old_lines(old, updated.as_bytes());
+        let events = after_launch(&updated, &mut skip);
+        assert_eq!(events.clone().collect::<Vec<_>>(), [LEFT]);
+        for event in events {
+            assert!(!state.ingest(event, 1, false));
+        }
+        assert!(state.settings.enabled && state.job.is_none());
+        assert_eq!(cutoff.old_lines(other, SERVER_B.as_bytes()), 0);
+        assert_eq!(cutoff.old_lines(other, &[b'x'; 120]), 0);
+        assert!(!state.ingest(SERVER_B, 1, false));
+        assert!(state.ingest(LEFT, 1, false));
+        assert!(!state.ingest(LEFT, 1, false));
+        assert!(state.stopped_on_exit);
+        toggle(&mut state, true);
+        assert!(!state.stopped_on_exit);
+    }
+
+    #[cfg(desktop)]
+    #[test]
+    fn a_partial_pre_launch_join_stays_ignored_when_the_next_read_completes_it() {
+        let file = std::path::Path::new("player.log");
+        let complete = "계정 확인\r\n";
+        let partial = format!("{complete}{SERVER_A} 한");
+        let mut cutoff = LaunchLogs(HashMap::from([(file.to_owned(), partial.len() as u64 - 1)]));
+        let mut skip = cutoff.old_lines(file, partial.as_bytes());
+        assert_eq!(after_launch(complete, &mut skip).count(), 0);
+        assert_eq!(skip, 1);
+        assert_eq!(after_launch("", &mut skip).count(), 0);
+        let next = format!("{SERVER_A} 한글\n{LEFT}\n{SERVER_B}\n");
+        assert_eq!(
+            after_launch(&next, &mut skip).collect::<Vec<_>>(),
+            [LEFT, SERVER_B]
+        );
+        assert_eq!(skip, 0);
     }
 
     #[test]

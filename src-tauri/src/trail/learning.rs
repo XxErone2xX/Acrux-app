@@ -1,4 +1,4 @@
-//! Advisory timing. Outcome labels never tune the controller or select a reference.
+//! Advisory timing. The first confirmed trip supplies a missing reference, never controller gains.
 mod collection;
 mod phase;
 mod screen;
@@ -64,6 +64,14 @@ struct Reference {
     goal: Goal,
     size: (usize, usize),
     trace: Vec<Sample>,
+    #[serde(default)]
+    automatic: bool,
+}
+
+impl Reference {
+    fn matches(&self, goal: Goal, key: &str, size: (usize, usize)) -> bool {
+        self.goal == goal && self.key == key && self.size == size
+    }
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -249,6 +257,9 @@ struct Data {
     runs: VecDeque<Record>,
     #[serde(default)]
     references: VecDeque<Reference>,
+    // Respect an explicit removal even after the original trip leaves history.
+    #[serde(default, skip_serializing_if = "VecDeque::is_empty")]
+    unpinned: VecDeque<(Goal, String, (usize, usize))>,
     #[serde(default)]
     sharing: bool,
     #[serde(default)]
@@ -258,6 +269,72 @@ struct Data {
     sharing_decided: bool,
     #[serde(default, skip_serializing_if = "collection::Outbox::empty")]
     outbox: collection::Outbox,
+}
+
+impl Data {
+    fn select_reference(&mut self, id: i64, automatic: bool) -> bool {
+        // The reference outlives the original history entry. Pin its own
+        // copy even if the trip's temporary samples have already expired.
+        if !automatic {
+            if let Some(index) = self.references.iter().position(|r| r.id == id) {
+                let mut current = self.references.remove(index).unwrap();
+                current.automatic = false;
+                self.references.push_back(current);
+                return true;
+            }
+        }
+        let Some(run) = self.runs.iter().find(|r| r.id == id) else {
+            return false;
+        };
+        if run.result.label() != Some(true) || run.trace.len() < 3 {
+            return false;
+        }
+        let same = |r: &Reference| r.matches(run.goal, &run.key, run.size);
+        let removed = |(goal, key, size): &(Goal, String, (usize, usize))| {
+            *goal == run.goal && *key == run.key && *size == run.size
+        };
+        if automatic {
+            if self.vision_off
+                || self.references.iter().any(same)
+                || self.unpinned.iter().any(removed)
+            {
+                return false;
+            }
+        } else {
+            self.references.retain(|r| !same(r));
+            self.unpinned.retain(|entry| !removed(entry));
+        }
+        if self.references.len() >= REFERENCES {
+            // Existing profiles have only manual references. Never evict one implicitly.
+            if let Some(index) = self.references.iter().position(|r| r.automatic) {
+                self.references.remove(index);
+            } else if automatic {
+                return false;
+            } else {
+                self.references.pop_front();
+            }
+        }
+        self.references.push_back(Reference {
+            id,
+            goal: run.goal,
+            key: run.key.clone(),
+            size: run.size,
+            trace: run.trace.clone(),
+            automatic,
+        });
+        true
+    }
+
+    fn unpin(&mut self, id: Option<i64>) {
+        if let Some(index) = self.references.iter().position(|r| Some(r.id) == id) {
+            if let Some(r) = self.references.remove(index) {
+                self.unpinned.push_back((r.goal, r.key, r.size));
+                if self.unpinned.len() > HISTORY {
+                    self.unpinned.pop_front();
+                }
+            }
+        }
+    }
 }
 
 #[derive(Default)]
@@ -293,6 +370,7 @@ impl Learning {
             };
             if !data.outbox.valid(data.sharing, data.share_tiles)
                 || data.references.len() > REFERENCES
+                || data.unpinned.len() > HISTORY
                 || data
                     .references
                     .iter()
@@ -414,7 +492,7 @@ impl Learning {
             .data
             .references
             .iter()
-            .find(|r| r.goal == goal && r.key == key && r.size == size);
+            .find(|r| r.matches(goal, &key, size));
         let ticket = (self.data.sharing && self.data.outbox.count(false) < HISTORY)
             .then(|| Ticket::new(!self.data.vision_off, reference.is_some()));
         let id = chrono::Utc::now()
@@ -585,7 +663,7 @@ impl Learning {
         if self.data.runs.len() > HISTORY {
             self.data.runs.pop_front();
         }
-        // Candidate scenes expire independently of manually saved references.
+        // Candidate scenes expire independently of saved references.
         for success in [true, false] {
             for entry in self
                 .data
@@ -625,8 +703,14 @@ impl Learning {
         };
         run.result = result;
         self.waiting = None;
+        let selected = self.data.select_reference(id, true);
+        let reference = if selected {
+            " · 화면 기준 자동 지정"
+        } else {
+            ""
+        };
         let status = if self.save() { "" } else { " · 저장 실패" };
-        Some(format!("길 도착 성공 · {evidence} 확인{status}"))
+        Some(format!("길 도착 성공 · {evidence} 확인{reference}{status}"))
     }
     fn set_sharing(&mut self, results: bool, tiles: bool) {
         self.data.sharing_decided = true;
@@ -692,6 +776,10 @@ impl Learning {
                     if self.waiting.is_some_and(|(i, _)| i == run.id) {
                         self.waiting = None;
                     }
+                    if run.result == ResultKind::Success {
+                        let id = run.id;
+                        self.data.select_reference(id, true);
+                    }
                 }
                 "acceptSharing" => self.set_sharing(true, true),
                 "declineSharing" => self.set_sharing(false, false),
@@ -705,34 +793,17 @@ impl Learning {
                     return Err("이동 후 다시 시도하세요.".into())
                 }
                 "reference" => {
-                    let r = self
-                        .data
-                        .runs
-                        .iter()
-                        .find(|r| {
-                            Some(r.id) == id && r.result.label() == Some(true) && r.trace.len() >= 3
-                        })
-                        .ok_or("화면 표본이 남아 있는 성공 기록을 선택하세요.")?;
-                    self.data
-                        .references
-                        .retain(|old| old.key != r.key || old.goal != r.goal || old.size != r.size);
-                    self.data.references.push_back(Reference {
-                        id: r.id,
-                        goal: r.goal,
-                        key: r.key.clone(),
-                        size: r.size,
-                        trace: r.trace.clone(),
-                    });
-                    if self.data.references.len() > REFERENCES {
-                        self.data.references.pop_front();
+                    if !id.is_some_and(|id| self.data.select_reference(id, false)) {
+                        return Err("화면 표본이 남아 있는 성공 기록을 선택하세요.".into());
                     }
                 }
-                "unpin" => self.data.references.retain(|r| Some(r.id) != id),
+                "unpin" => self.data.unpin(id),
                 "clear" => {
                     self.data.runs.clear();
                     self.data.outbox = collection::Outbox::default();
                     self.upload = Default::default();
                     self.data.references.clear();
+                    self.data.unpinned.clear();
                     self.waiting = None;
                     self.unreadable = false;
                 }
@@ -756,13 +827,19 @@ impl Learning {
             .iter()
             .rev()
             .map(|r| {
+                let reference = self
+                    .data
+                    .references
+                    .iter()
+                    .find(|v| v.matches(r.goal, &r.key, r.size));
                 serde_json::json!({
                     "id":r.id,"goal":r.goal,"result":r.result,"legs":r.legs,"ms":r.elapsed_ms,
                     "samples":r.samples,"changes":r.changes,"delta":r.delta_us/1000,
                     "shortcut":r.shortcut,
                     "tiles":r.labelled_tiles().collect::<Vec<_>>(),
                     "canPin":r.result.label()==Some(true) && r.trace.len()>=3,
-                    "referenceId":self.data.references.iter().find(|v|v.key==r.key && v.goal==r.goal && v.size==r.size).map(|v|v.id)
+                    "referenceId":reference.map(|v|v.id),
+                    "autoReference":reference.is_some_and(|v|v.automatic)
                 })
             })
             .collect();

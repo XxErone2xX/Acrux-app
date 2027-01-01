@@ -2052,7 +2052,7 @@ fn desktop_job(
     #[cfg(desktop)]
     if recording {
         #[cfg(target_os = "macos")]
-        macos::focus_route()?;
+        macos::focus_recording()?;
         #[cfg(not(target_os = "macos"))]
         desktop::focus_game()?;
     } else {
@@ -2467,7 +2467,7 @@ fn apply_biome(edit: biome::Edit) -> Result<biome::Status, String> {
         }
         drop(state);
         #[cfg(desktop)]
-        let cursor = server_check::join_cursor();
+        let cursor = biome::LaunchLogs::snapshot();
         launch_biome_server(&link)?;
         state = runtime();
         // Retain unrelated fields saved while the OS opened Roblox.

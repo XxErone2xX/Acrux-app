@@ -80,7 +80,7 @@ const savedPage = restore<string>(tabKey, "home");
 const lastPage = savedPage as Page;
 let page: Page = tabs.some(([id]) => id === lastPage) ? lastPage : "home";
 let current: Status | undefined;
-let biome: BiomeStatus = { settings: defaultBiome, current: null, watching: false, message: "꺼짐", logs: [], history: [], owner: "", job: null, safe: true, safeLeft: 60, held: null };
+let biome: BiomeStatus = { settings: defaultBiome, current: null, watching: false, stoppedOnExit: false, message: "꺼짐", logs: [], history: [], owner: "", job: null, safe: true, safeLeft: 60, held: null };
 let transport = { connection: "off", testOutput: "", testUntil: 0, access: "off", quiet: false };
 let online: { online: number | null; share: boolean } = { online: null, share: true };
 let busy = false;
@@ -253,7 +253,7 @@ function movementPage() {
     + card("movement-goal", "길 기록",
       text("스폰 재설정 후 패드가 나타나면 직접 걸어가세요. 목적지에서 ■로 멈춘 뒤 [도착]을 누르세요.", 13, "fg")
       + text("W 위 · A 왼쪽 · S 아래 · D 오른쪽. 한 번 눌러 이동하고 다시 눌러 멈춥니다. 가운데 ■는 이동 정지입니다.", 12)
-      + text("[정지]는 저장하지 않고 기록을 취소합니다. 재생할 때는 기록할 때와 같은 방향과 이동 속도를 유지하세요.", 12)
+      + text("스폰에서 카메라를 돌리지 말고 같은 방향과 속도로 출발하세요. 도감을 열 필요는 없습니다. [정지]를 누르면 기록이 취소됩니다.", 12)
       + '<p class="readout" id="movement-routes"></p>'
       + `<div class="buttons">${button("낚시 장소 길 기록", "record:fish")}${button("판매 장소 길 기록", "record:sell")}</div>`
       + text("스폰에서 1초간 걸은 거리를 8칸으로 기록합니다. 지형으로 저장한 이전 길은 한 번 다시 기록하세요. 다른 설정은 유지됩니다.", 12))
@@ -372,7 +372,7 @@ function biomePage() {
     + text("서버 이탈이 확인되면 모든 매크로와 자동 복귀가 멈춥니다. 등록된 웹후크마다 macro stop을 한 번 보냅니다.", 12))
   + card("wireless", "무선 디버깅 연결",
     text("로블록스 로그로 바이옴을 읽으려면 로그를 읽을 권한이 필요해요. 안드로이드의 무선 디버깅 기능으로 Acrux 가 이 폰에 직접 연결해요 [ 안드로이드 11 이상, 와이파이 필요 ]")
-    + '<p id="adb-state" class="readout"></p>'
+    + '<p id="adb-state" class="readout" role="status"></p>'
     + ["1. 설정 → 휴대전화 정보 → 소프트웨어 정보 → '빌드 번호' 7번 눌러서 개발자 옵션 켜기",
       "2. 아래 [페어링 시작] → 개발자 옵션 → 무선 디버깅 켜기 → '페어링 코드로 기기 페어링'",
       "3. 코드 창을 띄운 채로 화면 위를 내려서 Acrux 알림의 [코드 입력] 에 6자리 코드",
@@ -592,6 +592,10 @@ function applyStatus() {
   }
   if (page === "bot") setText("server-positions", serverButtons.map(([key,label]) => (nav.positions[key] ? "✓ " : "· ") + t(label)).join("\n"));
   setText("online-count", online.online === null ? "--" : String(online.online));
+  const wireless = document.getElementById("adb-state");
+  if (wireless && wireless.dataset.connection !== transport.connection) {
+    wireless.dataset.connection = transport.connection;
+  }
   setText("adb-state", t(transport.connection === "ok" ? "✓ 무선 디버깅 연결됨" : transport.connection === "pair" ? "무선 디버깅 페어링 필요" : "무선 디버깅 연결 안 됨"));
   setText("biome-state", t("지금 바이옴: {0} · {1}").replace("{0}", biome.current ?? "-").replace("{1}", t(biome.message)));
   setText("biome-test-output", transport.testOutput || t("아직 기록 없음"));

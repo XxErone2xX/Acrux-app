@@ -44,6 +44,7 @@ function desktop(options = {}) {
     }
     if (name === 'online_status') { if (options.onlineError) throw new Error(options.onlineError); return { share: true, online: 12 }; }
     if (name === 'desktop_mac_access' && options.access) return structuredClone(options.access);
+    if (name === 'desktop_record' && options.recordError) throw new Error(options.recordError);
     if (name === 'desktop_snapshot' && options.snapshotError) throw new Error(options.snapshotError);
     if (name === 'desktop_snapshot') return options.snapshot;
     if (name === 'desktop_link' && payload.site === 'update') return;
@@ -81,7 +82,8 @@ function desktop(options = {}) {
     './biome': {
       biomeStatus: async () => {
         if (options.biomeError) throw new Error(options.biomeError);
-        return { settings: { enabled: options.monitor ?? false }, history: [], current: null, owner: '', watching: false };
+        return { settings: { enabled: options.monitor ?? false }, history: [], current: null, owner: '', watching: false,
+          stoppedOnExit: options.stoppedOnExit ?? false };
       },
       saveBiome: async (field, value) => {
         calls.push(['save_biome', { field, value }]);
@@ -564,15 +566,15 @@ test('shared desktop movement panel distinguishes spawn routes and stable input 
   assert.equal(stable.routeOk(current), false);
 });
 
-test('Mac permission panel shows only missing grants and never retries game input on focus', async () => {
-  const access = { capture: false, input: true };
+test('Mac preview asks only for capture and never retries game input on focus', async () => {
+  const access = { capture: false, input: false, monitor: false };
   const app = desktop({ access, snapshotError: 'macOS 권한 확인 · 화면 기록' });
   assert.match((await app.api('game_view', {})).error, /화면 기록/);
   await flush();
   const dialogs = () => app.elements.filter(e => e.className === 'card mac-access' && e.open);
   assert.equal(dialogs().length, 1);
   assert.ok(app.elements.some(e => e.textContent === '화면 기록 · 확인 필요'));
-  assert.ok(app.elements.some(e => e.textContent === '손쉬운 사용 · 허용됨'));
+  assert.ok(!app.elements.some(e => /손쉬운 사용|입력 모니터링/.test(e.textContent)));
   assert.equal(app.elements.filter(e => e.textContent === '허용 요청' && !e.hidden).length, 1);
   app.elements.find(e => e.textContent === '허용 요청' && !e.hidden).emit('click');
   await flush();
@@ -588,6 +590,27 @@ test('Mac permission panel shows only missing grants and never retries game inpu
   assert.equal(app.calls.some(([cmd]) => cmd === 'macro_action'), false);
   dialogs()[0].close();
   assert.equal(app.focus.size, 0);
+});
+
+test('Mac recording shows keyboard monitoring, never prompts on focus or starts a second recording', async () => {
+  const access = { capture: false, input: true, monitor: false };
+  const app = desktop({ access, recordError: 'macOS 권한 확인 · 입력 모니터링' });
+  await app.api('state', {});
+  await app.api('move_record', { place: 2 });
+  await flush();
+  const checks = () => app.calls.filter(([name]) => name === 'desktop_mac_access').map(([,p]) => p.action);
+  assert.deepEqual(checks(), ['status']);
+  assert.ok(app.elements.some(e => e.textContent === '입력 모니터링 · 확인 필요'));
+  assert.ok(!app.elements.some(e => e.textContent === '화면 기록 · 확인 필요'));
+  app.elements.find(e => e.textContent === '허용 요청' && !e.hidden).emit('click');
+  await flush();
+  assert.deepEqual(checks(), ['status', 'monitor', 'monitorSettings']);
+  access.monitor = true;
+  for (const listener of app.focus) listener();
+  await flush();
+  assert.deepEqual(checks(), ['status', 'monitor', 'monitorSettings', 'status']);
+  assert.ok(app.elements.some(e => e.textContent === '입력 모니터링 · 허용됨'));
+  assert.equal(app.calls.filter(([cmd]) => cmd === 'desktop_record').length, 1);
 });
 
 test('editing live settings and saving after an F7 stop never restart the spawn route', async () => {
@@ -653,7 +676,10 @@ test('biome start awaits a pending link edit and a native exit stays off on the 
   assert.equal((await start).enabled, true);
   assert.equal((await app.api('poll', {})).biome.enabled, true);
   options.monitor = false;
-  assert.equal((await app.api('poll', {})).biome.enabled, false);
+  options.stoppedOnExit = true;
+  const afterExit = (await app.api('poll', {})).biome;
+  assert.equal(afterExit.enabled, false);
+  assert.equal(afterExit.stoppedOnExit, true);
   await app.api('set_config', { patch: { online_share: true } });
   assert.deepEqual(actions(), [true]);
   assert.equal(app.stored().biome.enabled, false);

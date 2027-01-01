@@ -15,6 +15,7 @@ export interface BiomeStatus {
   settings: BiomeSettings;
   current: string | null;
   watching: boolean;
+  stoppedOnExit: boolean;
   message: string;
   logs: string[];
   history: [number, string][];

@@ -79,6 +79,7 @@ E = [
     ["대화 버튼을 먼저 지정하세요.", "Set the Talk button first.", "会話ボタンを先に指定してください。"],
     ["낚시 자동 보정을 먼저 실행하세요.", "Run fishing calibration first.", "釣りの自動補正を先に実行してください。"],
     # 스폰 기준 이동
+    ["스폰에서 카메라를 돌리지 말고 같은 방향과 속도로 출발하세요. 도감을 열 필요는 없습니다. [정지]를 누르면 기록이 취소됩니다.", "Start at spawn with the same direction and speed. Keep the camera still. You can leave Collection closed. [Stop] cancels recording.", "スポーンでカメラを回さず、同じ向きと速度で出発してください。図鑑を開く必要はありません。［停止］で記録を取り消します。"],
     ["게임 입력을 먼저 준비하세요.", "Enable game input first.", "ゲーム入力を有効にしてください。"],
     ["스폰 타일 경로를 저장했습니다.", "Saved the tile route from spawn.", "スポーンからのタイル経路を保存しました。"],
     ["스폰과 이동 거리", "Spawn and travel distance", "スポーンと移動距離"],
