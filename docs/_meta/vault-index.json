@@ -125,7 +125,7 @@
       ],
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "b8df77e236bdddc2c8eab62c72e334381de9cc28fbff3b320a0615925cb7688f",
+      "sha256": "a24d11dc7ec99184643e5a9d0e40d3c86c7fe7fa22c9e43590bed2cc36942f8d",
       "outbound": [
         "D-001",
         "D-004",
@@ -524,7 +524,7 @@
       ],
       "path": "docs/next.md",
       "title": "Acrux 알파 (Tauri)",
-      "sha256": "351e852ee89f149af75dacfebd64439702db9e7684d4daec1a4f8a91bf71d0ba",
+      "sha256": "0ef065a0b478fd389f06e63e358a0710d8192d9e87f5eedd9d2caab2323a4f12",
       "outbound": [
         "D-004",
         "current-now",
@@ -1472,7 +1472,7 @@
       ],
       "path": "docs/verification/alpha-117-update.md",
       "title": "알파 #117 이후 PC 자동 업데이트 검사",
-      "sha256": "7acc0e4cc9ad2134a842385ae5eb035e50a462b12832fc6f4cf5f9d68e3d9df2",
+      "sha256": "afc0d9582e2166aa3a42e308aa47ab29dd6acc9da40a1ec5aec75ee9125c5763",
       "outbound": [
         "D-001",
         "flow-desktop-update",

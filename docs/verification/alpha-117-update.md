@@ -30,6 +30,16 @@ related: [D-001, flow-desktop-update, verify-window-input, tasks, verify-alpha-1
 | 로컬 수정본 · Linux | APP-06 | 트레이 복귀, 닫은 알림 다시 열기, 재시작 후 설치, 설치 중단 복구, 오프라인 실행과 설정 보존 확인 | Windows·macOS 실기기에서 같은 순서로 검사 | [실행 검사](#실행-검사) |
 | 로컬 수정본 · 공통 | APP-06 | Linux Rust 193개 통과, 4개 제외. 프런트엔드 빌드와 테스트 36개 통과. Windows x64 MSVC와 macOS arm64 대상 Rust 코드 및 테스트의 컴파일 검사 통과 | Apple SDK를 사용하는 네이티브 빌드와 실제 설치 확인 | [인수 작업 WP-002](../tasks/README.md#작업-목록) |
 
+## 알파 124 배포
+
+2027년 1월 2일(한국 시간) [dev의 b161d71](https://github.com/XxErone2xX/Acrux-app/commit/b161d71b7a4ad338bcf8cbfababb6227b20b81bc)에서 만든 [알파 #124](https://github.com/XxErone2xX/Acrux-app/actions/runs/53228068405)의 [전체 패키지](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-b161d71b7a4ad338bcf8cbfababb6227b20b81bc)를 공개했다. #123은 릴링 성능 검사 후 새 빌드로 교체해 배포하지 않았다. 정식판은 변경하지 않았다.
+
+- 배포 파일 7개의 SHA-256과 소스 묶음의 206개 파일을 확인했다. PC 세 플랫폼의 업데이트 서명과 각 실행 파일의 해시를 확인했다. Windows·Android·Linux·macOS 업데이트 정보가 모두 #124와 같은 커밋을 가리켰다.
+- 공개 APK와 세 PC 플랫폼에 포함된 프런트엔드가 검사한 로컬 빌드와 일치했다. GitHub의 Windows Rust 검사 229개와 macOS 검사 223개가 통과했다.
+- Android ARM64 버전 코드는 1000124다. #122와 서명 인증서가 같고 권한 12개에 변화가 없었다. PC에서는 macOS Intel과 Apple Silicon 실행 파일에 새 동의 처리가 포함됐고 Linux DEB·RPM은 설치 형식 3바이트만 압축 배포본과 달랐다.
+- Arch Linux의 가상 화면과 별도 설정으로 공개 #122를 열어 #124 자동 설치와 [동의 팝업](route-learning.md#이동-상세와-동의-갱신)을 확인했다. 기존에 거절한 프로필에서 한 번 다시 물었다. Esc로 닫은 뒤 연결을 막고 원래 실행 파일로 다시 열어도 #124가 실행됐고 다시 묻지 않았다. 직접 지정한 화면 기준과 기존 낚시 설정을 유지했다.
+- 로컬 Linux 앱에서 예전에 공유하던 설정으로도 상세 동의가 자동으로 켜지지 않고, 공유를 선택한 뒤 재시작하면 선택이 유지됐다. 실기기의 Android 팝업, Windows와 Mac의 실제 설치, 게임 도착률과 낚시 성공률은 별도로 확인해야 한다.
+
 ## 알파 122 배포
 
 2027년 1월 1일 22시 22분(한국 시간)에 [dev의 9624d90](https://github.com/XxErone2xX/Acrux-app/commit/9624d907be67ec2416dd7d694bff558113d8ee6e)에서 만든 [알파 #122](https://github.com/XxErone2xX/Acrux-app/actions/runs/53142289770)의 [전체 패키지](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-9624d907be67ec2416dd7d694bff558113d8ee6e) 공개를 확인했다. [Mac 길 기록, 서버 전환, Android 릴링과 이동 보정](alpha-121-fixes.md)을 수정했다. 정식 최신 릴리스는 v3.3.16을 유지했다.

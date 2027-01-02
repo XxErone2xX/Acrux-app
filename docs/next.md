@@ -21,7 +21,7 @@ related: [current-now, verify-alpha-114-fixes, verify-alpha-115-fixes, verify-ro
 
 ## 받기
 
-[알파 #122 플랫폼별 다운로드](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-9624d907be67ec2416dd7d694bff558113d8ee6e) · [배포 및 업데이트 검사](verification/alpha-117-update.md#알파-122-배포)
+[알파 #124 플랫폼별 다운로드](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-b161d71b7a4ad338bcf8cbfababb6227b20b81bc) · [배포 및 업데이트 검사](verification/alpha-117-update.md#알파-124-배포)
 
 - [Acrux-Alpha.apk](https://github.com/XxErone2xX/Acrux-app/releases/download/alpha/Acrux-Alpha.apk) — Android (arm64) · 패키지 `com.acrux.next` (정식 앱과 따로 깔림)
 - [Acrux-Alpha.exe](https://github.com/XxErone2xX/Acrux-app/releases/download/alpha/Acrux-Alpha.exe) — Windows
