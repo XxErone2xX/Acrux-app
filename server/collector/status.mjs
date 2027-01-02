@@ -1,4 +1,5 @@
 // Local, read-only totals. Never open an HTTP query interface for samples.
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -6,6 +7,7 @@ import { rejectionKeys } from "./schema.mjs";
 
 function totals(name, sql) {
   const path = join(homedir(), ".local", "share", "acrux-collector", name + ".sqlite");
+  if (name === "route-details" && !existsSync(path)) return null;
   const db = new DatabaseSync(path, { readOnly: true });
   try {
     db.exec("PRAGMA busy_timeout = 2000");
@@ -47,3 +49,9 @@ if (runs.measured) {
   for (const key of rejectionKeys) if (runs[key]) console.log(`  ${labels[key]} ${runs[key]}회`);
 }
 console.log(`타일 후보 ${tiles.candidates}개 (${tiles.n}묶음)`);
+const details = totals("route-details", `SELECT count(*) AS n,
+  count(*) FILTER (WHERE json_extract(payload,'$.end') = 'interrupted') AS stopped,
+  count(*) FILTER (WHERE json_extract(payload,'$.end') = 'cancelled') AS cancelled,
+  coalesce(sum(json_array_length(payload,'$.path')),0) AS points,
+  coalesce(sum(json_array_length(payload,'$.frames')),0) AS frames FROM samples`);
+if (details) console.log(`이동 상세 ${details.n}건 · 입력 중단 ${details.stopped}건 · 취소 ${details.cancelled}건 · 좌표 ${details.points}개 · 명암 표본 ${details.frames}개`);

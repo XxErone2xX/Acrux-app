@@ -1,6 +1,8 @@
-//! Opt-in collection of labelled route outcomes. A ticket belongs to one walk,
+//! Opt-in collection of route data. A ticket belongs to one walk,
 //! never to an installation, person, map, or game session.
-use super::{Data, Goal, Learning, Record, ResultKind, Shortcut, Tile, HISTORY, MAX_HINTS};
+use super::{
+    detail::Detail, Data, Goal, Learning, Record, ResultKind, Shortcut, Tile, HISTORY, MAX_HINTS,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -13,6 +15,15 @@ use std::{
 const URL: &str = "https://acruxmacro.com/api/route-results";
 const TILE_URL: &str = "https://acruxmacro.com/api/tile-candidates";
 const BATCH: usize = 8;
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Stream {
+    Results,
+    Tiles,
+    Details,
+}
+use Stream::*;
+const STREAMS: [Stream; 3] = [Results, Tiles, Details];
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -78,10 +89,20 @@ pub(super) fn valid_id(id: &str) -> bool {
 // The disk format is typed: no raw JSON from a profile is forwarded.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-enum Destination {
+pub(super) enum Destination {
     Fish,
     Shop,
     Place,
+}
+
+impl From<Goal> for Destination {
+    fn from(goal: Goal) -> Self {
+        match goal {
+            Goal::Fish => Self::Fish,
+            Goal::Shop => Self::Shop,
+            Goal::Place(_) => Self::Place,
+        }
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -111,11 +132,7 @@ impl Outcome {
         let n = r.changes.max(1);
         Self {
             ticket,
-            goal: match r.goal {
-                Goal::Fish => Destination::Fish,
-                Goal::Shop => Destination::Shop,
-                Goal::Place(_) => Destination::Place,
-            },
+            goal: r.goal.into(),
             result: r.result,
             legs: r.legs,
             planned_ms: r.planned_ms,
@@ -142,32 +159,37 @@ struct Candidates {
 pub(super) struct Outbox {
     results: VecDeque<Outcome>,
     tiles: VecDeque<Candidates>,
+    #[serde(default, skip_serializing_if = "VecDeque::is_empty")]
+    pub details: VecDeque<Detail>,
 }
 
 impl Outbox {
     pub(super) fn empty(&self) -> bool {
-        self.results.is_empty() && self.tiles.is_empty()
+        STREAMS.iter().all(|&stream| self.count(stream) == 0)
     }
 
-    pub(super) fn clear(&mut self, tiles: bool) {
-        if tiles {
-            self.tiles.clear();
-        } else {
-            self.results.clear();
+    pub(super) fn clear(&mut self, stream: Stream) {
+        match stream {
+            Results => self.results.clear(),
+            Tiles => self.tiles.clear(),
+            Details => self.details.clear(),
         }
     }
 
-    pub(super) fn count(&self, tiles: bool) -> usize {
-        if tiles {
-            self.tiles.len()
-        } else {
-            self.results.len()
+    pub(super) fn count(&self, stream: Stream) -> usize {
+        match stream {
+            Results => self.results.len(),
+            Tiles => self.tiles.len(),
+            Details => self.details.len(),
         }
     }
 
-    pub(super) fn valid(&self, sharing: bool, share_tiles: bool) -> bool {
+    pub(super) fn valid(&self, sharing: bool, share_tiles: bool, details: bool) -> bool {
         (sharing || self.results.is_empty())
             && (share_tiles || self.tiles.is_empty())
+            && (details || self.details.is_empty())
+            && self.details.len() <= HISTORY
+            && self.details.iter().all(Detail::valid)
             && self.results.len() <= HISTORY
             && self.tiles.len() <= HISTORY
             && self
@@ -189,28 +211,47 @@ impl Data {
     // Includes #117 files with tickets still attached to the run. A ticket
     // can only be minted at departure, never by loading, labelling or retrying.
     pub(super) fn queue_confirmed(&mut self) {
-        for r in &mut self.runs {
+        self.runs.retain_mut(|r| {
             if r.result.label().is_none() {
-                continue;
+                return true;
             }
-            if let Some(ticket) = r.ticket.take() {
-                if self.sharing && self.outbox.results.len() < HISTORY {
+            if self.sharing && self.outbox.results.len() < HISTORY {
+                if let Some(ticket) = r.ticket.take() {
                     self.outbox.results.push_back(Outcome::new(ticket, r));
                 }
             }
-            if let Some(id) = r.tile_ticket.take() {
-                if self.share_tiles && self.outbox.tiles.len() < HISTORY {
+            if self.share_tiles && self.outbox.tiles.len() < HISTORY {
+                if let Some(id) = r.tile_ticket.take() {
                     let tiles: Vec<_> = r.labelled_tiles().copied().collect();
                     if !tiles.is_empty() {
                         self.outbox.tiles.push_back(Candidates { id, tiles });
                     }
                 }
             }
-        }
+            // Keep a single copy of shared records, in the durable queues.
+            // Never drop a pending label when the queue fills during review.
+            !r.collected || r.ticket.is_some() || r.tile_ticket.is_some()
+        });
     }
 }
 
 impl Learning {
+    pub(super) fn detail_batch(&self) -> Vec<Value> {
+        if !self.data.details_enabled() || self.walk.is_some() || self.problem {
+            return vec![];
+        }
+        self.data
+            .outbox
+            .details
+            .front()
+            .map(|r| {
+                let mut event = json!(r);
+                event["os"] = json!(std::env::consts::OS);
+                vec![event]
+            })
+            .unwrap_or_default()
+    }
+
     pub(super) fn tile_batch(&self) -> Vec<Value> {
         if !self.data.share_tiles || self.walk.is_some() || self.problem {
             return Vec::new();
@@ -241,17 +282,18 @@ impl Learning {
             .collect()
     }
 
-    pub(super) fn acknowledge(&mut self, batch: &[Value], tiles: bool) {
+    pub(super) fn acknowledge(&mut self, batch: &[Value], stream: Stream) {
         let unsent = |id: &str| !batch.iter().any(|v| v["id"] == id);
         let queue = &mut self.data.outbox;
-        let before = queue.count(tiles);
-        if tiles {
-            queue.tiles.retain(|r| unsent(&r.id));
-        } else {
-            queue.results.retain(|r| unsent(&r.ticket.id));
+        let before = queue.count(stream);
+        match stream {
+            Tiles => queue.tiles.retain(|r| unsent(&r.id)),
+            Results => queue.results.retain(|r| unsent(&r.ticket.id)),
+            Details => queue.details.retain(|r| unsent(&r.ticket.id)),
         }
-        // If a walk started during HTTP, its completion will persist receipts.
-        if before != queue.count(tiles) && self.walk.is_none() {
+        // The active replay is separate from the durable data. A late receipt
+        // can be flushed immediately without saving a partial replay.
+        if before != queue.count(stream) {
             self.save();
         }
     }
@@ -286,37 +328,37 @@ impl Learning {
         self.notify_collection();
     }
 
-    pub(super) fn start_batch(&mut self, tiles: bool, now: Instant) -> Vec<Value> {
-        let state = &self.upload[tiles as usize];
+    pub(super) fn start_batch(&mut self, stream: Stream, now: Instant) -> Vec<Value> {
+        let state = &self.upload[stream as usize];
         if state.sending || state.next.is_some_and(|at| at > now) {
             return vec![];
         }
-        let batch = if tiles {
-            self.tile_batch()
-        } else {
-            self.batch()
+        let batch = match stream {
+            Tiles => self.tile_batch(),
+            Results => self.batch(),
+            Details => self.detail_batch(),
         };
-        self.upload[tiles as usize].sending = !batch.is_empty();
+        self.upload[stream as usize].sending = !batch.is_empty();
         batch
     }
 
     pub(super) fn finish_batch(
         &mut self,
         batch: &[Value],
-        tiles: bool,
+        stream: Stream,
         accepted: bool,
         now: Instant,
     ) {
-        let state = &mut self.upload[tiles as usize];
+        let state = &mut self.upload[stream as usize];
         // A withdrawal or clear while HTTP was in flight invalidated this batch.
         if !state.sending {
             return;
         }
         state.sending = false;
-        if accepted || self.data.outbox.count(tiles) == 0 {
+        if accepted || self.data.outbox.count(stream) == 0 {
             *state = Upload::default();
             if accepted {
-                self.acknowledge(batch, tiles);
+                self.acknowledge(batch, stream);
             }
         } else {
             state.delay = (state.delay * 2).clamp(30, 900);
@@ -328,10 +370,10 @@ impl Learning {
         if self.walk.is_some() || self.problem {
             return None;
         }
-        [false, true]
+        STREAMS
             .into_iter()
-            .filter(|&tiles| self.data.outbox.count(tiles) != 0)
-            .filter_map(|tiles| self.upload[tiles as usize].next)
+            .filter(|&stream| self.data.outbox.count(stream) != 0)
+            .filter_map(|stream| self.upload[stream as usize].next)
             .min()
     }
 }
@@ -346,15 +388,35 @@ pub(super) struct Upload {
 #[derive(Deserialize)]
 struct Receipt {
     accepted: usize,
+    ids: Vec<String>,
+    schema: usize,
+}
+
+impl Receipt {
+    fn matches(&self, schema: usize, batch: &[Value]) -> bool {
+        self.schema == schema
+            && self.accepted == batch.len()
+            && self.ids.len() == batch.len()
+            && self
+                .ids
+                .iter()
+                .zip(batch)
+                .all(|(id, event)| event["id"] == *id)
+    }
 }
 
 pub(super) fn send(url: &str, batch: &[Value]) -> bool {
+    let schema = if batch.first().is_some_and(|r| r.get("frames").is_some()) {
+        2
+    } else {
+        1
+    };
     crate::biome::client()
         .ok()
         .and_then(|client| {
             let reply = client
                 .post(url)
-                .json(&json!({"schema":1,"results":batch}))
+                .json(&json!({"schema":schema,"results":batch}))
                 .send()
                 .ok()?;
             if !reply.status().is_success() {
@@ -362,12 +424,12 @@ pub(super) fn send(url: &str, batch: &[Value]) -> bool {
             }
             reply.json::<Receipt>().ok()
         })
-        .is_some_and(|r| r.accepted == batch.len())
+        .is_some_and(|r| r.matches(schema, batch))
 }
 
 pub(super) fn deliver(rx: mpsc::Receiver<()>, mut send_batch: impl FnMut(&str, &[Value]) -> bool) {
     // Network recovery wakes the worker. Routine profile saves do not
-    // bypass either queue's backoff or hold the runtime during HTTP.
+    // bypass any queue's backoff or hold the runtime during HTTP.
     loop {
         let deadline = crate::runtime().learning.next_retry();
         match deadline {
@@ -384,15 +446,41 @@ pub(super) fn deliver(rx: mpsc::Receiver<()>, mut send_batch: impl FnMut(&str, &
                 }
             }
         }
-        for (url, tiles) in [(URL, false), (TILE_URL, true)] {
-            let batch = crate::runtime().learning.start_batch(tiles, Instant::now());
+        for stream in STREAMS {
+            let url = if stream == Tiles { TILE_URL } else { URL };
+            let batch = crate::runtime()
+                .learning
+                .start_batch(stream, Instant::now());
             if batch.is_empty() {
                 continue;
             }
             let accepted = send_batch(url, &batch);
             crate::runtime()
                 .learning
-                .finish_batch(&batch, tiles, accepted, Instant::now());
+                .finish_batch(&batch, stream, accepted, Instant::now());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_count_or_an_unrelated_receipt_does_not_confirm_this_transfer() {
+        let batch = [json!({"id":"this"})];
+        assert!(serde_json::from_value::<Receipt>(json!({"accepted":1})).is_err());
+        for (id, schema, accepted, expected) in [
+            ("this", 2, 1, true),
+            ("other", 2, 1, false),
+            ("this", 1, 1, false),
+            ("this", 2, 0, false),
+        ] {
+            let receipt = Receipt {
+                ids: vec![id.to_owned()],
+                accepted,
+                schema,
+            };
+            assert_eq!(receipt.matches(2, &batch), expected);
         }
     }
 }

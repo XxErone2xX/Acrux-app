@@ -108,7 +108,7 @@ test("POST receipts survive restarts, stores are separate, and HTTP cannot read 
         assert.equal((await post(JSON.stringify(batch(record, {extra: true})))).status, 400);
         const response = await post(JSON.stringify(batch(record)));
         assert.equal(response.status, 200);
-        assert.deepEqual(await response.json(), { accepted: 1 });
+        assert.deepEqual(await response.json(), { schema: 1, accepted: 1, ids: [record.id] });
         received.push(record.id);
       }
     } finally {
@@ -159,4 +159,52 @@ test("source limit resets, idle retention expires, and only the newest 50,000 ro
     db.prune(now + 91 * 86400_000);
     assert.equal(count(), 49999);
   } finally { db.close(); }
+});
+
+const detail = (patch = {}) => ({ id:id(), os:"linux", build:123, policy:"phase-v1", visual:"noReference",
+  goal:"shop", end:"interrupted", stop:"deadline", elapsedMs:900, plannedMs:1500,
+  size:[1920,1080], legs:2, startedLeg:1, lowContrast:1, sizeChanged:0,
+  path:[[1,900000,0,-7200000,0,-1,false],[2,1500000,-4800000,-7200000,-1,0,true]],
+  frames:[[20,[15,0,0,0],[4294967295,0,0,0]]], attempts:1, checks:[[1,620,"noReference",0]], ...patch });
+const packet = r => ({schema:2,results:[r]});
+
+test("details accept typed route and contrast data only on the route endpoint", () => {
+  const d = detail();
+  assert.ok(validBatch(packet(d)));
+  assert.ok(validBatch(packet(detail({end:"unknown",stop:null}))));
+  assert.ok(validBatch(packet(detail({end:"cancelled",stop:null,visual:"off",frames:[],attempts:0,checks:[],lowContrast:0}))));
+  assert.equal(validBatch(packet(d),true),false);
+  assert.equal(validBatch(batch(d)),false);
+  assert.equal(validBatch({schema:2,results:[d,d]}),false);
+  for (const invalid of [
+    { image:"png" }, { chat:"text" }, { user:"id" }, { key:"route" }, { goal:"user-place" },
+    { end:"success" }, { stop:"message" }, { startedLeg:3 }, { size:[1,2,3] }, { size:[0,2] },
+    { path:[d.path[1],d.path[0]] }, { path:[d.path[0],[2,1500000,2400000001,0,1,1,true]] },
+    { visual:"off" }, { frames:[d.frames[0],d.frames[0]] }, { frames:[[1,[0,0,0,1],[4294967295,0,0,0]]] },
+    { frames:[[0,[0,0,0,0],[0,0,0,0]]] }, { frames:[...d.frames,"text"] }, { frames:Array(513).fill(null) },
+    { attempts:2 }, { checks:[[1,5,"noReference",1]] }, { checks:[[1,5,"message",0]] },
+  ]) assert.equal(validBatch(packet(detail(invalid))),false);
+});
+
+test("large probe submissions receive a matching ID after commit and stay out of outcome labels", async t => {
+  const dir=temp(t);
+  const server=collector(dir).listen(0,"127.0.0.1");
+  await once(server,"listening");
+  try {
+    const frames=Array.from({length:512},(_,i)=>[i*150,Array(4).fill(4294967295),Array(4).fill(4294967295)]);
+    const d=detail({frames, plannedMs:80000, path:[detail().path[0],[2,80000000,0,0,0,1,false]]});
+    const post=body=>fetch("http://127.0.0.1:"+server.address().port+"/api/route-results",
+      {method:"POST",body,headers:{"Content-Type":"application/json"}});
+    const payload=JSON.stringify(packet(d));
+    assert.ok(Buffer.byteLength(payload)>8192);
+    for (let i=0;i<2;i++) assert.deepEqual(await (await post(payload)).json(),{schema:2,accepted:1,ids:[d.id]});
+    assert.equal((await post("x".repeat(96*1024+1))).status,413);
+    assert.equal((await post(JSON.stringify(packet({...d,chat:"x"})))).status,400);
+    for (const name of ["route-results","tile-candidates","route-details"]) {
+      const db=new DatabaseSync(join(dir,name+".sqlite"),{readOnly:true});
+      try {
+        assert.equal(db.prepare("SELECT count(*) n FROM samples").get().n,name==="route-details"?1:0);
+      } finally {db.close();}
+    }
+  } finally { await new Promise(resolve=>server.close(resolve)); }
 });

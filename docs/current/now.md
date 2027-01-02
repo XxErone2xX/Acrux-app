@@ -15,6 +15,8 @@ related: [verify-biome-sessions, verify-device-input, verify-spawn-input, feedba
 
 2027년 1월 1일(한국 시간) 기준 정식 Windows는 [v3.3.16 · daaf183](https://github.com/XxErone2xX/Acrux-app/releases/tag/v3.3.16), 알파는 [#122 · 9624d90](https://github.com/XxErone2xX/Acrux-app/releases/tag/alpha-9624d907be67ec2416dd7d694bff558113d8ee6e)이다. [정식판 배포](../verification/release-protection.md#정식판-배포)와 [알파 배포](../verification/alpha-117-update.md#알파-122-배포)에 플랫폼별 검사를 기록했다.
 
+**dev · 이동 기록 공유**  [수집기와 앱 검증](../verification/route-learning.md#이동-상세와-동의-갱신)에서 동의 갱신, 스폰 기준 좌표와 화면 명암, 응답 유실과 기기 삭제를 확인했다. 사용자 기기의 자동 화면 기준 지정과 릴링 계수 학습을 제거했다.
+
 **알파 #122 · 낚시와 길 기록**  [최근 제보와 검증 결과](../verification/alpha-121-fixes.md)에 Mac 길 기록 권한, 비공개 서버 전환, Android 릴링과 첫 성공 경로의 화면 기준을 정리했다. Mac의 실제 키 입력·업데이트 후 권한 유지와 Android의 바이옴별 낚시 성공률은 실기기에서 확인해야 한다.
 
 **알파 #121 · 위상 보정**  PC와 Android에서 [두 장면의 시차를 비교](../verification/route-learning.md#위상-보정)해 걷는 시간을 조절한다. 기준 화면이 없거나 시차가 충돌하면 원래 입력을 이어 간다. 합성 재생과 기여 화면을 활용한 검사에서 보정 제안 수와 오차를 확인했다. 실기기 도착률은 미확인이다.

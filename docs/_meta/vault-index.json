@@ -125,7 +125,7 @@
       ],
       "path": "docs/current/now.md",
       "title": "현재 개발 상태",
-      "sha256": "fde840c81227ef9b6d7d485764b58bc466f935b6895d50be6ed7d41bc666a515",
+      "sha256": "b8df77e236bdddc2c8eab62c72e334381de9cc28fbff3b320a0615925cb7688f",
       "outbound": [
         "D-001",
         "D-004",
@@ -328,7 +328,7 @@
       ],
       "path": "docs/decisions/spawn-tiles.md",
       "title": "D-004 스폰에서 시작하는 타일 이동",
-      "sha256": "77011c12f5616b23fb6f09f139723db72768909ac96633bc326c6f53998a364d",
+      "sha256": "527c302c847b4e7588749c097f7d95c788d4213e34adcf628aede80c7d0d1092",
       "outbound": [
         "alpha-guide",
         "spec-acceptance",
@@ -336,8 +336,6 @@
         "spec-fishing",
         "tasks",
         "verify-alpha-114-fixes",
-        "verify-alpha-121-fixes",
-        "verify-direct-collection",
         "verify-route-arrival",
         "verify-route-learning",
         "verify-spawn-input",
@@ -460,7 +458,7 @@
       ],
       "path": "docs/mocs/domains.md",
       "title": "기능별 소스 위치",
-      "sha256": "5742f4f38e7d4eb132b01ebfee8d3da4a23fc0a6c570a4e7804bacc844179f79",
+      "sha256": "0ac7b72d750fd2696ec8b62baa3688f809103429087d0bfb442833aa65c85182",
       "outbound": [
         "D-004",
         "current-now",
@@ -526,7 +524,7 @@
       ],
       "path": "docs/next.md",
       "title": "Acrux 알파 (Tauri)",
-      "sha256": "df84069c102579df07b481c9357f4d8d98b0b84ec1604a0e78a9689d80dab969",
+      "sha256": "351e852ee89f149af75dacfebd64439702db9e7684d4daec1a4f8a91bf71d0ba",
       "outbound": [
         "D-004",
         "current-now",
@@ -616,7 +614,7 @@
       ],
       "path": "docs/spec/acceptance.md",
       "title": "인수 기준과 결정 사항",
-      "sha256": "4a5c0b50df034c26da31188a469cead8d801347cd019b31ffc5f0c611fecc885",
+      "sha256": "f96874c36c8e82f4ad34aa250e4c66465f9b36755752d3daadd263bd7dfc834c",
       "outbound": [
         "D-004",
         "spec-connections",
@@ -704,7 +702,7 @@
       ],
       "path": "docs/spec/app.md",
       "title": "앱과 공통 동작",
-      "sha256": "7d52b6f48c9de52d3c4aeb6acaf121b05149e1af6ef8ce40ff455d8565d57f3f",
+      "sha256": "86d95d25696cd1d44f152aa60871eb4dd0c463744bbf289169fd34f77b0dd3f3",
       "outbound": [
         "D-001",
         "D-003",
@@ -714,7 +712,6 @@
         "spec-home",
         "stable-mods",
         "verify-alpha-navigation",
-        "verify-direct-collection",
         "verify-release-protection",
         "verify-window-input"
       ],
@@ -830,7 +827,7 @@
       ],
       "path": "docs/spec/fishing.md",
       "title": "낚시·이동·판매",
-      "sha256": "2f10f5ad030fd8dda0c88b103a1214c3dc1afe98dd85b26d900dfb2ed85dc6cc",
+      "sha256": "fd2bdb4bbc0be4cc703631f95e24463518b3e55a4276813715e0c2afda4b4089",
       "outbound": [
         "D-004",
         "alpha-guide",
@@ -1550,7 +1547,6 @@
         "verify-route-learning"
       ],
       "inbound": [
-        "D-004",
         "current-now",
         "spec-fishing",
         "tasks",
@@ -1845,10 +1841,8 @@
         "verify-route-learning"
       ],
       "inbound": [
-        "D-004",
         "current-now",
         "feedback-alpha-117",
-        "spec-app",
         "tasks",
         "verify-alpha-117-update"
       ]
@@ -1947,6 +1941,7 @@
       "authority": "historical",
       "summary": "알파 #116 이후 dev에서 타일 높이 후보와 별도 동의, 지름길 시도, 연속 화면 보정의 오차와 도착 확인, 공통 보정식과 동의 기반 수집을 검사했다.",
       "owners": [
+        "src-tauri/src/trail/learning/detail.rs",
         "src-tauri/src/trail/terrain.rs",
         "src-tauri/src/trail/terrain/verified.json",
         "src-tauri/src/trail/terrain/tests.rs",
@@ -1989,7 +1984,7 @@
       ],
       "path": "docs/verification/route-learning.md",
       "title": "스폰 경로의 화면 보정과 도착 기록 검사",
-      "sha256": "97d030e727a58e97cb71309f8724e24be0a923b7d3c7a741c733528141341641",
+      "sha256": "a855b72516ae2dd5dffd43fa38bfa9c639a0ad29e1575a1747c428d3c5f2cc59",
       "outbound": [
         "D-004",
         "current-now",

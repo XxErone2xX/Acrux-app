@@ -1,4 +1,4 @@
-use crate::reel::{Learning, Pilot};
+use crate::reel::Pilot;
 use crate::tiles::{Tile, MINOR_PX};
 use crate::vision::{Bar, Button, ButtonTarget, Catch, Frame, Point, Rect, WindowFinder};
 use serde::{Deserialize, Serialize};
@@ -331,7 +331,6 @@ pub struct Fishing {
     panel_x_taps: u8,
     exit_retry_at: Option<f64>,
     testing: bool,
-    pub(crate) reel_log: Option<String>,
     bar_seen: u32,
     diamond_seen: bool,
     gone_at: Option<f64>,
@@ -340,7 +339,6 @@ pub struct Fishing {
     bar: Bar,
     controller: ReelControl,
     pilot: Pilot,
-    pub(crate) reel_learning: Learning,
     consecutive_failures: u32,
     ignore_bar_until: f64,
 }
@@ -375,7 +373,6 @@ impl Default for Fishing {
             panel_x_taps: 0,
             exit_retry_at: None,
             testing: false,
-            reel_log: None,
             bar_seen: 0,
             diamond_seen: false,
             gone_at: None,
@@ -384,7 +381,6 @@ impl Default for Fishing {
             bar: Bar::default(),
             controller: ReelControl::default(),
             pilot: Pilot::default(),
-            reel_learning: Learning::default(),
             consecutive_failures: 0,
             ignore_bar_until: 0.,
         }
@@ -537,7 +533,7 @@ impl Fishing {
         self.calibration_step = CalibrationStep::Find;
         self.bar = Bar::default();
         self.controller = ReelControl::default();
-        self.pilot = Pilot::new(self.reel_learning);
+        self.pilot = Pilot::default();
         self.phase(Phase::Calibrating, now, "Roblox에서 낚시 창을 열어 주세요.");
         Ok(())
     }
@@ -790,11 +786,6 @@ impl Fishing {
     }
 
     fn finish_result(&mut self, now: f64) {
-        if cfg!(target_os = "android") && self.tuning.adaptive && self.pilot.moved {
-            self.reel_learning = self.pilot.learning;
-            self.calibration_changed = true;
-            self.reel_log = Some(self.pilot.summary());
-        }
         let result = self.result.take();
         if self.testing {
             self.stop(match result {
@@ -809,10 +800,6 @@ impl Fishing {
             Some(Catch::Fail) => {
                 self.stats.fail += 1;
                 self.consecutive_failures += 1;
-                if cfg!(target_os = "android") && self.consecutive_failures % 6 == 0 {
-                    self.reel_learning = Learning::default();
-                    self.calibration_changed = true;
-                }
                 if cfg!(target_os = "android") && self.consecutive_failures >= 30 {
                     self.stop("릴링이 30회 연속 실패해 낚시를 중지했습니다.");
                     return;
@@ -865,7 +852,7 @@ impl Fishing {
     fn begin_calibration_reel(&mut self, now: f64) {
         self.bar.reset();
         self.controller = ReelControl::default();
-        self.pilot = Pilot::new(self.reel_learning);
+        self.pilot = Pilot::default();
         self.gone_at = None;
         self.calibration_step(
             CalibrationStep::Reel,
@@ -1190,7 +1177,7 @@ impl Fishing {
             self.observe_cast(now, frame, calibration, true);
             self.bar.reset();
             self.controller = ReelControl::default();
-            self.pilot = Pilot::new(self.reel_learning);
+            self.pilot = Pilot::default();
             self.gone_at = None;
             self.casts = 0;
             self.result_baseline = calibration

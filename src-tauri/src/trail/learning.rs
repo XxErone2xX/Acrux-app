@@ -1,5 +1,6 @@
-//! Advisory timing. The first confirmed trip supplies a missing reference, never controller gains.
+//! Advisory timing with fixed gains and explicitly pinned references.
 mod collection;
+mod detail;
 mod phase;
 mod screen;
 mod tiles;
@@ -7,7 +8,12 @@ use super::shortcut::Shortcut;
 use super::terrain::{Tile, BLOCKED, MAX_HINTS};
 use super::Segment;
 use crate::vision::Frame;
-use collection::Ticket;
+use collection::{
+    Stream::{Details, Results, Tiles},
+    Ticket,
+};
+#[cfg(desktop)]
+pub(crate) use detail::Stop;
 use screen::Sample;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -140,6 +146,8 @@ struct Record {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     tile_ticket: Option<String>,
     trace: Vec<Sample>,
+    #[serde(default)]
+    collected: bool,
 }
 
 impl Record {
@@ -163,6 +171,7 @@ struct Walk {
     windows: Vec<(u32, u32)>,
     consecutive: u32,
     checks: LegChecks,
+    tracking: Option<detail::Tracking>,
 }
 impl Walk {
     fn elapsed(&self, now: f64) -> u32 {
@@ -232,6 +241,12 @@ impl Walk {
         }
         // The reference is fixed at departure. Only new live evidence can change.
         self.checks.done = estimate.is_ok() || self.reference.is_empty();
+        if let Err(reason) = estimate {
+            let ms = self.position(now);
+            if let Some(t) = &mut self.tracking {
+                t.checks.push((index + 1, ms, Some(reason), 0));
+            }
+        }
         let (lag, confidence) = estimate.ok()?;
         // The scheduler asks before the end of the leg. Even a fully
         // confident prediction can only move its deadline by 8% or 100 ms.
@@ -239,6 +254,10 @@ impl Walk {
         let change = (lag * 1000. * FIXED_GAIN * confidence)
             .round()
             .clamp(-(limit as f32), limit as f32) as i32;
+        let ms = self.position(now);
+        if let Some(t) = &mut self.tracking {
+            t.checks.push((index + 1, ms, None, change));
+        }
         self.shift += change;
         self.record.delta_us = self.shift;
         self.record.changes += 1;
@@ -257,9 +276,9 @@ struct Data {
     runs: VecDeque<Record>,
     #[serde(default)]
     references: VecDeque<Reference>,
-    // Respect an explicit removal even after the original trip leaves history.
-    #[serde(default, skip_serializing_if = "VecDeque::is_empty")]
-    unpinned: VecDeque<(Goal, String, (usize, usize))>,
+    // Separate from legacy choices. An old opt-in never covers a trace.
+    #[serde(default)]
+    detail_consent: Option<bool>,
     #[serde(default)]
     sharing: bool,
     #[serde(default)]
@@ -272,17 +291,11 @@ struct Data {
 }
 
 impl Data {
-    fn select_reference(&mut self, id: i64, automatic: bool) -> bool {
-        // The reference outlives the original history entry. Pin its own
-        // copy even if the trip's temporary samples have already expired.
-        if !automatic {
-            if let Some(index) = self.references.iter().position(|r| r.id == id) {
-                let mut current = self.references.remove(index).unwrap();
-                current.automatic = false;
-                self.references.push_back(current);
-                return true;
-            }
-        }
+    fn details_enabled(&self) -> bool {
+        self.detail_consent == Some(true) && self.sharing && self.share_tiles
+    }
+
+    fn select_reference(&mut self, id: i64) -> bool {
         let Some(run) = self.runs.iter().find(|r| r.id == id) else {
             return false;
         };
@@ -290,29 +303,9 @@ impl Data {
             return false;
         }
         let same = |r: &Reference| r.matches(run.goal, &run.key, run.size);
-        let removed = |(goal, key, size): &(Goal, String, (usize, usize))| {
-            *goal == run.goal && *key == run.key && *size == run.size
-        };
-        if automatic {
-            if self.vision_off
-                || self.references.iter().any(same)
-                || self.unpinned.iter().any(removed)
-            {
-                return false;
-            }
-        } else {
-            self.references.retain(|r| !same(r));
-            self.unpinned.retain(|entry| !removed(entry));
-        }
+        self.references.retain(|r| !same(r));
         if self.references.len() >= REFERENCES {
-            // Existing profiles have only manual references. Never evict one implicitly.
-            if let Some(index) = self.references.iter().position(|r| r.automatic) {
-                self.references.remove(index);
-            } else if automatic {
-                return false;
-            } else {
-                self.references.pop_front();
-            }
+            self.references.pop_front();
         }
         self.references.push_back(Reference {
             id,
@@ -320,20 +313,9 @@ impl Data {
             key: run.key.clone(),
             size: run.size,
             trace: run.trace.clone(),
-            automatic,
+            automatic: false,
         });
         true
-    }
-
-    fn unpin(&mut self, id: Option<i64>) {
-        if let Some(index) = self.references.iter().position(|r| Some(r.id) == id) {
-            if let Some(r) = self.references.remove(index) {
-                self.unpinned.push_back((r.goal, r.key, r.size));
-                if self.unpinned.len() > HISTORY {
-                    self.unpinned.pop_front();
-                }
-            }
-        }
     }
 }
 
@@ -346,7 +328,7 @@ pub(crate) struct Learning {
     problem: bool,
     unreadable: bool,
     delivery: Option<std::sync::mpsc::SyncSender<()>>,
-    upload: [collection::Upload; 2],
+    upload: [collection::Upload; 3],
 }
 
 impl Learning {
@@ -357,7 +339,8 @@ impl Learning {
             return;
         }
         let read = || -> Option<Data> {
-            if path.metadata().ok()?.len() > 2_000_000 {
+            // 64 queued detail packets (<=96 KiB each) plus the old 2 MB budget.
+            if path.metadata().ok()?.len() > 9_000_000 {
                 return None;
             }
             let data: Data = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
@@ -368,9 +351,10 @@ impl Learning {
                         .any(|p| p[1].ms.saturating_sub(p[0].ms) < MIN_INTERVAL_MS)
                     || trace.iter().any(|p| p.ms > 451_000)
             };
-            if !data.outbox.valid(data.sharing, data.share_tiles)
+            if !data
+                .outbox
+                .valid(data.sharing, data.share_tiles, data.details_enabled())
                 || data.references.len() > REFERENCES
-                || data.unpinned.len() > HISTORY
                 || data
                     .references
                     .iter()
@@ -403,8 +387,13 @@ impl Learning {
         };
         match read() {
             Some(mut data) => {
+                let migrated = data.references.iter().any(|r| r.automatic);
+                data.references.retain(|r| !r.automatic);
                 data.queue_confirmed();
                 self.data = data;
+                if migrated {
+                    self.save();
+                }
             }
             None => {
                 self.problem = true;
@@ -493,13 +482,16 @@ impl Learning {
             .references
             .iter()
             .find(|r| r.matches(goal, &key, size));
-        let ticket = (self.data.sharing && self.data.outbox.count(false) < HISTORY)
+        let ticket = (self.data.sharing && self.data.outbox.count(Results) < HISTORY)
             .then(|| Ticket::new(!self.data.vision_off, reference.is_some()));
         let id = chrono::Utc::now()
             .timestamp_millis()
             .max(self.data.runs.back().map_or(1, |r| r.id + 1));
         let planned_ms = last.end_us / 1000;
+        let collected = self.data.details_enabled();
+        let track = collected && ticket.is_some() && self.data.outbox.count(Details) < HISTORY;
         let record = Record {
+            collected,
             id,
             key,
             goal,
@@ -518,7 +510,7 @@ impl Learning {
             tiles: Vec::new(),
             tile_ticket: (self.data.share_tiles
                 && !self.data.vision_off
-                && self.data.outbox.count(true) < HISTORY)
+                && self.data.outbox.count(Tiles) < HISTORY)
                 .then(|| uuid::Uuid::new_v4().simple().to_string()),
             trace: Vec::new(),
         };
@@ -531,10 +523,28 @@ impl Learning {
             capture_origin_ns: None,
             shift: 0,
             checks: LegChecks::default(),
+            tracking: track.then(detail::Tracking::default),
             consecutive: 0,
             windows,
         });
     }
+    pub fn step(&mut self, leg: usize) {
+        if let Some(w) = &mut self.walk {
+            if let Some(t) = &mut w.tracking {
+                if leg <= w.plan.len() {
+                    t.leg = leg;
+                }
+            }
+        }
+    }
+
+    #[cfg(desktop)]
+    pub fn interrupted(&mut self, reason: Stop) {
+        if let Some(t) = self.walk.as_mut().and_then(|w| w.tracking.as_mut()) {
+            t.stop = Some(reason);
+        }
+    }
+
     pub fn start(&mut self, now: f64) {
         if let Some(w) = &mut self.walk {
             w.start.get_or_insert(now);
@@ -606,6 +616,9 @@ impl Learning {
         let Some(w) = &mut self.walk else { return };
         let ms = w.position(now);
         if w.record.size != (frame.width, frame.height) {
+            if let Some(t) = &mut w.tracking {
+                t.resized = t.resized.saturating_add(1);
+            }
             w.consecutive = 0;
             return;
         }
@@ -621,6 +634,9 @@ impl Learning {
             w.record.trace.push(s);
             w.consecutive += 1;
         } else {
+            if let Some(t) = &mut w.tracking {
+                t.dim = t.dim.saturating_add(1);
+            }
             w.consecutive = 0;
         }
     }
@@ -640,8 +656,21 @@ impl Learning {
         r.elapsed_ms = elapsed;
         r.result = kind;
         r.samples = r.trace.len();
+        if let (Some(t), Some(ticket)) = (w.tracking, r.ticket.as_ref()) {
+            self.data
+                .outbox
+                .details
+                .push_back(detail::Detail::new(ticket.clone(), &r, &w.plan, t));
+        }
         if kind == ResultKind::Unknown {
             r.tiles = tiles::candidates(&w.plan, &r.trace);
+            // Only a summary and unlabelled candidates are needed for later
+            // feedback. No second copy of the uploaded probe sequence.
+            if r.collected {
+                r.trace.clear();
+                r.key.clear();
+                r.size = (0, 0);
+            }
             self.waiting = Some((r.id, now + 45.));
         } else {
             r.trace.clear();
@@ -659,7 +688,9 @@ impl Learning {
             r.changes,
             r.delta_us / 1000
         );
-        self.data.runs.push_back(r);
+        if !r.collected || (kind == ResultKind::Unknown && self.data.details_enabled()) {
+            self.data.runs.push_back(r);
+        }
         if self.data.runs.len() > HISTORY {
             self.data.runs.pop_front();
         }
@@ -703,24 +734,27 @@ impl Learning {
         };
         run.result = result;
         self.waiting = None;
-        let selected = self.data.select_reference(id, true);
-        let reference = if selected {
-            " · 화면 기준 자동 지정"
-        } else {
-            ""
-        };
         let status = if self.save() { "" } else { " · 저장 실패" };
-        Some(format!("길 도착 성공 · {evidence} 확인{reference}{status}"))
+        Some(format!("길 도착 성공 · {evidence} 확인{status}"))
     }
     fn set_sharing(&mut self, results: bool, tiles: bool) {
         self.data.sharing_decided = true;
         self.data.sharing = results;
         self.data.share_tiles = tiles;
-        for (index, allowed) in [results, tiles].into_iter().enumerate() {
+        let details = self.data.details_enabled();
+        for (stream, allowed) in [(Results, results), (Tiles, tiles), (Details, details)] {
             if !allowed {
-                self.data.outbox.clear(index == 1);
-                self.upload[index] = collection::Upload::default();
+                self.data.outbox.clear(stream);
+                self.upload[stream as usize] = collection::Upload::default();
             }
+        }
+        if !details {
+            if let Some(w) = &mut self.walk {
+                w.tracking = None;
+            }
+            // Neither earlier details nor their outstanding labels may be
+            // revived after withdrawal.
+            self.data.runs.retain(|r| !r.collected);
         }
         // Only departure can create a ticket. A new choice may revoke an
         // existing ticket but never adds one to a previous or current walk.
@@ -742,12 +776,7 @@ impl Learning {
 
     pub fn command(&mut self, action: &str, id: Option<i64>) -> Result<serde_json::Value, String> {
         if action == "needsConsent" {
-            return Ok(serde_json::Value::Bool(
-                !self.problem
-                    && !self.data.sharing_decided
-                    && !self.data.sharing
-                    && !self.data.share_tiles,
-            ));
+            return Ok(serde_json::Value::Bool(self.data.detail_consent.is_none()));
         }
         if action == "online" {
             if !self.data.outbox.empty() && (!self.problem || self.save()) {
@@ -776,13 +805,13 @@ impl Learning {
                     if self.waiting.is_some_and(|(i, _)| i == run.id) {
                         self.waiting = None;
                     }
-                    if run.result == ResultKind::Success {
-                        let id = run.id;
-                        self.data.select_reference(id, true);
-                    }
                 }
                 "acceptSharing" => self.set_sharing(true, true),
-                "declineSharing" => self.set_sharing(false, false),
+                "acceptDetails" | "declineSharing" => {
+                    let yes = action == "acceptDetails";
+                    self.data.detail_consent = Some(yes);
+                    self.set_sharing(yes, yes);
+                }
                 "share" | "withdraw" => self.set_sharing(action == "share", self.data.share_tiles),
                 "shareTiles" | "withdrawTiles" => {
                     self.set_sharing(self.data.sharing, action == "shareTiles")
@@ -793,17 +822,16 @@ impl Learning {
                     return Err("이동 후 다시 시도하세요.".into())
                 }
                 "reference" => {
-                    if !id.is_some_and(|id| self.data.select_reference(id, false)) {
+                    if !id.is_some_and(|id| self.data.select_reference(id)) {
                         return Err("화면 표본이 남아 있는 성공 기록을 선택하세요.".into());
                     }
                 }
-                "unpin" => self.data.unpin(id),
+                "unpin" => self.data.references.retain(|r| Some(r.id) != id),
                 "clear" => {
                     self.data.runs.clear();
                     self.data.outbox = collection::Outbox::default();
                     self.upload = Default::default();
                     self.data.references.clear();
-                    self.data.unpinned.clear();
                     self.waiting = None;
                     self.unreadable = false;
                 }
@@ -838,16 +866,16 @@ impl Learning {
                     "shortcut":r.shortcut,
                     "tiles":r.labelled_tiles().collect::<Vec<_>>(),
                     "canPin":r.result.label()==Some(true) && r.trace.len()>=3,
-                    "referenceId":reference.map(|v|v.id),
-                    "autoReference":reference.is_some_and(|v|v.automatic)
+                    "referenceId":reference.map(|v|v.id)
                 })
             })
             .collect();
         Ok(
             serde_json::json!({"enabled":!self.data.vision_off,"problem":self.problem,"runs":runs,
-            "shareTiles":self.data.share_tiles,"pendingTiles":self.data.outbox.count(true),
+            "shareTiles":self.data.share_tiles,"pendingTiles":self.data.outbox.count(Tiles),
+            "details":self.data.details_enabled(),"pendingDetails":self.data.outbox.count(Details),
             "reviewedTiles":super::terrain::reviewed_count(),
-            "sharing":self.data.sharing,"pending":self.data.outbox.count(false),"shortcuts":self.shortcuts_enabled()}),
+            "sharing":self.data.sharing,"pending":self.data.outbox.count(Results),"shortcuts":self.shortcuts_enabled()}),
         )
     }
 }

@@ -12,7 +12,7 @@ type Language = "ko" | "en" | "ja";
 type Page = "home" | "move" | "bot" | "items" | "fish" | "biome" | "log" | "settings";
 type Overlay = { visible: boolean; hideOnApp: boolean; alpha: number; debug: boolean; lang: Language };
 type Setup = "guide" | "updateApp" | "itemMenu" | "serverMenu" | "biome" | "accessibility" | "capture" | "stopCapture" | "appInfo" | "donate" | "overlay";
-type Reset = "reel" | "calibration" | "session" | "total" | "log";
+type Reset = "calibration" | "session" | "total" | "log";
 type GuideId = "ready" | "fish" | "move" | "sell";
 
 const translations = new Map<string, string[]>();
@@ -190,8 +190,7 @@ function fishing() {
     numberInput("입질 최대 대기 (초)", "넘으면 Exit 후 다시 던짐 · 기본 60", "biteSeconds", cfg?.biteSeconds ?? 60, 5, 600)
     + numberInput("누르는 시간 (ms)", "릴링 때 한 번 누르는 시간 · 기본 30", "clickMs", cfg?.clickMs ?? 30, 5, 200)
     + toggle("릴링 때 미니게임 창 위쪽을 누름", 'data-tuning="tapAbove"', cfg?.tapAbove ?? true)
-    + text("모바일은 미니게임 창 바로 아래가 Roll 버튼이라 위쪽 빈 화면 (캐릭터 쪽) 을 누름 · 끄면 창 아래를 누름", 12)
-    + row("릴링 측정값", "터치가 화면에 보이기까지 걸리는 시간 · 미니게임 속도를 낚시할 때마다 자동으로 재서 맞춤", button("초기화", "reset:reel"), "reel-measurement")) + move();
+    + text("모바일은 미니게임 창 바로 아래가 Roll 버튼이라 위쪽 빈 화면 (캐릭터 쪽) 을 누름 · 끄면 창 아래를 누름", 12)) + move();
 }
 
 const spawnFields: [keyof NavigationOptions, string, string, number, number, number][] = [
@@ -576,9 +575,6 @@ function applyStatus() {
     + t("성공 {0} · 쓰레기 {1} · 실패 {2}").replace("{0}", String(session.success)).replace("{1}", String(session.junk)).replace("{2}", String(session.fail))
     + "  (" + t("이번 실행") + ")");
   const positions = s?.positions;
-  const measured = s?.reelMeasurement;
-  setText("reel-measurement", measured ? t("터치 지연 {0}초").replace("{0}", measured[0].toFixed(2))
-    + (measured[1] ? " · " + t("누르는 자리 {0}번").replace("{0}", String(measured[1] + 1)) : "") : t("아직 없음 — 첫 릴링 때 잼"));
   setText("cal-state", [[t("대기 창"), positions?.panel], [t("미니게임 창"), positions?.reel], [t("결과창"), positions?.result]]
     .map(([name, pos]) => name + ": " + t(pos ? "있음" : "없음")).join("  ·  ")
     + (s?.calibrated ? "" : "\n→ " + t("로블록스에서 ⚙ → [낚시] → 낚시 자동 보정을 해야 함")));

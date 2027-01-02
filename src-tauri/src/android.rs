@@ -471,6 +471,9 @@ extern "system" fn Java_com_acrux_next_Native_routeStep(
         if index == 0 {
             state.learning.start_capture(crate::now(), now_ns);
         }
+        if index >= 0 {
+            state.learning.step(index as usize + 1);
+        }
         if let Some(log) = state
             .job
             .as_ref()

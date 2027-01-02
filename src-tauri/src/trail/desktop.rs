@@ -1,6 +1,6 @@
 //! Send only changed key states. One absolute clock for the whole path
 //! prevents polling and key dispatch latency accumulating at every turn.
-use super::Segment;
+use super::{learning::Stop, Segment};
 use std::time::{Duration, Instant};
 
 const KEYS: [u16; 5] = [0x57, 0x41, 0x53, 0x44, 0x20];
@@ -62,7 +62,7 @@ pub(crate) fn drive(
 ) -> bool {
     sample_walk(generation);
     let clock = Instant::now();
-    run_adjusted(
+    let result = dispatch(
         plan,
         valid,
         key,
@@ -71,6 +71,7 @@ pub(crate) fn drive(
         |i, seg| {
             let mut state = crate::runtime();
             if state.input_current(generation) {
+                state.learning.step(i);
                 state.push_log(seg.log(i, plan.len()));
             }
         },
@@ -82,7 +83,14 @@ pub(crate) fn drive(
                 0
             }
         },
-    )
+    );
+    if let Err(reason) = result {
+        let mut state = crate::runtime();
+        if state.input_current(generation) {
+            state.learning.interrupted(reason);
+        }
+    }
+    result.is_ok()
 }
 
 // A 4 ms keyboard poll can sample both (or neither) of two keys as
@@ -122,7 +130,20 @@ fn run(
     run_adjusted(plan, valid, key, now, sleep, report, |_| 0)
 }
 
+#[cfg(test)]
 fn run_adjusted(
+    plan: &[Segment],
+    valid: impl FnMut() -> bool,
+    key: impl FnMut(u16, bool) -> bool,
+    now: impl FnMut() -> Duration,
+    sleep: impl FnMut(Duration),
+    report: impl FnMut(usize, &Segment),
+    adjust: impl FnMut(usize) -> i32,
+) -> bool {
+    dispatch(plan, valid, key, now, sleep, report, adjust).is_ok()
+}
+
+fn dispatch(
     plan: &[Segment],
     mut valid: impl FnMut() -> bool,
     mut key: impl FnMut(u16, bool) -> bool,
@@ -130,15 +151,15 @@ fn run_adjusted(
     mut sleep: impl FnMut(Duration),
     mut report: impl FnMut(usize, &Segment),
     mut adjust: impl FnMut(usize) -> i32,
-) -> bool {
+) -> Result<(), Stop> {
     let mut held = [false; 5];
     let mut origin = None;
     let mut skipped = false;
     let mut shift = 0i64;
-    let mut success = !plan.is_empty();
+    let mut failure = plan.is_empty().then_some(Stop::Input);
     'walking: for (index, seg) in plan.iter().enumerate() {
         if !valid() {
-            success = false;
+            failure = Some(Stop::Target);
             break;
         }
         let start = *origin.get_or_insert_with(&mut now);
@@ -163,7 +184,11 @@ fn run_adjusted(
         skipped = false;
         if late(at) {
             // Never burst through missed turns after a process stall.
-            success = false;
+            failure = Some(if at >= until {
+                Stop::Deadline
+            } else {
+                Stop::Stall
+            });
             break;
         }
         let d = seg.input;
@@ -171,8 +196,12 @@ fn run_adjusted(
         for down in [false, true] {
             for (i, &vk) in KEYS.iter().enumerate() {
                 if next[i] == down && held[i] != down {
-                    if (down && late(now())) || !key(vk, down) {
-                        success = false;
+                    if down && late(now()) {
+                        failure = Some(Stop::Deadline);
+                        break 'walking;
+                    }
+                    if !key(vk, down) {
+                        failure = Some(Stop::Input);
                         break 'walking;
                     }
                     held[i] = down;
@@ -186,7 +215,7 @@ fn run_adjusted(
             let at = now();
             if at >= until {
                 if at - until > STALL {
-                    success = false;
+                    failure = Some(Stop::Stall);
                     break 'walking;
                 }
                 break;
@@ -205,7 +234,7 @@ fn run_adjusted(
             }
             sleep(CHECK_INTERVAL.min(until - at));
             if now() < until && !valid() {
-                success = false;
+                failure = Some(Stop::Target);
                 break 'walking;
             }
         }
@@ -213,11 +242,15 @@ fn run_adjusted(
     // Stop, focus loss, a failed key, or a normal finish must all release
     // every held key. No further key-down is attempted during cleanup.
     for (i, &vk) in KEYS.iter().enumerate().rev() {
-        if held[i] {
-            success &= key(vk, false);
+        if held[i] && !key(vk, false) {
+            failure.get_or_insert(Stop::Input);
         }
     }
-    success && valid()
+    match failure {
+        Some(reason) => Err(reason),
+        None if !valid() => Err(Stop::Target),
+        None => Ok(()),
+    }
 }
 
 #[cfg(test)]

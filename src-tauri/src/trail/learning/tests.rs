@@ -253,79 +253,41 @@ fn fixed_controller_is_identical_after_success_failure_or_no_label() {
 }
 
 #[test]
-fn first_confirmed_arrival_sets_a_reference_once_and_manual_selection_wins() {
-    let mut l = Learning::default();
-    let id = confirmed_route(&mut l);
-    assert_eq!(l.data.references[0].id, id);
-    assert!(l.data.references[0].automatic);
-    assert_eq!(replay(&mut l, 9), 75_000);
-    let unknown = l.data.runs.back().unwrap().id;
-    assert!(l.command("reference", Some(unknown)).is_err());
-    let next = confirmed_route(&mut l);
-    assert_eq!(l.data.references[0].id, id);
-    l.command("reference", Some(next)).unwrap();
-    assert!(!l.data.references[0].automatic);
-    let change = replay(&mut l, 9);
-    assert!(change > 0);
-    for _ in 0..HISTORY + 1 {
-        confirmed_route(&mut l);
-    }
-    assert_eq!(l.data.references.len(), 1);
-    assert_eq!(l.data.references[0].id, next);
-    assert_eq!(replay(&mut l, 9), change);
-    l.command("unpin", Some(next)).unwrap();
-    assert_eq!(replay(&mut l, 9), 0);
-}
-
-#[test]
-fn pinning_an_automatic_reference_still_works_after_the_trip_leaves_history() {
-    let mut l = Learning::default();
-    let id = confirmed_route(&mut l);
-    let next = confirmed_route(&mut l);
-    l.data.runs.pop_front();
-    assert_ne!(id, next);
-    assert_eq!(l.data.references[0].id, id);
-    l.command("reference", Some(id)).unwrap();
-    assert!(!l.data.references[0].automatic);
-    assert_eq!(l.data.references.len(), 1);
-    assert_eq!(l.data.runs[0].id, next);
-    assert_eq!(replay(&mut l, 9), 75_000);
-}
-
-#[test]
-fn removing_an_automatic_reference_survives_restart_until_explicit_selection() {
+fn no_automatic_reference_after_success_and_legacy_automatic_references_are_removed() {
     let dir = tempfile::tempdir().unwrap();
     let profile = dir.path().join("profile.json");
     let mut l = Learning::default();
     l.load(&profile);
-    let first = confirmed_route(&mut l);
-    let mut l = Learning::default();
-    l.load(&profile);
-    let status = l.command("status", None).unwrap();
-    assert_eq!(status["runs"][0]["autoReference"], true);
-    assert_eq!(status["runs"][0]["referenceId"], first);
-    assert_eq!(status["sharing"], false);
-    assert_eq!(status["shareTiles"], false);
-    l.command("unpin", Some(first)).unwrap();
-    let mut l = Learning::default();
-    l.load(&profile);
-    let next = confirmed_route(&mut l);
+    let id = confirmed_route(&mut l);
     assert!(l.data.references.is_empty());
-    l.command("reference", Some(next)).unwrap();
-    assert!(l.data.unpinned.is_empty());
-    assert!(replay(&mut l, 9) > 0);
-    l.command("unpin", Some(next)).unwrap();
-    l.command("clear", None).unwrap();
-    assert!(l.data.unpinned.is_empty());
+    assert_eq!(replay(&mut l, 9), 0);
+    let other = l.data.runs.back().unwrap().id;
+    l.command("success", Some(other)).unwrap();
+    assert!(l.data.references.is_empty());
+    l.command("reference", Some(id)).unwrap();
+    assert_eq!(replay(&mut l, 9), 75_000);
+    let mut old = l.data.references[0].clone();
+    old.automatic = true;
+    old.goal = Goal::Shop;
+    old.id += 1;
+    l.data.references.push_back(old);
+    assert!(l.save());
+    let mut reopened = Learning::default();
+    reopened.load(&profile);
+    assert_eq!(reopened.data.references.len(), 1);
+    assert_eq!(reopened.data.references[0].id, id);
+    reopened.command("unpin", Some(id)).unwrap();
+    confirmed_route(&mut reopened);
+    assert!(reopened.data.references.is_empty());
+    assert_eq!(replay(&mut reopened, 9), 0);
 }
 
 #[test]
-fn only_confirmed_success_with_enough_samples_can_supply_a_missing_reference() {
+fn manual_pin_requires_a_confirmed_success_with_enough_samples() {
     let mut l = Learning::default();
-    for (n, action, enabled) in [
-        (2, "success", true),
-        (8, "failure", true),
-        (8, "success", false),
+    for (n, action, valid) in [
+        (2, "success", false),
+        (8, "failure", false),
         (8, "success", true),
     ] {
         let id = start(&mut l, Goal::Place(2));
@@ -333,45 +295,10 @@ fn only_confirmed_success_with_enough_samples_can_supply_a_missing_reference() {
             sample(&mut l, id, i * 150, Some(i as u8));
         }
         l.finish(ResultKind::Unknown, 2.);
-        assert!(l.data.references.is_empty());
-        l.command(if enabled { "on" } else { "off" }, None).unwrap();
+        assert!(l.command("reference", Some(id)).is_err());
         l.command(action, Some(id)).unwrap();
-        l.command("on", None).unwrap();
+        assert_eq!(l.command("reference", Some(id)).is_ok(), valid);
     }
-    assert_eq!(l.data.references.len(), 1);
-    assert_eq!(l.data.references[0].id, l.data.runs.back().unwrap().id);
-    let id = start(&mut l, Goal::Shop);
-    for i in 0..5 {
-        sample(&mut l, id, i * 150, Some(i as u8));
-    }
-    l.finish(ResultKind::Unknown, 2.);
-    l.confirm(Goal::Shop, 3.).unwrap();
-    assert_eq!(l.data.references[1].id, id);
-}
-
-#[test]
-fn automatic_registration_never_displaces_manual_references_including_legacy_ones() {
-    let mut l = Learning::default();
-    baseline(&mut l);
-    let mut old = serde_json::to_value(l.data.references.pop_back().unwrap()).unwrap();
-    old.as_object_mut().unwrap().remove("automatic");
-    for i in 0..REFERENCES {
-        let mut r: Reference = serde_json::from_value(old.clone()).unwrap();
-        r.goal = Goal::Place(i);
-        r.id += i as i64;
-        l.data.references.push_back(r);
-    }
-    let id = confirmed_route(&mut l);
-    assert!(l
-        .data
-        .references
-        .iter()
-        .all(|r| !r.automatic && r.goal != Goal::Fish));
-    l.data.references[2].automatic = true;
-    assert!(l.data.select_reference(id, true));
-    assert_eq!(l.data.references.len(), REFERENCES);
-    assert_eq!(l.data.references.back().unwrap().id, id);
-    assert!(l.data.references.iter().all(|r| r.goal != Goal::Place(2)));
 }
 
 #[test]
@@ -734,15 +661,16 @@ fn first_prompt_preserves_each_117_permission_and_never_grants_on_read_or_write_
         let mut l = Learning::default();
         l.load(&file);
         assert!(!l.problem);
-        assert_eq!(l.command("needsConsent", None).unwrap(), !results && !tiles);
+        assert_eq!(l.command("needsConsent", None).unwrap(), true);
         assert_eq!((l.data.sharing, l.data.share_tiles), (results, tiles));
         assert_eq!(std::fs::read(&file).unwrap(), bytes);
     }
     std::fs::write(&file, "broken").unwrap();
     let mut broken = Learning::default();
     broken.load(&file);
-    assert_eq!(broken.command("needsConsent", None).unwrap(), false);
-    assert!(broken.command("acceptSharing", None).is_err());
+    assert_eq!(broken.command("needsConsent", None).unwrap(), true);
+    assert!(broken.command("acceptDetails", None).is_err());
+    assert!(!broken.data.details_enabled());
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "broken");
     let mut unwritable = Learning::default();
     unwritable.load(&dir.path().join("missing/profile.json"));
@@ -792,11 +720,11 @@ fn tile_ids_and_receipts_are_independent_and_persist_across_restarts() {
     let mut restart = Learning::default();
     restart.load(&profile);
     assert_eq!(restart.tile_batch(), tiles);
-    restart.acknowledge(&results, false);
+    restart.acknowledge(&results, Results);
     assert_eq!(restart.tile_batch(), tiles);
     restart.command("withdraw", None).unwrap();
     assert_eq!(restart.tile_batch(), tiles);
-    restart.acknowledge(&tiles, true);
+    restart.acknowledge(&tiles, Tiles);
     assert!(restart.tile_batch().is_empty());
     let id = jump_samples(&mut restart, Some(7));
     restart.command("success", Some(id)).unwrap();
@@ -867,7 +795,7 @@ fn retry_across_restarts_uses_only_the_same_public_fields_and_one_random_event_i
     let id = start(&mut restart, Goal::Place(27));
     restart.finish(ResultKind::Unknown, 2.);
     restart.command("success", Some(id)).unwrap();
-    restart.acknowledge(&first, false);
+    restart.acknowledge(&first, Results);
     assert_eq!(restart.batch().len(), 1);
     assert_eq!(restart.batch()[0]["goal"], "place");
     assert_ne!(restart.batch()[0]["id"], uuid);
@@ -1023,8 +951,8 @@ fn old_tickets_survive_history_rollover_and_only_matching_receipts_remove_them()
     while remaining > 0 {
         let batch = restored.batch();
         assert_eq!(batch.len(), 8);
-        restored.acknowledge(&batch, false);
-        restored.acknowledge(&batch, false);
+        restored.acknowledge(&batch, Results);
+        restored.acknowledge(&batch, Results);
         remaining -= batch.len();
         let status = restored.command("status", None).unwrap();
         assert_eq!(status["pending"], remaining);
@@ -1047,39 +975,39 @@ fn failed_uploads_retry_separately_and_do_not_bypass_a_walk_or_withdrawal() {
     l.command("shareTiles", None).unwrap();
     let id = jump_samples(&mut l, Some(4));
     l.command("failure", Some(id)).unwrap();
-    let results = l.start_batch(false, now);
-    let tiles = l.start_batch(true, now);
+    let results = l.start_batch(Results, now);
+    let tiles = l.start_batch(Tiles, now);
     assert_eq!(results.len(), 1);
     assert_eq!(tiles.len(), 1);
-    assert!(l.start_batch(false, now).is_empty());
-    l.finish_batch(&results, false, false, now);
-    l.finish_batch(&tiles, true, false, now);
+    assert!(l.start_batch(Results, now).is_empty());
+    l.finish_batch(&results, Results, false, now);
+    l.finish_batch(&tiles, Tiles, false, now);
     assert_eq!(l.next_retry(), Some(now + Duration::from_secs(30)));
-    assert!(l.start_batch(false, now).is_empty());
-    assert!(l.start_batch(true, now).is_empty());
+    assert!(l.start_batch(Results, now).is_empty());
+    assert!(l.start_batch(Tiles, now).is_empty());
     l.command("online", None).unwrap();
-    assert_eq!(l.start_batch(false, now), results);
-    assert_eq!(l.start_batch(true, now), tiles);
-    l.finish_batch(&tiles, true, false, now);
-    l.finish_batch(&results, false, true, now);
+    assert_eq!(l.start_batch(Results, now), results);
+    assert_eq!(l.start_batch(Tiles, now), tiles);
+    l.finish_batch(&tiles, Tiles, false, now);
+    l.finish_batch(&results, Results, true, now);
     assert!(l.batch().is_empty());
-    assert!(l.start_batch(true, now).is_empty());
+    assert!(l.start_batch(Tiles, now).is_empty());
     start(&mut l, Goal::Shop);
     l.command("online", None).unwrap();
-    assert!(l.start_batch(true, now).is_empty());
+    assert!(l.start_batch(Tiles, now).is_empty());
     l.cancel(0.8);
-    assert_eq!(l.start_batch(true, now), tiles);
+    assert_eq!(l.start_batch(Tiles, now), tiles);
     l.command("withdrawTiles", None).unwrap();
     l.command("online", None).unwrap();
     assert!(l.next_retry().is_none());
-    assert!(l.start_batch(true, now).is_empty());
+    assert!(l.start_batch(Tiles, now).is_empty());
     assert!(!l.data.share_tiles);
     l.command("shareTiles", None).unwrap();
     let id = jump_samples(&mut l, Some(4));
     l.command("failure", Some(id)).unwrap();
-    l.finish_batch(&tiles, true, false, now);
+    l.finish_batch(&tiles, Tiles, false, now);
     assert!(l.next_retry().is_none());
-    let next = l.start_batch(true, now);
+    let next = l.start_batch(Tiles, now);
     assert_eq!(next.len(), 1);
     assert_ne!(next[0]["id"], tiles[0]["id"]);
 }
@@ -1095,16 +1023,16 @@ fn automatic_retry_keeps_ids_and_caps_the_delay_at_fifteen_minutes() {
     let batch = l.batch();
     assert_eq!(batch.len(), 1);
     for wait in [30, 60, 120, 240, 480, 900, 900] {
-        assert_eq!(l.start_batch(false, now), batch);
-        l.finish_batch(&batch, false, false, now);
+        assert_eq!(l.start_batch(Results, now), batch);
+        l.finish_batch(&batch, Results, false, now);
         now += Duration::from_secs(wait);
         assert_eq!(l.next_retry(), Some(now));
         assert!(l
-            .start_batch(false, now - Duration::from_secs(1))
+            .start_batch(Results, now - Duration::from_secs(1))
             .is_empty());
     }
-    assert_eq!(l.start_batch(false, now), batch);
-    l.finish_batch(&batch, false, true, now);
+    assert_eq!(l.start_batch(Results, now), batch);
+    l.finish_batch(&batch, Results, true, now);
     assert!(l.next_retry().is_none());
     assert!(l.batch().is_empty());
 }
@@ -1144,18 +1072,33 @@ fn pending_receipts_end_to_end() {
     {
         let mut state = crate::runtime();
         state.learning.load(&dir.path().join("profile.json"));
+        let l = &mut state.learning;
+        l.command("acceptDetails", None).unwrap();
+        let id = jump_samples(l, Some(4));
+        l.command("failure", Some(id)).unwrap();
+        let id = start(l, Goal::Place(1234));
+        l.step(1);
+        sample(l, id, 150, Some(8));
+        l.finish(ResultKind::Interrupted, 1.);
+        start(l, Goal::Shop);
+        l.cancel(0.1);
         state.learning.delivery = Some(tx);
         state.learning.notify_collection();
     }
     let worker = std::thread::spawn(move || {
         let mut first = true;
+        let mut first_detail = true;
         collection::deliver(rx, |url, batch| {
             let endpoint = url.rsplit('/').next().unwrap();
             let url = format!("http://127.0.0.1:{port}/api/{endpoint}");
             assert!(collection::send(&url, batch));
             // Lose just the first receipt *after* commit. Tile batches must
             // still finish, then reconnecting must reuse the same IDs.
-            !std::mem::take(&mut first)
+            if batch[0].get("frames").is_some() {
+                !std::mem::take(&mut first_detail)
+            } else {
+                !std::mem::take(&mut first)
+            }
         })
     });
     let until = Instant::now() + Duration::from_secs(15);
@@ -1163,8 +1106,9 @@ fn pending_receipts_end_to_end() {
     loop {
         let mut state = crate::runtime();
         let l = &mut state.learning;
-        if !retried && l.next_retry().is_some() && l.data.outbox.count(true) == 0 {
-            assert_eq!(l.data.outbox.count(false), 17);
+        if !retried && l.next_retry().is_some() && l.data.outbox.count(Tiles) == 0 {
+            assert_eq!(l.data.outbox.count(Results), 18);
+            assert_eq!(l.data.outbox.count(Details), 3);
             l.command("online", None).unwrap();
             retried = true;
         }
@@ -1181,4 +1125,185 @@ fn pending_receipts_end_to_end() {
     let mut restart = Learning::default();
     restart.load(&file);
     assert!(!restart.problem && restart.data.outbox.empty());
+    assert!(restart.data.runs.iter().all(|r| !r.collected));
+}
+
+#[test]
+fn upgrade_asks_again_without_widening_a_legacy_grant_or_backfilling() {
+    for shared in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let profile = dir.path().join("profile.json");
+        let mut legacy = Learning::default();
+        legacy.load(&profile);
+        legacy.set_sharing(shared, shared);
+        let old = jump_samples(&mut legacy, Some(4));
+        let mut l = Learning::default();
+        l.load(&profile);
+        assert_eq!(l.command("needsConsent", None).unwrap(), true);
+        assert!(l.detail_batch().is_empty());
+        let current = start(&mut l, Goal::Shop);
+        l.command("acceptDetails", None).unwrap();
+        l.finish(ResultKind::Unknown, 2.);
+        for id in [old, current] {
+            l.command("failure", Some(id)).unwrap();
+        }
+        assert!(l.detail_batch().is_empty());
+        let mut next = Learning::default();
+        next.load(&profile);
+        assert_eq!(next.command("needsConsent", None).unwrap(), false);
+        assert!(next.data.details_enabled());
+        next.command("declineSharing", None).unwrap();
+        let mut reopened = Learning::default();
+        reopened.load(&profile);
+        assert_eq!(reopened.command("needsConsent", None).unwrap(), false);
+        confirmed_route(&mut reopened);
+        assert!(reopened.data.outbox.empty());
+    }
+}
+
+#[test]
+fn detail_snapshots_are_bounded_and_use_only_spawn_coordinates_and_contrast() {
+    let mut l = Learning::default();
+    l.command("acceptDetails", None).unwrap();
+    let id = start(&mut l, Goal::Place(3782));
+    l.step(1);
+    sample(&mut l, id, 0, None);
+    sample(&mut l, id, 150, Some(4));
+    assert_eq!(l.adjust(0, 1.7), 0);
+    #[cfg(desktop)]
+    l.interrupted(Stop::Deadline);
+    l.finish(ResultKind::Interrupted, 1.86);
+    let d = &l.detail_batch()[0];
+    assert_eq!(d["end"], "interrupted");
+    #[cfg(desktop)]
+    assert_eq!(d["stop"], "deadline");
+    assert_eq!(d["goal"], "place");
+    assert_eq!(d["startedLeg"], 1);
+    assert_eq!(
+        d["path"],
+        serde_json::json!([[1, 2000000, 0, -16000000, 0, -1, false]])
+    );
+    assert_eq!(
+        d["checks"],
+        serde_json::json!([[1, 1700, "noReference", 0]])
+    );
+    assert_eq!(d["size"], serde_json::json!(SIZE));
+    assert_eq!(d["lowContrast"], 1);
+    assert_eq!(d["frames"][0][0], 150);
+    for k in [
+        "name",
+        "key",
+        "trace",
+        "reference",
+        "chat",
+        "image",
+        "user",
+        "from",
+        "to",
+        "tiles",
+        "timestamp",
+    ] {
+        assert!(d.get(k).is_none());
+    }
+    assert!(l.batch().is_empty() && l.tile_batch().is_empty() && l.data.runs.is_empty());
+    l.command("clear", None).unwrap();
+    let plan: Arc<[Segment]> = (1..=4096)
+        .map(|i| Segment {
+            input: Input {
+                x: -1,
+                y: 0,
+                jump: false,
+            },
+            end_us: i * 100000,
+            x: -2_400_000_000,
+            y: 2_400_000_000,
+        })
+        .collect();
+    l.begin(Goal::Place(0), plan, SIZE, None);
+    l.start(0.);
+    l.step(4095);
+    let w = l.walk.as_mut().unwrap();
+    w.record.trace = (0..512)
+        .map(|i| Sample {
+            ms: i * 150,
+            signs: u128::MAX,
+            mask: u128::MAX,
+        })
+        .collect();
+    w.tracking.as_mut().unwrap().checks = (1..=2048)
+        .map(|i| (i, 300000, Some(Rejection::NoReference), 0))
+        .collect();
+    l.cancel(300.);
+    assert!(l.data.outbox.valid(true, true, true));
+    let d = &l.detail_batch()[0];
+    assert_eq!(d["path"][0][0], 1);
+    assert_eq!(d["path"][510][0], 4095);
+    assert_eq!(d["path"][511][0], 4096);
+    assert_eq!(d["frames"].as_array().unwrap().len(), 512);
+    assert_eq!(d["checks"].as_array().unwrap().len(), 128);
+    assert!(d.to_string().len() + 64 < 96 * 1024);
+}
+
+#[test]
+fn detail_ack_removes_the_only_probe_copy_while_an_unconfirmed_trip_can_still_be_labelled() {
+    use std::time::Instant;
+    let dir = tempfile::tempdir().unwrap();
+    let profile = dir.path().join("profile.json");
+    let open = || {
+        let mut l = Learning::default();
+        l.load(&profile);
+        assert!(!l.problem);
+        l
+    };
+    let mut l = open();
+    l.command("acceptDetails", None).unwrap();
+    let id = jump_samples(&mut l, Some(4));
+    assert!(l.data.runs[0].trace.is_empty());
+    assert!(l.data.runs[0].key.is_empty());
+    let now = Instant::now();
+    let detail = l.start_batch(Details, now);
+    assert_eq!(detail[0]["frames"].as_array().unwrap().len(), 5);
+    l.finish_batch(&detail, Details, false, now);
+    let mut l = open();
+    assert_eq!(l.start_batch(Details, now), detail);
+    l.finish_batch(&detail, Details, true, now);
+    let mut l = open();
+    assert!(l.detail_batch().is_empty());
+    l.command("failure", Some(id)).unwrap();
+    let summary = l.batch();
+    let tiles = l.tile_batch();
+    assert_eq!(summary[0]["id"], detail[0]["id"]);
+    assert_ne!(summary[0]["id"], tiles[0]["id"]);
+    assert_eq!(summary[0]["result"], "failure");
+    l.acknowledge(&summary, Results);
+    assert_eq!(open().tile_batch(), tiles);
+    l.acknowledge(&tiles, Tiles);
+    let l = open();
+    assert!(l.data.outbox.empty() && l.data.runs.is_empty() && l.data.references.is_empty());
+    let disk = std::fs::read_to_string(dir.path().join(STORE)).unwrap();
+    for k in ["frames", "checks", "trace", "path", "ticket", "outbox"] {
+        assert!(!disk.contains(k));
+    }
+}
+
+#[test]
+fn revocation_drops_pending_details_invalidates_receipts_and_cannot_rearm_a_walk() {
+    use std::time::Instant;
+    let mut l = Learning::default();
+    l.command("acceptDetails", None).unwrap();
+    confirmed_route(&mut l);
+    let now = Instant::now();
+    let first = l.start_batch(Details, now);
+    assert!(!first.is_empty());
+    start(&mut l, Goal::Shop);
+    l.command("declineSharing", None).unwrap();
+    l.command("acceptDetails", None).unwrap();
+    l.cancel(1.);
+    assert!(l.data.outbox.empty());
+    start(&mut l, Goal::Shop);
+    l.cancel(1.);
+    l.finish_batch(&first, Details, true, now);
+    assert_ne!(l.detail_batch()[0]["id"], first[0]["id"]);
+    l.command("declineSharing", None).unwrap();
+    assert!(l.data.outbox.empty());
 }

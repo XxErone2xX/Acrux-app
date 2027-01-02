@@ -119,7 +119,6 @@ struct Profile {
     biome: biome::Settings,
     online: online::Settings,
     discord: discord::Account,
-    reel_learning: reel::Learning,
     calibration: Option<Calibration>,
     fish_anchors: Vec<fishing::FishAnchor>,
     tuning: Tuning,
@@ -157,7 +156,6 @@ struct Status {
     game_available: bool,
     connection_message: String,
     calibrated: bool,
-    reel_measurement: Option<(f64, u8)>,
     positions: Option<CalibrationPositions>,
     phase: Phase,
     message: String,
@@ -383,7 +381,6 @@ impl Runtime {
                 }
             },
             calibrated: self.fishing.calibration.is_some(),
-            reel_measurement: self.fishing.reel_learning.measurement(),
             positions: self.fishing.calibration.map(Calibration::positions),
             phase: self.phase(),
             message: diagnostics::redact(&self.message()).into_owned(),
@@ -419,7 +416,6 @@ impl Runtime {
                     biome::load(profile.biome);
                     online::load(profile.online);
                     self.discord = profile.discord;
-                    self.fishing.reel_learning = profile.reel_learning.checked();
                     self.fishing.calibration = profile.calibration;
                     self.fishing.anchors = profile.fish_anchors;
                     self.totals = profile.totals;
@@ -465,7 +461,6 @@ impl Runtime {
             biome,
             online: online::settings(),
             discord: self.discord.clone(),
-            reel_learning: self.fishing.reel_learning,
             calibration: self.fishing.calibration,
             fish_anchors: self.fishing.anchors.clone(),
             tuning,
@@ -603,9 +598,6 @@ impl Runtime {
             self.block_fishing(self.fishing.message);
         }
         self.record();
-        if let Some(line) = self.fishing.reel_log.take() {
-            self.push_log(line);
-        }
         if std::mem::take(&mut self.fishing.calibration_changed) || changed {
             self.settings_error = self.save(self.fishing.tuning).err();
         }
@@ -1978,7 +1970,6 @@ fn save_macro_settings(
         biome: biome.clone(),
         online: online.clone(),
         discord: state.discord.clone(),
-        reel_learning: state.fishing.reel_learning,
         calibration: state.fishing.calibration,
         fish_anchors: state.fishing.anchors.clone(),
         tuning,
@@ -2208,7 +2199,10 @@ fn save_tuning(tuning: Tuning) -> Result<Status, String> {
 fn route_learning(action: String, id: Option<i64>) -> Result<serde_json::Value, String> {
     let mut state = runtime();
     let status = state.learning.command(&action, id)?;
-    if matches!(action.as_str(), "acceptSharing" | "share" | "shareTiles") {
+    if matches!(
+        action.as_str(),
+        "acceptDetails" | "acceptSharing" | "share" | "shareTiles"
+    ) {
         state.learning.connect_collection();
     }
     Ok(status)
@@ -2315,7 +2309,6 @@ fn clear_navigation() -> Result<(), String> {
 #[serde(rename_all = "camelCase")]
 enum Reset {
     Calibration,
-    Reel,
     Session,
     Total,
     Log,
@@ -2325,16 +2318,6 @@ enum Reset {
 fn reset(kind: Reset) -> Result<Status, String> {
     let mut state = runtime();
     match kind {
-        Reset::Reel => {
-            if state.phase().active() {
-                return Err("릴링 측정값을 초기화하려면 실행 중인 작업을 멈춰 주세요.".into());
-            }
-            let previous = std::mem::take(&mut state.fishing.reel_learning);
-            if let Err(error) = state.save(state.fishing.tuning) {
-                state.fishing.reel_learning = previous;
-                return Err(error);
-            }
-        }
         Reset::Session => state.fishing.stats = Stats::default(),
         Reset::Log => {
             state.log.clear();

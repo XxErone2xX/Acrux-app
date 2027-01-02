@@ -4,7 +4,7 @@ type: history
 status: historical
 authority: historical
 summary: "알파 #116 이후 dev에서 타일 높이 후보와 별도 동의, 지름길 시도, 연속 화면 보정의 오차와 도착 확인, 공통 보정식과 동의 기반 수집을 검사했다."
-owners: [src-tauri/src/trail/terrain.rs, src-tauri/src/trail/terrain/verified.json, src-tauri/src/trail/terrain/tests.rs, src-tauri/src/trail/learning/phase.rs, src-tauri/src/trail/learning/screen.rs, src-tauri/src/trail/learning/replay/calibration.rs, src-tauri/src/trail/learning/replay.rs, src-tauri/src/trail/learning/tiles.rs, src-tauri/src/trail/shortcut.rs, src-tauri/src/trail/shortcut/tests.rs, src-tauri/src/trail/learning/collection.rs, src-tauri/src/trail/learning.rs, src-tauri/src/trail/learning/tests.rs, src-tauri/src/trail/desktop.rs, src-tauri/src/lib.rs, src-tauri/src/navigation.rs, src-tauri/src/fishing.rs, src-tauri/src/android.rs, src-tauri/src/windows.rs, src-tauri/src/linux.rs, src-tauri/src/macos.rs, src-tauri/gen/android/app/src/main/java/com/acrux/next/TileWalk.kt, src-tauri/gen/android/app/src/main/java/com/acrux/next/CaptureService.kt, src-tauri/gen/android/app/src/test/java/com/acrux/next/TileWalkTest.kt, src-tauri/gen/android/app/src/test/java/com/acrux/next/CaptureModeTest.kt, frontend/route-learning.ts, frontend/route-learning.test.cjs]
+owners: [src-tauri/src/trail/learning/detail.rs, src-tauri/src/trail/terrain.rs, src-tauri/src/trail/terrain/verified.json, src-tauri/src/trail/terrain/tests.rs, src-tauri/src/trail/learning/phase.rs, src-tauri/src/trail/learning/screen.rs, src-tauri/src/trail/learning/replay/calibration.rs, src-tauri/src/trail/learning/replay.rs, src-tauri/src/trail/learning/tiles.rs, src-tauri/src/trail/shortcut.rs, src-tauri/src/trail/shortcut/tests.rs, src-tauri/src/trail/learning/collection.rs, src-tauri/src/trail/learning.rs, src-tauri/src/trail/learning/tests.rs, src-tauri/src/trail/desktop.rs, src-tauri/src/lib.rs, src-tauri/src/navigation.rs, src-tauri/src/fishing.rs, src-tauri/src/android.rs, src-tauri/src/windows.rs, src-tauri/src/linux.rs, src-tauri/src/macos.rs, src-tauri/gen/android/app/src/main/java/com/acrux/next/TileWalk.kt, src-tauri/gen/android/app/src/main/java/com/acrux/next/CaptureService.kt, src-tauri/gen/android/app/src/test/java/com/acrux/next/TileWalkTest.kt, src-tauri/gen/android/app/src/test/java/com/acrux/next/CaptureModeTest.kt, frontend/route-learning.ts, frontend/route-learning.test.cjs]
 tags: [alpha, navigation, verification]
 related: [D-004, spec-fishing, spec-acceptance, current-now, tasks]
 ---
@@ -159,3 +159,12 @@ cargo test --locked --offline --manifest-path src-tauri/Cargo.toml --lib screen_
 ## 실기기에서 확인할 항목
 
 [WP-023](../tasks/README.md)에서 같은 기기·경로·해상도·속도·시작 방향을 고정한다. 먼저 화면 보정을 끄고 지름길을 켰을 때와 껐을 때의 도착 여부와 실제 시간을 번갈아 비교한다. 평지와 턱·벽 옆 모퉁이를 구분한다. 이후 각각의 실행 경로를 고정하고 해당 성공 표본을 직접 기준으로 지정한 뒤 화면 보정 켜기와 끄기를 번갈아 실행한다. 실제 도착 여부, 자동 판정과 사람의 판단이 다른 횟수, 보정량, 입력 지연을 함께 남긴다. 미확인·중단·취소는 따로 세고, 성공률은 성공과 실패가 확정된 시도 안에서 비교한다. 이 검사에서는 실기기에서 도착률을 측정하지 않았다.
+
+## 이동 상세와 동의 갱신
+
+2027년 1월 2일 Arch Linux에서 알파 dev를 검사했다. 정식 Windows와 정식 Android는 변경하지 않았다.
+
+- Rust 단위 검사 229건 통과, 별도 환경을 요구하는 6건은 기본 실행에서 제외했다. Android ARM64와 Windows MSVC 대상의 Rust 컴파일 검사를 통과했다. 릴링 제어에 공통 상수를 사용하고 이전 자동 화면 기준을 제외한다. 사용자가 직접 지정한 기준과 저장한 길은 보존한다.
+- TypeScript 빌드와 팝업 검사 11건을 통과했다. Chromium에서 모바일과 PC 빌드의 네 화면을 열고 모의 연결로 확인했다. 시작 신호 누락과 첫 요청 실패가 겹쳐도 팝업 한 개가 표시됐다. 모바일 실기기와 실제 게임은 미확인이다.
+- 수집기 검사 8건을 통과했다. 임시 SQLite에 실제 Rust 전송 코드로 결과 18건, 타일 18묶음, 상세 3건을 저장했다. 저장 직후 응답을 잃고 같은 번호로 다시 보내도 중복되지 않았다. 미확인·중단·취소 중 첫 건에만 추후 실패 판정이 연결됐다. 재시작 후 기기 전송 대기와 전송한 상세 사본이 남지 않았다.
+- 운영 수집기 교체 직후 외장하드에서 기존 결과 37건과 타일 21묶음(140개), 신규 상세 0건을 확인했다. 세 파일의 SQLite 무결성 검사와 컨테이너 상태 확인을 통과했다. 실제 사용자 자료를 시험 전송하지 않았다.

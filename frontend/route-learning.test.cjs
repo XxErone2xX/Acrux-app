@@ -9,6 +9,8 @@ function panel(options={}) {
   const calls = [], events = {};
   let dialog;
   const document = {
+    addEventListener(type,fn){events[type]=fn;},
+    querySelector: () => null,
     documentElement: {lang:options.lang ?? "ko"}, hidden:false,
     getElementById: id => dialog?.id === id ? dialog : null,
     body: {append(el) {dialog=el;}},
@@ -31,16 +33,20 @@ function panel(options={}) {
   const invoke = async (cmd, {action,id}) => {
     assert.equal(cmd,"route_learning");
     calls.push([action,id]);
-    if (action==="needsConsent") return options.prompt;
+    if (action==="needsConsent") {
+      if (options.hang) { options.hang=false; return new Promise(()=>{}); }
+      if (options.failRead) { options.failRead=false; throw Error("bridge"); }
+      return options.prompt ?? false;
+    }
     if (action==="clear") history.runs=[];
     if (action==="success" || action==="failure") history.runs.find(r=>r.id===id).result=action;
     if (action==="on" || action==="off") history.enabled=action==="on";
     if (action==="shortcutsOn" || action==="shortcutsOff") history.shortcuts=action==="shortcutsOn";
     if (action==="reference") Object.assign(history.runs.find(r=>r.id===id),{referenceId:id,autoReference:false});
     if (action==="unpin") Object.assign(history.runs.find(r=>r.referenceId===id),{referenceId:null,autoReference:false});
-    if (action==="acceptSharing" && options.fail) throw Error("save");
-    if (action==="acceptSharing" || action==="declineSharing") {
-      history.sharing=history.shareTiles=action==="acceptSharing";
+    if (action==="acceptDetails" && options.fail) throw Error("save");
+    if (action==="acceptDetails" || action==="declineSharing") {
+      history.sharing=history.shareTiles=action==="acceptDetails";
     }
     return history;
   };
@@ -58,7 +64,7 @@ function panel(options={}) {
   class HTMLSelectElement {}
   const context = {
     document, HTMLElement, HTMLButtonElement, HTMLSelectElement, Option:class {},
-    window:{addEventListener(type,fn){events[type]=fn;},setInterval(fn){tick=fn;return 1;}, clearInterval(){tick=undefined;}},
+    window:{clearTimeout(){},setTimeout(fn,ms){if(ms===4000) events.timeout=fn;else events.retry=fn;return 1;},addEventListener(type,fn){events[type]=fn;},setInterval(fn){tick=fn;return 1;}, clearInterval(){tick=undefined;}},
     customElements:{define(name,ctor){assert.equal(name,"acrux-route-learning"); component = new ctor();}},
     exports:{}, require:()=>({invoke})
   };
@@ -68,7 +74,7 @@ function panel(options={}) {
   }}).outputText,context);
   if (!options.unmounted) component.connectedCallback();
   return {calls,document,history,component,shadow,tick:()=>tick?.(),online:()=>events.online(),
-    ready:()=>events["acrux-ready"](),get dialog(){return dialog;},
+    ready:()=>events["acrux-ready"](),events,get dialog(){return dialog;},
     choose: id=>events.change({target:Object.assign(new HTMLSelectElement(),{value:String(id)})}),
     click: (op,id)=>events.click({target:Object.assign(new HTMLButtonElement(),{dataset:{op,id}})}),
   };
@@ -76,14 +82,10 @@ function panel(options={}) {
 
 const settle = ()=>new Promise(setImmediate);
 
-test("an automatic route reference can be pinned or removed without turning on sharing",async ()=>{
+test("a route reference can be set or removed without turning on sharing",async ()=>{
   const p=panel();
   await settle();
-  Object.assign(p.history.runs[0],{referenceId:301,autoReference:true});
-  p.tick();
-  await settle();
-  assert.match(p.shadow.innerHTML,/자동으로 정한 기준 사용 중/);
-  assert.match(p.shadow.innerHTML,/data-id="301" data-op="reference">기준 고정/);
+  assert.doesNotMatch(p.shadow.innerHTML,/첫 성공|자동으로 정한/);
   p.click("reference","301");
   await settle();
   assert.match(p.shadow.innerHTML,/직접 지정한 기준/);
@@ -138,13 +140,15 @@ test("the initial prompt needs no settings page and sends only one explicit deci
   assert.ok(p.dialog.open);
   assert.match(p.dialog.innerHTML,/게임 내 좌표와 높이/);
   assert.match(p.dialog.innerHTML,/90일/);
+  assert.match(p.dialog.innerHTML,/명암 변화/);
+  assert.match(p.dialog.innerHTML,/기기에서 지우고/);
   assert.doesNotMatch(p.dialog.innerHTML,/checkbox|테스터|학습|빌드/);
   assert.equal(p.dialog.innerHTML.match(/<button/g).length,2);
   assert.deepEqual(p.calls.map(([action])=>action),["needsConsent"]);
   p.dialog.yes.onclick();
   p.dialog.yes.onclick();
   await settle();
-  assert.deepEqual(p.calls.map(([action])=>action),["needsConsent","acceptSharing"]);
+  assert.deepEqual(p.calls.map(([action])=>action),["needsConsent","acceptDetails"]);
   assert.ok(p.history.sharing && p.history.shareTiles);
   assert.equal(p.dialog,undefined);
 });
@@ -261,4 +265,34 @@ test("correction, clear confirmation and hidden-page polling are independent",as
   p.document.hidden=false;
   p.tick();
   assert.equal(p.calls.at(-1)[0],"clear");
+});
+
+
+test("the dialog recovers after a missed ready event, hidden launch and failed bridge read",async ()=>{
+  const p=panel({prompt:true,unmounted:true,failRead:true});
+  p.document.hidden=true;
+  await p.events.pageshow();
+  assert.equal(p.calls.length,0);
+  p.document.hidden=false;
+  await p.events.visibilitychange();
+  assert.equal(p.dialog,undefined);
+  p.events.retry();
+  await Promise.all([p.ready(),p.events.focus()]);
+  assert.equal(p.dialog.open,true);
+  assert.deepEqual(p.calls.map(([op])=>op),["needsConsent","needsConsent"]);
+  p.dialog.no.onclick();
+  await settle();
+  await p.events.focus();
+  assert.equal(p.dialog,undefined);
+  assert.equal(p.calls.length,3);
+});
+
+test("a stalled first native read cannot suppress the dialog for the session",async ()=>{
+  const p=panel({prompt:true,unmounted:true,hang:true});
+  const reading=p.ready();
+  p.events.timeout();
+  await reading;
+  p.events.retry();
+  await settle();
+  assert.equal(p.dialog.open,true);
 });

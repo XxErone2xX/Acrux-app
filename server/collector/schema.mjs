@@ -88,7 +88,73 @@ function validTiles(r) {
 }
 
 export function validBatch(body, tiles = false) {
+  if (body?.schema === 2) {
+    return !tiles && Object.keys(body).length === 2 && tuple(body.results, 1) && validDetail(body.results[0]);
+  }
   return body?.schema === 1 && Object.keys(body).length === 2 && Array.isArray(body.results)
     && body.results.length >= 1 && body.results.length <= 8 && body.results.every(tiles ? validTiles : validResult)
     && new Set(body.results.map(r => r.id)).size === body.results.length;
+}
+
+// Schema 2 uses the same intake URL, but is never a labelled training result.
+// Match a result only by its random, single-trip event ID. A tile submission
+// has a separate namespace and cannot stand in for a trip.
+const int = (x, min, max) => Number.isSafeInteger(x) && x >= min && x <= max;
+const tuple = (v, length) => Array.isArray(v) && v.length === length;
+const word = n => int(n, 0, 0xffffffff);
+const detailKeys = ["id", "os", "policy", "build", "goal", "visual", "end", "stop", "elapsedMs",
+  "plannedMs", "size", "legs", "startedLeg", "path", "frames", "attempts", "checks", "lowContrast", "sizeChanged"];
+
+function validDetail(r) {
+  if (!r || Object.keys(r).length !== detailKeys.length || !detailKeys.every(k => Object.hasOwn(r, k))
+      || !validId(r.id) || !allowed.os.includes(r.os) || r.policy !== "phase-v1" || !word(r.build)
+      || !allowed.goal.includes(r.goal) || !allowed.visual.includes(r.visual)
+      || !["unknown", "cancelled", "interrupted"].includes(r.end)
+      || ![null, "input", "target", "stall", "deadline"].includes(r.stop)
+      || (r.end === "unknown" && r.stop !== null)
+      || !int(r.plannedMs, 0, 450000) || !int(r.elapsedMs, 0, 600000)
+      || !tuple(r.size, 2) || !r.size.every(n => int(n, 1, 65535))
+      || !int(r.legs, 1, 4096) || !int(r.startedLeg, 0, r.legs)
+      || !word(r.lowContrast) || !word(r.sizeChanged)
+      || !tuple(r.path, Math.min(r.legs, 512)) || !int(r.attempts, 0, 3 * r.legs)
+      || !tuple(r.checks, Math.min(r.attempts, 128))
+      || !Array.isArray(r.frames) || r.frames.length > 512
+      || (r.visual === "off" && (r.frames.length || r.attempts || r.lowContrast || r.sizeChanged))) return false;
+
+  let leg = 0, us = 0, started = !r.startedLeg;
+  for (const point of r.path) {
+    if (!tuple(point, 7)) return false;
+    const [index, deadline, x, y, dx, dy, jump] = point;
+    if (!int(index, leg + 1, r.legs) || !int(deadline, us + 1, 450000000)
+        || !int(x, -2400000000, 2400000000) || !int(y, -2400000000, 2400000000)
+        || !int(dx, -1, 1) || !int(dy, -1, 1) || typeof jump !== "boolean") return false;
+    if (r.startedLeg === index) started = true;
+    leg = index;
+    us = deadline;
+  }
+  if (!started || r.path[0][0] !== 1 || leg !== r.legs || Math.floor(us / 1000) !== r.plannedMs) return false;
+
+  let prev = -150;
+  for (const frame of r.frames) {
+    if (!tuple(frame, 3)) return false;
+    const [ms, signs, mask] = frame;
+    if (!int(ms, prev + 150, r.plannedMs) || !tuple(signs, 4) || !tuple(mask, 4)
+        || !signs.every(word) || !mask.every(word) || signs.some((bits, i) => bits & ~mask[i])) return false;
+    let sites = 0;
+    for (let i = 0; i < 2; ++i) {
+      for (let bits = mask[i] | mask[i + 2]; bits; bits &= bits - 1) ++sites;
+    }
+    if (sites < 22) return false;
+    prev = ms;
+  }
+  let lastLeg = 1;
+  for (const check of r.checks) {
+    if (!tuple(check, 4)) return false;
+    const [index, ms, reason, delta] = check;
+    if (!int(index, lastLeg, r.legs) || !int(ms, 0, 600000)
+        || (reason === null ? !int(delta, -100000, 100000) : !rejectionKeys.includes(reason) || delta !== 0)
+        || (r.visual === "noReference") !== (reason === "noReference")) return false;
+    lastLeg = index;
+  }
+  return true;
 }
