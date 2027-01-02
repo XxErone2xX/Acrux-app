@@ -264,7 +264,7 @@
       "id": "spec-fishing",
       "path": "docs/spec/fishing.md",
       "title": "낚시·이동·판매",
-      "sha256": "fd2bdb4bbc0be4cc703631f95e24463518b3e55a4276813715e0c2afda4b4089",
+      "sha256": "b44b540b73c330a638605d5ec216ef6cf49a0599c9064bb1c42022aa5e474b03",
       "status": "active",
       "requirement_refs": [
         "APP-07",
@@ -623,7 +623,7 @@
       "id": "verify-route-learning",
       "path": "docs/verification/route-learning.md",
       "title": "스폰 경로의 화면 보정과 도착 기록 검사",
-      "sha256": "a855b72516ae2dd5dffd43fa38bfa9c639a0ad29e1575a1747c428d3c5f2cc59",
+      "sha256": "57a37c8c7a0af6631370862552edebe1af1a1cdf16258776722efffa8425a2e3",
       "status": "historical",
       "requirement_refs": [
         "APP-02",

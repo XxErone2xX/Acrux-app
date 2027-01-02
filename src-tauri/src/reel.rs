@@ -14,6 +14,21 @@ enum Feedback {
     Lost,
 }
 
+// Difference between two adjacent readings, in fractions of the bar.
+// A missing frame or a stale transition must not change the next reel.
+#[derive(Clone, Copy)]
+struct Motion {
+    at: f64,
+    dt: f64,
+    change: f64,
+}
+
+impl Motion {
+    fn recent(self, now: f64) -> bool {
+        (0.0..0.65).contains(&(now - self.at))
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Pilot {
     pub(crate) moved: bool,
@@ -22,6 +37,8 @@ pub(crate) struct Pilot {
     last: Option<(f64, f64)>,
     live: bool,
     suspect: Option<(f64, f64)>,
+    descent: Option<Motion>,
+    response: Option<(Motion, f64)>,
     drift: f64,
     zone: Option<(f64, f64)>,
     slot: u8,
@@ -32,6 +49,21 @@ pub(crate) struct Pilot {
 }
 
 impl Pilot {
+    // Project the current movement from recent visual transitions. No fit,
+    // moving model coefficients, or saved device calibration.
+    fn projection(&self, at: f64) -> (f64, f64, f64) {
+        let fall = self
+            .descent
+            .filter(|m| m.recent(at))
+            .map_or(FALL, |m| -m.change / m.dt);
+        let Some((m, sent)) = self.response.filter(|(m, _)| m.recent(at)) else {
+            return (fall, JUMP, DELAY);
+        };
+        let rise = (m.change + fall * m.dt).clamp(0.05, 0.125);
+        let lag = (m.at - m.dt * 0.5 - sent).clamp(0.05, 0.27);
+        (fall, rise, lag)
+    }
+
     pub(crate) fn click(
         &mut self,
         at: f64,
@@ -77,37 +109,43 @@ impl Pilot {
             return false;
         }
 
-        let (fall, jump, delay) = (FALL, JUMP, DELAY);
-        while self.touches.front().is_some_and(|tap| at - tap.0 > 4.1) {
+        while self.touches.front().is_some_and(|tap| at - tap.0 > 0.65) {
             self.touches.pop_front();
         }
         for (time, state) in &mut self.touches {
-            if *state == Feedback::Pending && at - *time > delay + 0.2 {
+            if *state == Feedback::Pending && at - *time > DELAY + 0.2 {
                 *state = Feedback::Lost;
             }
         }
         if let Some((time, previous)) = self.last.filter(|(time, _)| at > *time) {
             let dt = at - time;
             let change = marker - previous;
-            if change > (jump * 0.35).max(0.012)
-                || (dt <= 0.25 && change > 0. && change + fall * dt >= jump * 0.60)
+            let motion = Motion { at, dt, change };
+            if (0.01..0.18).contains(&dt)
+                && marker > 0.01
+                && previous < 0.99
+                && (0.10..=0.50).contains(&(-change / dt))
             {
-                let expected = ((change + fall * dt) / jump).round().clamp(1., 10.) as usize;
-                let midpoint = (at + time) / 2.;
+                self.descent = Some(motion);
+            }
+            if change > JUMP * 0.35
+                || (dt <= 0.25 && change > 0. && change + FALL * dt >= JUMP * 0.60)
+            {
+                let expected = ((change + FALL * dt) / JUMP).round().clamp(1., 10.) as usize;
+                // Consume outstanding taps in the order they were issued.
+                // Matching against the default delay can skip a slow tap.
                 for _ in 0..expected {
                     let Some(tap) = self
                         .touches
                         .iter_mut()
-                        .filter(|tap| tap.1 == Feedback::Pending && at - tap.0 >= 0.015)
-                        .min_by(|a, b| {
-                            (midpoint - a.0 - delay)
-                                .abs()
-                                .total_cmp(&(midpoint - b.0 - delay).abs())
-                        })
+                        .find(|tap| tap.1 == Feedback::Pending && at - tap.0 >= 0.015)
                     else {
                         break;
                     };
                     tap.1 = Feedback::Seen;
+                    if expected == 1 && marker > 0.01 && marker < 0.99 && dt < 0.17 {
+                        self.response = Some((motion, tap.0));
+                    }
                     if self.slot_started.is_some_and(|start| tap.0 >= start) {
                         self.slot_seen = true;
                     }
@@ -128,6 +166,7 @@ impl Pilot {
             self.drift += blend * (speed - self.drift);
         }
         self.zone = Some((at, center));
+        let (fall, jump, delay) = self.projection(at);
         let pending = self
             .touches
             .iter()
@@ -176,6 +215,22 @@ impl Pilot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn live_projection_expires_without_changing_defaults() {
+        let mut p = Pilot::default();
+        let zone = (0.44, 0.60);
+        p.click(0., 0.5, zone, 0.05, 0., 0.);
+        assert!(p.click(0.1, 0.44, zone, 0.05, 0., 0.));
+        p.click(0.15, 0.43, zone, 0.05, 0., 0.);
+        p.click(0.20, 0.50, zone, 0.05, 0., 0.);
+        let (fall, rise, delay) = p.projection(0.2);
+        assert!((fall - 0.20).abs() < 1e-9);
+        assert!((rise - 0.08).abs() < 1e-9);
+        assert!((delay - 0.075).abs() < 1e-9);
+        assert_eq!(p.projection(0.86), (FALL, JUMP, DELAY));
+        assert_eq!(Pilot::default().projection(0.21), (FALL, JUMP, DELAY));
+    }
 
     #[test]
     fn waits_for_ready_and_accounts_for_an_unseen_touch() {

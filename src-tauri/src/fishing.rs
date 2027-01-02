@@ -533,7 +533,6 @@ impl Fishing {
         self.calibration_step = CalibrationStep::Find;
         self.bar = Bar::default();
         self.controller = ReelControl::default();
-        self.pilot = Pilot::default();
         self.phase(Phase::Calibrating, now, "Roblox에서 낚시 창을 열어 주세요.");
         Ok(())
     }
@@ -612,6 +611,7 @@ impl Fishing {
     }
 
     fn reset_cycle(&mut self) {
+        self.pilot = Pilot::default();
         self.discard_pending_cast();
         self.reacquiring = false;
         self.last_scan = f64::NEG_INFINITY;
@@ -627,6 +627,7 @@ impl Fishing {
     }
 
     pub fn stop(&mut self, message: &'static str) {
+        self.pilot = Pilot::default();
         self.testing = false;
         self.discard_pending_cast();
         self.phase(Phase::Idle, 0.0, message);
